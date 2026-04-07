@@ -1,0 +1,13 @@
+# Environment Variables
+.env
+
+# Binary/Executables
+/server
+/app
+
+# Go artifacts
+/tmp/
+
+# Frontend artifacts
+ client/node_modules/
+ client/public/*.js

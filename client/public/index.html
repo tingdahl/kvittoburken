@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bokföring Sign In</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/index.css">
+    
+    <!-- Import Maps to load Firebase SDK over CDN natively -->
+    <script type="importmap">
+      {
+        "imports": {
+          "firebase/app": "https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js",
+          "firebase/auth": "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js"
+        }
+      }
+    </script>
+</head>
+<body>
+    <div class="background-container">
+        <!-- Animated Background shapes -->
+        <div class="shape shape-1"></div>
+        <div class="shape shape-2"></div>
+        
+        <div class="login-modal" id="login-container">
+            <h1 class="brand-title">Bokföring</h1>
+            <p class="subtitle">Secure accounting, made simple.</p>
+            
+            <div id="auth-buttons" style="display: none;">
+                <button id="google-btn" class="auth-btn google-btn">
+                    <img src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg" alt="Google">
+                    Continue with Google
+                </button>
+                
+                <button id="microsoft-btn" class="auth-btn microsoft-btn">
+                    <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg" alt="Microsoft">
+                    Continue with Microsoft
+                </button>
+            </div>
+            
+            <div id="loading-state">
+                <div class="spinner"></div>
+                <p>Initializing secure engine...</p>
+            </div>
+
+            <div id="user-profile" style="display: none;">
+                <!-- Filled dynamically by TS -->
+            </div>
+        </div>
+
+        <!-- NEW DASHBOARD WRAPPER -->
+        <div class="dashboard-modal" id="dashboard-container" style="display: none;">
+            <div class="dashboard-header">
+                <h2 class="brand-title" style="font-size: 1.8rem;">Companies</h2>
+                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem;">
+                    <div class="user-status" id="dashboard-user"></div>
+                    <div style="display: flex; gap: 0.5rem;">
+                        <button id="sign-out-btn" class="auth-btn" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; margin: 0;">Sign Out</button>
+                        <button id="remove-account-btn" class="auth-btn" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; margin: 0; border-color: #ef4444; color: #ef4444;">Remove Account</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="add-company-form">
+                <input type="text" id="new-company-name" placeholder="New Company Name" class="glass-input" maxlength="40">
+                <button id="add-company-btn" class="add-btn">Create</button>
+            </div>
+
+            <div id="company-list" class="company-stack">
+                <!-- Companies injected here purely by TS fetch -->
+            </div>
+        </div>
+    </div>
+    
+    <script type="module" src="/index.js"></script>
+</body>
+</html>

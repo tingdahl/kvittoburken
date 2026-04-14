@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Companies - Bokföring</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/index.css">
+    
+    <script type="importmap">
+      {
+        "imports": {
+          "oidc-client-ts": "https://cdn.jsdelivr.net/npm/oidc-client-ts@3.0.1/+esm",
+          "protobufjs/minimal": "https://cdn.jsdelivr.net/npm/protobufjs@7.2.6/minimal/+esm"
+        }
+      }
+    </script>
+</head>
+<body>
+    <div class="background-container">
+        <!-- Animated Background shapes -->
+        <div class="shape shape-1"></div>
+        <div class="shape shape-2"></div>
+        
+        <!-- DASHBOARD WRAPPER -->
+        <div class="dashboard-modal" id="dashboard-container" style="display: none;">
+            <div class="dashboard-header">
+                <h2 class="brand-title" style="font-size: 1.8rem;">Your Companies</h2>
+                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem;">
+                    <div class="user-status" id="dashboard-user"></div>
+                    <div style="display: flex; gap: 0.5rem;">
+                        <button id="home-btn" class="auth-btn" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; margin: 0;">Back Home</button>
+                        <button id="sign-out-btn" class="auth-btn" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; margin: 0; border-color: #ef4444; color: #ef4444;">Sign Out</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="company-list" class="company-stack">
+                <!-- Companies injected here purely by TS fetch -->
+                <div class="spinner" style="margin: 2rem auto; width: 30px; height: 30px;"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script type="module" src="/companies.js"></script>
+</body>
+</html>

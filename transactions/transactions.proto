@@ -1,0 +1,24 @@
+syntax = "proto3";
+package transactions;
+option go_package = "./transactions";
+
+message TransactionRow {
+  int64 created_at_unix_ms = 1;
+  int64 updated_at_unix_ms = 2;
+
+  int32 transaction_id = 3;
+  int32 date_id = 4;
+  int32 company_id = 5;
+
+  string title = 6;
+  string description = 7;
+  bytes created_by = 8;
+  bytes modified_by = 9;
+
+  // Key is the column index (1-9999), Value is your integer data. Debit is positive, credit is negative.
+  map<int32, int32> columns = 10;
+}
+
+message TransactionTable {
+  repeated TransactionRow rows = 1;
+}

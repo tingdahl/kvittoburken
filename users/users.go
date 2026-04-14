@@ -8,6 +8,7 @@ import (
 
 	"bokforing/protodb"
 	"bokforing/storage"
+
 	"google.golang.org/protobuf/proto"
 )
 
@@ -21,7 +22,7 @@ var (
 func GetUsers() *Users {
 	usersOnce.Do(func() {
 		users.Storage = storage.NewGoogleStorageClient()
-		users.BucketName = "kvittoburken-prod"
+		users.BucketName = storage.GetBucketName()
 		users.ObjectName = "users.pb"
 		users.Handler = &users
 		users.UpdateFromStorage()
@@ -34,7 +35,6 @@ type Users struct {
 	protodb.DBBase
 	users UsersProto
 }
-
 
 func (u *Users) AddUser(email string, id string) error {
 	u.Rwlock.Lock()
@@ -79,9 +79,45 @@ func (u *Users) AddUser(email string, id string) error {
 	return GenerationWriteError
 }
 
+type Role int32
+
+const (
+	RoleAdmin       Role = 0
+	RoleContributor Role = 1
+	RoleReader      Role = 2
+	RoleEmployee    Role = 3
+)
+
+func (r Role) MayRead() bool {
+	return r == RoleAdmin || r == RoleContributor || r == RoleReader
+}
+
+func (r Role) MayWrite() bool {
+	return r == RoleAdmin || r == RoleContributor
+}
+
+func (r Role) MayDelete() bool {
+	return r == RoleAdmin
+}
+
+func (r Role) MayAddUsers() bool {
+	return r == RoleAdmin
+}
+
+func (r Role) MayExpense() bool {
+	return r == RoleEmployee || r == RoleAdmin || r == RoleContributor
+}
+
+type CompanyRight struct {
+	CompanyID int32
+	Role      Role
+}
+
 type User struct {
 	ID    string
 	Email string
+
+	CompanyRights []CompanyRight
 }
 
 func (u *Users) GetUserByID(id string) *User {
@@ -89,7 +125,14 @@ func (u *Users) GetUserByID(id string) *User {
 	defer u.Rwlock.RUnlock()
 	for _, user := range u.users.Users {
 		if user.Id == id {
-			return &User{ID: user.Id, Email: user.Email}
+			var rights []CompanyRight
+			for compID, role := range user.CompanyRoles {
+				rights = append(rights, CompanyRight{
+					CompanyID: compID,
+					Role:      Role(role),
+				})
+			}
+			return &User{ID: user.Id, Email: user.Email, CompanyRights: rights}
 		}
 	}
 	return nil
@@ -100,7 +143,14 @@ func (u *Users) GetUserByEmail(email string) *User {
 	defer u.Rwlock.RUnlock()
 	for _, user := range u.users.Users {
 		if user.Email == email {
-			return &User{ID: user.Id, Email: user.Email}
+			var rights []CompanyRight
+			for compID, role := range user.CompanyRoles {
+				rights = append(rights, CompanyRight{
+					CompanyID: compID,
+					Role:      Role(role),
+				})
+			}
+			return &User{ID: user.Id, Email: user.Email, CompanyRights: rights}
 		}
 	}
 	return nil
@@ -115,10 +165,10 @@ func (u *Users) UpdateUserEmail(id string, newEmail string) error {
 		found := false
 		for idx, user := range newSlice {
 			if user.Id == id {
-				updatedUser := *user
+				updatedUser := proto.Clone(user).(*UserProtoRow)
 				updatedUser.Email = newEmail
 				updatedUser.UpdatedAtUnixMs = time.Now().UnixMilli()
-				newSlice[idx] = &updatedUser
+				newSlice[idx] = updatedUser
 				found = true
 				break
 			}
@@ -162,10 +212,10 @@ func (u *Users) UpdateUserID(email string, newID string) error {
 		found := false
 		for idx, user := range newSlice {
 			if user.Email == email {
-				updatedUser := *user
+				updatedUser := proto.Clone(user).(*UserProtoRow)
 				updatedUser.Id = newID
 				updatedUser.UpdatedAtUnixMs = time.Now().UnixMilli()
-				newSlice[idx] = &updatedUser
+				newSlice[idx] = updatedUser
 				found = true
 				break
 			}

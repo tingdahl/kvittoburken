@@ -15,8 +15,11 @@ message UserProtoRow {
         ROLE_EMPLOYEE = 3;
     }
 
-    // Key is the company number, value is the role of the user in that company
-    map<int32, Role> columns = 10;
+    // Key is the company number, value is the role of the user in that company.
+    // Company number starts at 1000. Lower number are special site-wide roles.
+    // 1 - is all companies (e.g. for site admins)
+    // 1000 - 9999 are reserved for company roles.
+    map<int32, Role> company_roles = 10;
 }
 
 message UsersProto {

@@ -9,12 +9,6 @@ services:
       - "8080:8080"
       - "40000:40000"
     environment:
-      # Database connection targeted at host's localhost (via host-gateway)
-      - ADMIN_DATABASE_URL=${ADMIN_DATABASE_URL:-}
-      - DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@host.docker.internal:5432/bokforing}
-      - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-}
-      - FIREBASE_API_KEY=${FIREBASE_API_KEY:-}
-      - FIREBASE_AUTH_DOMAIN=${FIREBASE_AUTH_DOMAIN:-}
     env_file:
       - .env
     extra_hosts:

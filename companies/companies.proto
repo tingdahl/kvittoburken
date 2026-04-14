@@ -1,0 +1,22 @@
+syntax = "proto3";
+package companies;
+option go_package = "./companies";
+
+message CompanyProtoRow {
+    int32 id = 1;
+    string name = 2;
+    string legal_id = 3;
+    
+    enum CompanyType {
+        COMPANY_TYPE_PRIVATE = 0;
+        COMPANY_TYPE_INCORPORATED = 1;
+    }
+    CompanyType company_type = 4;
+    
+    int64 created_at_unix_ms = 5;
+    int64 updated_at_unix_ms = 6;
+}
+
+message CompaniesProto {
+    repeated CompanyProtoRow companies = 1;
+}

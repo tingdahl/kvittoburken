@@ -11,8 +11,7 @@
     <script type="importmap">
       {
         "imports": {
-          "firebase/app": "https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js",
-          "firebase/auth": "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js"
+          "oidc-client-ts": "https://cdn.jsdelivr.net/npm/oidc-client-ts@3.0.1/+esm"
         }
       }
     </script>
@@ -28,14 +27,8 @@
             <p class="subtitle">Secure accounting, made simple.</p>
             
             <div id="auth-buttons" style="display: none;">
-                <button id="google-btn" class="auth-btn google-btn">
-                    <img src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg" alt="Google">
-                    Continue with Google
-                </button>
-                
-                <button id="microsoft-btn" class="auth-btn microsoft-btn">
-                    <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg" alt="Microsoft">
-                    Continue with Microsoft
+                <button id="sso-btn" class="auth-btn">
+                    Continue with SSO
                 </button>
             </div>
             

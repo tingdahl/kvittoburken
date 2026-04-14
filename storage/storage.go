@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"time"
 
 	"cloud.google.com/go/storage"
@@ -19,6 +20,24 @@ type StorageClient interface {
 }
 
 var GenerationError = errors.New("generation mismatch")
+
+var (
+	Environment string
+	BucketName  string
+)
+
+func Init() error {
+	Environment = os.Getenv("ENVIRONMENT")
+	if Environment == "" {
+		Environment = "dev"
+	}
+	BucketName = Environment + "-kvittoburken"
+	return nil
+}
+
+func GetBucketName() string {
+	return BucketName
+}
 
 type GoogleStorageClient struct {
 	client *storage.Client

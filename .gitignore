@@ -4,10 +4,14 @@
 # Binary/Executables
 /server
 /app
+bokforing
+*.test
 
 # Go artifacts
 /tmp/
+*.pb.go
+*/*.pb.go
 
 # Frontend artifacts
- client/node_modules/
- client/public/*.js
+/client/node_modules/
+/client/public/*.js

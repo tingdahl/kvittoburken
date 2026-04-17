@@ -4,6 +4,7 @@
     "module": "ES2022",
     "outDir": "./public",
     "rootDir": "./src",
+    "rootDirs": ["./src", "./public"],
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "strict": true,

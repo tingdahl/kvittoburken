@@ -3,7 +3,9 @@ package storage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"log"
 	"os"
 	"time"
 
@@ -26,12 +28,52 @@ var (
 	BucketName  string
 )
 
-func Init() error {
+func DetermineBucketName() string {
 	Environment = os.Getenv("ENVIRONMENT")
 	if Environment == "" {
 		Environment = "dev"
 	}
-	BucketName = Environment + "-kvittoburken"
+	return Environment + "-kvittoburken"
+}
+
+func Init() error {
+	BucketName = DetermineBucketName()
+
+	// Validate credentials are available
+	credsFile := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")
+	if credsFile == "" {
+		return fmt.Errorf("GOOGLE_APPLICATION_CREDENTIALS not set — point it to a service account JSON key file")
+	}
+	log.Printf("Using GCS credentials from: %s", credsFile)
+
+	// Verify bucket exists and we have RW permissions
+	ctx := context.Background()
+	client, err := storage.NewClient(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to create storage client: %w", err)
+	}
+	defer client.Close()
+
+	bucket := client.Bucket(BucketName)
+
+	// Probe write permission
+	probeObject := bucket.Object(".health-check")
+	writer := probeObject.NewWriter(ctx)
+	if _, err := writer.Write([]byte("ok")); err != nil {
+		return fmt.Errorf("bucket %q write check failed: %w", BucketName, err)
+	}
+	if err := writer.Close(); err != nil {
+		return fmt.Errorf("bucket %q write check failed: %w", BucketName, err)
+	}
+
+	// Probe read permission
+	reader, err := probeObject.NewReader(ctx)
+	if err != nil {
+		return fmt.Errorf("bucket %q read check failed: %w", BucketName, err)
+	}
+	reader.Close()
+
+	log.Printf("Storage initialized: bucket %q verified (exists, read/write OK)", BucketName)
 	return nil
 }
 
@@ -43,10 +85,13 @@ type GoogleStorageClient struct {
 	client *storage.Client
 }
 
-func NewGoogleStorageClient() *GoogleStorageClient {
+func NewGoogleStorageClient() (*GoogleStorageClient, error) {
 	ctx := context.Background()
-	client, _ := storage.NewClient(ctx)
-	return &GoogleStorageClient{client: client}
+	client, err := storage.NewClient(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create storage client: %w", err)
+	}
+	return &GoogleStorageClient{client: client}, nil
 }
 
 func (g *GoogleStorageClient) GetCurrentGeneration(ctx context.Context, bucket string, object string) (int64, error) {
@@ -72,7 +117,14 @@ func (g *GoogleStorageClient) WriteObject(ctx context.Context, bucket string, fi
 
 func (g *GoogleStorageClient) WriteObjectIfGenerationMatch(ctx context.Context, bucket string, file string, data []byte, generation int64) (int64, error) {
 	object := g.client.Bucket(bucket).Object(file)
-	writer := object.If(storage.Conditions{GenerationMatch: generation}).NewWriter(context.Background())
+	var cond storage.Conditions
+	if generation > 0 {
+		cond = storage.Conditions{GenerationMatch: generation}
+	} else {
+		cond = storage.Conditions{DoesNotExist: true}
+	}
+
+	writer := object.If(cond).NewWriter(context.Background())
 	if _, err := writer.Write(data); err != nil {
 		return -1, err
 	}

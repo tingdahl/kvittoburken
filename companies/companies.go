@@ -3,6 +3,7 @@ package companies
 import (
 	"context"
 	"errors"
+	"log"
 	"sync"
 	"time"
 
@@ -21,7 +22,11 @@ var (
 
 func GetCompanies() *Companies {
 	companiesOnce.Do(func() {
-		companies.Storage = storage.NewGoogleStorageClient()
+		client, err := storage.NewGoogleStorageClient()
+		if err != nil {
+			log.Fatalf("Failed to create storage client for companies: %v", err)
+		}
+		companies.Storage = client
 		companies.BucketName = "kvittoburken-prod"
 		companies.ObjectName = "companies.pb"
 		companies.Handler = &companies

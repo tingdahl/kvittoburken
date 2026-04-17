@@ -2,6 +2,7 @@ package transactions
 
 import (
 	"errors"
+	"log"
 	"sync"
 
 	"bokforing/protodb"
@@ -19,7 +20,11 @@ var (
 
 func GetTransactions() *Transactions {
 	transactionsOnce.Do(func() {
-		transactions.Storage = storage.NewGoogleStorageClient()
+		client, err := storage.NewGoogleStorageClient()
+		if err != nil {
+			log.Fatalf("Failed to create storage client for transactions: %v", err)
+		}
+		transactions.Storage = client
 		transactions.BucketName = storage.GetBucketName()
 		transactions.ObjectName = "transactions.pb"
 		transactions.Handler = &transactions

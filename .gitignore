@@ -15,3 +15,6 @@ bokforing
 # Frontend artifacts
 /client/node_modules/
 /client/public/*.js
+
+# Service account key (never commit)
+sa-key.json

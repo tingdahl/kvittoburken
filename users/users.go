@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"errors"
+	"log"
 	"sync"
 	"time"
 
@@ -21,7 +22,11 @@ var (
 
 func GetUsers() *Users {
 	usersOnce.Do(func() {
-		users.Storage = storage.NewGoogleStorageClient()
+		client, err := storage.NewGoogleStorageClient()
+		if err != nil {
+			log.Fatalf("Failed to create storage client for users: %v", err)
+		}
+		users.Storage = client
 		users.BucketName = storage.GetBucketName()
 		users.ObjectName = "users.pb"
 		users.Handler = &users

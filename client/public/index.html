@@ -1,13 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bokföring Sign In</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <title>Bokföring — Sign In</title>
+    <meta name="description"
+        content="Bokföring — Secure Swedish accounting, made simple. Sign in to manage your companies.">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/index.css">
-    
-    <!-- Import Maps to load Firebase SDK over CDN natively -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <script type="importmap">
       {
         "imports": {
@@ -16,56 +18,41 @@
       }
     </script>
 </head>
+
 <body>
     <div class="background-container">
         <!-- Animated Background shapes -->
         <div class="shape shape-1"></div>
         <div class="shape shape-2"></div>
-        
+
         <div class="login-modal" id="login-container">
             <h1 class="brand-title">Bokföring</h1>
             <p class="subtitle">Secure accounting, made simple.</p>
-            
+
             <div id="auth-buttons" style="display: none;">
-                <button id="sso-btn" class="auth-btn">
-                    Continue with SSO
+                <button id="login-btn" class="auth-btn">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" style="margin-right: 10px;">
+                        <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+                        <polyline points="10 17 15 12 10 7" />
+                        <line x1="15" y1="12" x2="3" y2="12" />
+                    </svg>
+                    Sign in with Google
                 </button>
             </div>
-            
+
             <div id="loading-state">
                 <div class="spinner"></div>
-                <p>Initializing secure engine...</p>
+                <p>Initializing...</p>
             </div>
 
-            <div id="user-profile" style="display: none;">
-                <!-- Filled dynamically by TS -->
-            </div>
-        </div>
-
-        <!-- NEW DASHBOARD WRAPPER -->
-        <div class="dashboard-modal" id="dashboard-container" style="display: none;">
-            <div class="dashboard-header">
-                <h2 class="brand-title" style="font-size: 1.8rem;">Companies</h2>
-                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem;">
-                    <div class="user-status" id="dashboard-user"></div>
-                    <div style="display: flex; gap: 0.5rem;">
-                        <button id="sign-out-btn" class="auth-btn" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; margin: 0;">Sign Out</button>
-                        <button id="remove-account-btn" class="auth-btn" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; margin: 0; border-color: #ef4444; color: #ef4444;">Remove Account</button>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="add-company-form">
-                <input type="text" id="new-company-name" placeholder="New Company Name" class="glass-input" maxlength="40">
-                <button id="add-company-btn" class="add-btn">Create</button>
-            </div>
-
-            <div id="company-list" class="company-stack">
-                <!-- Companies injected here purely by TS fetch -->
+            <div id="error-state" style="display: none;">
+                <p style="color: #ef4444;">Failed to connect. Please refresh the page.</p>
             </div>
         </div>
     </div>
-    
+
     <script type="module" src="/index.js"></script>
 </body>
+
 </html>

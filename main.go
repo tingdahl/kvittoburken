@@ -18,10 +18,14 @@ func main() {
 
 	if bootstrap {
 		log.Println("Initializing specific Bootstrap protocol (Bucket layouts etc will go here)...")
+		runBootstrap()
+
 		os.Exit(0)
 	}
 
-	storage.Init()
+	if err := storage.Init(); err != nil {
+		log.Fatalf("Storage initialization failed: %v", err)
+	}
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -32,6 +36,7 @@ func main() {
 	ctx := context.Background()
 	oidcIssuer := os.Getenv("OIDC_ISSUER_URL")
 	oidcClientID := os.Getenv("OIDC_CLIENT_ID")
+	oidcClientSecret := os.Getenv("OIDC_CLIENT_SECRET")
 	if oidcIssuer == "" || oidcClientID == "" {
 		log.Println("WARNING: OIDC_ISSUER_URL or OIDC_CLIENT_ID not set! Authentication will fail.")
 	}
@@ -42,7 +47,7 @@ func main() {
 	}
 
 	// Initialize all HTTP and HTML routing defined in html.go
-	setupRoutes(oidcProvider, oidcClientID)
+	setupRoutes(oidcProvider, oidcIssuer, oidcClientID, oidcClientSecret)
 
 	log.Printf("Starting bokforing secure runtime on port %s", port)
 	if err := http.ListenAndServe(":"+port, corsMiddleware(http.DefaultServeMux)); err != nil {

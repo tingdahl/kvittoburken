@@ -22,12 +22,12 @@ var (
 
 func GetUsers() *Users {
 	usersOnce.Do(func() {
-		client, err := storage.NewGoogleStorageClient()
+		client, err := storage.NewStorageClient()
 		if err != nil {
 			log.Fatalf("Failed to create storage client for users: %v", err)
 		}
 		users.Storage = client
-		users.BucketName = storage.GetBucketName()
+		users.BucketName = storage.BucketName
 		users.ObjectName = "users.pb"
 		users.Handler = &users
 		users.UpdateFromStorage()

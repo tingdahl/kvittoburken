@@ -22,12 +22,12 @@ var (
 
 func GetCompanies() *Companies {
 	companiesOnce.Do(func() {
-		client, err := storage.NewGoogleStorageClient()
+		client, err := storage.NewStorageClient()
 		if err != nil {
 			log.Fatalf("Failed to create storage client for companies: %v", err)
 		}
 		companies.Storage = client
-		companies.BucketName = "kvittoburken-prod"
+		companies.BucketName = storage.BucketName
 		companies.ObjectName = "companies.pb"
 		companies.Handler = &companies
 		companies.UpdateFromStorage()

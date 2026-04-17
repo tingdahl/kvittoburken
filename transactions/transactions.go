@@ -20,12 +20,12 @@ var (
 
 func GetTransactions() *Transactions {
 	transactionsOnce.Do(func() {
-		client, err := storage.NewGoogleStorageClient()
+		client, err := storage.NewStorageClient()
 		if err != nil {
 			log.Fatalf("Failed to create storage client for transactions: %v", err)
 		}
 		transactions.Storage = client
-		transactions.BucketName = storage.GetBucketName()
+		transactions.BucketName = storage.BucketName
 		transactions.ObjectName = "transactions.pb"
 		transactions.Handler = &transactions
 		transactions.UpdateFromStorage()

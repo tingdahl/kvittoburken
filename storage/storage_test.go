@@ -19,7 +19,10 @@ func TestStorageLifecycle(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	client := NewGoogleStorageClient()
+	client, err := NewStorageClient()
+	if err != nil {
+		t.Fatalf("Failed to create storage client: %v", err)
+	}
 
 	objectName := fmt.Sprintf("integration_test_%d.txt", time.Now().UnixNano())
 	data1 := []byte("hello integration test")
@@ -83,9 +86,9 @@ func TestStorageLifecycle(t *testing.T) {
 		t.Fatal("GetObjectLink returned empty URL")
 	}
 	t.Logf("Generated signed test URL successfully: %s", url)
-	
+
 	// Clean up natively (direct call since Delete isn't exposed yet into Interface)
 	defer func() {
-		_ = client.client.Bucket(bucketName).Object(objectName).Delete(ctx)
+		_ = client.DeleteObject(ctx, bucketName, objectName)
 	}()
 }

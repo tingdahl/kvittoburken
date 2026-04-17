@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 
+	"bokforing/publicclouds/gcp"
 	"bokforing/storage"
 	"bokforing/users"
 )
@@ -18,13 +19,17 @@ func main() {
 
 	if bootstrap {
 		log.Println("Initializing specific Bootstrap protocol (Bucket layouts etc will go here)...")
-		runBootstrap()
+		gcp.RunBootstrap()
 
 		os.Exit(0)
 	}
 
 	if err := storage.Init(); err != nil {
 		log.Fatalf("Storage initialization failed: %v", err)
+	}
+
+	if err := gcp.Init(); err != nil {
+		log.Fatalf("GCP Backend initialization failed: %v", err)
 	}
 
 	port := os.Getenv("PORT")

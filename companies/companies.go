@@ -27,7 +27,7 @@ func companyObjectName(companyId string) string {
 	return fmt.Sprintf("%s/%s/company.pb", companiesPrefix, companyId)
 }
 
-func initStorage() {
+func Init() {
 	clientOnce.Do(func() {
 		client, err := storage.NewStorageClient()
 		if err != nil {
@@ -55,7 +55,6 @@ func (c *Company) ReadFromProto(data []byte) error {
 // GetCompany returns a Company instance for the given ID.
 // It does not load the data from storage immediately; call UpdateFromStorage() if needed.
 func GetCompany(id string) *Company {
-	initStorage()
 	objectName := companyObjectName(id)
 	comp := &Company{
 		DBBase: protodb.DBBase{
@@ -69,8 +68,7 @@ func GetCompany(id string) *Company {
 }
 
 // CreateCompany creates a new company in storage and returns its UUID.
-func CreateCompany(name string, legalId string, companyType CompanyProtoRow_CompanyType) (string, error) {
-	initStorage()
+func CreateCompany(ctx context.Context, name string, legalId string, companyType CompanyProtoRow_CompanyType) (string, error) {
 	newID := uuid.New().String()
 
 	data := &CompanyProtoRow{
@@ -87,7 +85,7 @@ func CreateCompany(name string, legalId string, companyType CompanyProtoRow_Comp
 		return "", err
 	}
 
-	_, err = storageClient.WriteObjectIfGenerationMatch(context.Background(), bucketName, companyObjectName(newID), marshaled, 0)
+	_, err = storageClient.WriteObjectIfGenerationMatch(ctx, bucketName, companyObjectName(newID), marshaled, 0)
 	if err != nil {
 		return "", err
 	}
@@ -97,7 +95,6 @@ func CreateCompany(name string, legalId string, companyType CompanyProtoRow_Comp
 
 // ListCompanies discovers all companies in the storage bucket.
 func ListCompanies(ctx context.Context) ([]*CompanyProtoRow, error) {
-	initStorage()
 	// List prefixes (directories) in the bucket under 'companies/'
 	prefixes, err := storageClient.ListPrefixes(ctx, bucketName, companiesPrefix+"/", "/")
 	if err != nil {

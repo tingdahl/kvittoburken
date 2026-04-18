@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 
+	"bokforing/companies"
 	"bokforing/observability"
 	"bokforing/publicclouds/gcp"
 	"bokforing/secrets"
@@ -38,6 +39,9 @@ func main() {
 		slog.Error("GCP Backend initialization failed", "error", err)
 		os.Exit(1)
 	}
+
+	companies.Init()
+	users.Init()
 
 	port := os.Getenv("PORT")
 	if port == "" {

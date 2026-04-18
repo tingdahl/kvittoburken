@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"sync"
 	"time"
 
 	"bokforing/protodb"
@@ -16,23 +15,22 @@ import (
 var GenerationWriteError = errors.New("Failed to write to storage. Please try again.")
 
 var (
-	users     Users
-	usersOnce sync.Once
+	users Users
 )
 
-func GetUsers() *Users {
-	usersOnce.Do(func() {
-		client, err := storage.NewStorageClient()
-		if err != nil {
-			slog.Error("Failed to create storage client for users", "error", err)
-		}
-		users.Storage = client
-		users.BucketName = storage.BucketName
-		users.ObjectName = "users.pb"
-		users.Handler = &users
-		users.UpdateFromStorage()
-	})
+func Init() {
+	client, err := storage.NewStorageClient()
+	if err != nil {
+		slog.Error("Failed to create storage client for users", "error", err)
+	}
+	users.Storage = client
+	users.BucketName = storage.BucketName
+	users.ObjectName = "users.pb"
+	users.Handler = &users
+	users.UpdateFromStorage()
+}
 
+func GetUsers() *Users {
 	return &users
 }
 

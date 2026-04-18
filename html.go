@@ -42,7 +42,7 @@ func setupRoutes(auditLogger *slog.Logger, oidcProvider *oidc.Provider, oidcIssu
 
 	// Wrap all routes with TraceMiddleware for correlation
 	mainMux := http.NewServeMux()
-	companies.HandleRoutes(mainMux, jwtAuth)
+	companies.HandleRoutes(mainMux, jwtAuth, auditLogger)
 	transactions.HandleRoutes(mainMux, jwtAuth)
 	users.HandleRoutes(mainMux, jwtAuth)
 

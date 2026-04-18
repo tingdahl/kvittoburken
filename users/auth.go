@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"bokforing/observability"
+
 	"github.com/coreos/go-oidc/v3/oidc"
 )
 
@@ -71,7 +72,7 @@ func upsertUser(token *oidc.IDToken) (*User, error) {
 			}
 			return usersAPI.GetUserByID(subjectID), nil
 		}
-		
+
 		// If ID diverges but email matches, gracefully return the active entity mapped to that email
 		return existingUser, nil
 	}
@@ -112,11 +113,10 @@ func AuthMiddleware(auditLogger *slog.Logger, provider *oidc.Provider, clientID 
 				return
 			}
 
-			auditLogger.InfoContext(r.Context(), "User authenticated")
-
 			// Embed structured User back into native routing Context and observability context
 			ctx := observability.WithUserContext(r.Context(), user.ID, user.Email)
 			ctx = context.WithValue(ctx, userContextKey, user)
+			auditLogger.InfoContext(ctx, "User authenticated")
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

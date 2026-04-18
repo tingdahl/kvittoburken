@@ -2,7 +2,6 @@ package companies
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -11,18 +10,25 @@ import (
 	"unicode/utf8"
 
 	"bokforing/users"
+
 	"google.golang.org/protobuf/proto"
 )
 
-func HandleRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler) {
+type Handler struct {
+	auditLog *slog.Logger
+}
+
+func HandleRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler, logger *slog.Logger) {
+	h := &Handler{auditLog: logger}
+
 	// List companies
-	mux.Handle("GET /api/companies", middleware(http.HandlerFunc(handleListCompanies)))
+	mux.Handle("GET /api/companies", middleware(http.HandlerFunc(h.handleListCompanies)))
 
 	// Create company
-	mux.Handle("POST /api/companies", middleware(http.HandlerFunc(handleCreateCompany)))
+	mux.Handle("POST /api/companies", middleware(http.HandlerFunc(h.handleCreateCompany)))
 
 	// Get company by ID
-	mux.Handle("GET /api/companies/{id}", middleware(http.HandlerFunc(handleGetCompany)))
+	mux.Handle("GET /api/companies/{id}", middleware(http.HandlerFunc(h.handleGetCompany)))
 
 	// Update company by ID
 	mux.Handle("PUT /api/companies/{id}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -39,8 +45,9 @@ func HandleRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler
 	})))
 }
 
-func handleCreateCompany(w http.ResponseWriter, r *http.Request) {
-	ctxUser := users.GetContextUser(r.Context())
+func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	ctxUser := users.GetContextUser(ctx)
 	if ctxUser == nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -83,11 +90,20 @@ func handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	newID, err := CreateCompany(name, req.LegalId, req.CompanyType)
+	newID, err := CreateCompany(ctx, name, req.LegalId, req.CompanyType)
 	if err != nil {
 		slog.Error("Failed to create company", "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
+	}
+
+	if h.auditLog != nil {
+		h.auditLog.InfoContext(ctx, "Created company",
+			"companyId", newID,
+			"name", name,
+			"legalId", req.LegalId,
+			"companyType", req.CompanyType,
+			"userId", ctxUser.ID)
 	}
 
 	// Set user as admin
@@ -103,7 +119,7 @@ func handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]interface{}{"id": newID})
 }
 
-func handleListCompanies(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 	user := users.GetContextUser(r.Context())
 	if user == nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
@@ -124,11 +140,13 @@ func handleListCompanies(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Filter companies where user has rights
+	var companyIds []string
 	var userComps []*CompanyProtoRow
 	for _, comp := range comps {
 		for _, right := range user.CompanyRights {
 			if right.CompanyID == comp.Id {
 				userComps = append(userComps, comp)
+				companyIds = append(companyIds, comp.Id)
 				break
 			}
 		}
@@ -143,14 +161,14 @@ func handleListCompanies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	slog.Debug("Sending companies list", "count", len(userComps), "size", len(data), "hex", fmt.Sprintf("%x", data))
-	if len(data) > 0 {
-		slog.Debug("Data preview", "hex_preview", fmt.Sprintf("%x", data[:min(len(data), 20)]))
+	if h.auditLog != nil {
+		h.auditLog.InfoContext(r.Context(), "Read companies", "companyIds", strings.Join(companyIds, ", "))
 	}
+
 	w.Write(data)
 }
 
-func handleGetCompany(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) handleGetCompany(w http.ResponseWriter, r *http.Request) {
 	user := users.GetContextUser(r.Context())
 	if user == nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
@@ -190,5 +208,10 @@ func handleGetCompany(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
+
+	if h.auditLog != nil {
+		h.auditLog.InfoContext(r.Context(), "Read company", "companyId", id)
+	}
+
 	w.Write(data)
 }

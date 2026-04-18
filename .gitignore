@@ -11,6 +11,7 @@ bokforing
 /tmp/
 *.pb.go
 */*.pb.go
+__debug*
 
 # Frontend artifacts
 /client/node_modules/

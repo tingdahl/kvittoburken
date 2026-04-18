@@ -1,4 +1,11 @@
-.PHONY: run-debug bootstrap
+.PHONY: run-debug bootstrap build-assets
+
+build-assets:
+	@echo "Compiling frontend assets..."
+	cd client && npm run build
+	@echo "Injecting SRI hashes into HTML..."
+	go run scripts/version_assets.go
+
 
 run-debug:
 	@echo "Starting Delve headless debug server via Docker Compose on port 40000..."

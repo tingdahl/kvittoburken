@@ -1,4 +1,5 @@
 import { UserManager, WebStorageStateStore } from "oidc-client-ts";
+import { I18n } from './i18n.js';
 import { companies, users } from "./compiled_proto.js";
 
 interface OIDCConfig {
@@ -15,21 +16,21 @@ async function fetchConfig(): Promise<OIDCConfig> {
     return response.json();
 }
 
-function roleToStr(roleInt: number): string {
-    switch (roleInt) {
-        case 0: return "Admin";
-        case 1: return "Contributor";
-        case 2: return "Reader";
-        case 3: return "Employee";
-        default: return "Unknown Role";
+function getRoleName(role: number): string {
+    switch (role) {
+        case 0: return I18n.t("ROLE_ADMIN");
+        case 1: return I18n.t("ROLE_CONTRIBUTOR");
+        case 2: return I18n.t("ROLE_READER");
+        case 3: return I18n.t("ROLE_EMPLOYEE");
+        default: return I18n.t("ROLE_UNKNOWN");
     }
 }
 
-function companyTypeToStr(typeInt: number): string {
-    switch (typeInt) {
-        case 0: return "Private";
-        case 1: return "Incorporated";
-        default: return "Unknown";
+function getTypeName(type: number): string {
+    switch (type) {
+        case 0: return I18n.t("TYPE_PRIVATE");
+        case 1: return I18n.t("TYPE_INCORPORATED");
+        default: return I18n.t("TYPE_UNKNOWN");
     }
 }
 
@@ -73,8 +74,7 @@ async function renderCompanies(token: string): Promise<void> {
             listDiv.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-icon">🏢</div>
-                    <p>No companies available.</p>
-                    <p class="empty-hint">You haven't been assigned to any companies yet.</p>
+                    <p class="empty-hint">${I18n.t("NO_COMPANIES_ASSIGNED")}</p>
                 </div>`;
             return;
         }
@@ -86,8 +86,8 @@ async function renderCompanies(token: string): Promise<void> {
 
             // Map the role from the decoded user's companyRoles map
             const roleInt: number = decodedUser.companyRoles[c.id];
-            const roleName = roleToStr(roleInt);
-            const typeLabel = companyTypeToStr(c.companyType);
+            const roleName = getRoleName(roleInt);
+            const typeLabel = getTypeName(c.companyType);
 
             const titleBlock = document.createElement('div');
             titleBlock.className = 'company-title-block';
@@ -99,11 +99,11 @@ async function renderCompanies(token: string): Promise<void> {
             metaBlock.className = 'company-meta';
 
             const details: string[] = [];
-            if (c.legalId) details.push(`Legal ID: ${escapeHtml(c.legalId)}`);
-            details.push(`Type: ${typeLabel}`);
+            if (c.legalId) details.push(`${I18n.t("LEGAL_ID")}: ${escapeHtml(c.legalId)}`);
+            details.push(`${I18n.t("TYPE")}: ${typeLabel}`);
             if (c.createdAtUnixMs) {
                 const d = new Date(Number(c.createdAtUnixMs));
-                details.push(`Created ${d.toLocaleDateString()}`);
+                details.push(`${I18n.t("CREATED")} ${d.toLocaleDateString()}`);
             }
             metaBlock.innerText = details.join(' · ');
 
@@ -112,12 +112,14 @@ async function renderCompanies(token: string): Promise<void> {
             listDiv.appendChild(card);
         });
     } catch (err: any) {
-        listDiv.innerHTML = `<p class="error-message">Failed to load companies: ${escapeHtml(err.message)}</p>`;
+        listDiv.innerHTML = `<p class="error-message">${I18n.t("FAILED_TO_LOAD_COMPANIES")}: ${escapeHtml(err.message)}</p>`;
         console.error(err);
     }
 }
 
 async function init(): Promise<void> {
+    await I18n.load('sv'); // Default to Swedish
+
     try {
         const config = await fetchConfig();
 
@@ -155,8 +157,8 @@ async function init(): Promise<void> {
 
         const dashUser = document.getElementById('dashboard-user');
         if (dashUser) {
-            const email = user.profile?.email || user.profile?.preferred_username || 'Authenticated';
-            dashUser.innerText = `Verified as ${email}`;
+            const email = user.profile?.email || user.profile?.preferred_username || I18n.t("AUTHENTICATED");
+            dashUser.innerText = `${I18n.t("VERIFIED_AS")} ${email}`;
         }
 
         // Render companies using the id_token
@@ -181,7 +183,7 @@ async function init(): Promise<void> {
         console.error("Init failed", e);
         const listDiv = document.getElementById('company-list');
         if (listDiv) {
-            listDiv.innerHTML = `<p class="error-message">Failed to initialize. Please try again.</p>`;
+            listDiv.innerHTML = `<p class="error-message">${I18n.t("FAILED_TO_INITIALIZE")}</p>`;
         }
     }
 }

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bokföring — Sign In</title>
+    <title data-i18n="BRAND_TITLE">Bokföring — Sign In</title>
     <meta name="description"
         content="Bokföring — Secure Swedish accounting, made simple. Sign in to manage your companies.">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -26,8 +26,8 @@
         <div class="shape shape-2"></div>
 
         <div class="login-modal" id="login-container">
-            <h1 class="brand-title">Bokföring</h1>
-            <p class="subtitle">Secure accounting, made simple.</p>
+            <h1 class="brand-title" data-i18n="BRAND_TITLE">Bokföring</h1>
+            <p class="subtitle" data-i18n="SUBTITLE">Secure accounting, made simple.</p>
 
             <div id="auth-buttons" style="display: none;">
                 <button id="login-btn" class="auth-btn">
@@ -37,17 +37,17 @@
                         <polyline points="10 17 15 12 10 7" />
                         <line x1="15" y1="12" x2="3" y2="12" />
                     </svg>
-                    Sign in with Google
+                    <span data-i18n="SIGN_IN_WITH_GOOGLE">Sign in with Google</span>
                 </button>
             </div>
 
             <div id="loading-state">
                 <div class="spinner"></div>
-                <p>Initializing...</p>
+                <p data-i18n="INITIALIZING">Initializing...</p>
             </div>
 
             <div id="error-state" style="display: none;">
-                <p style="color: #ef4444;">Failed to connect. Please refresh the page.</p>
+                <p style="color: #ef4444;" data-i18n="FAILED_TO_CONNECT">Failed to connect. Please refresh the page.</p>
             </div>
         </div>
     </div>

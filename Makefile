@@ -3,6 +3,9 @@
 build-assets:
 	@echo "Compiling frontend assets..."
 	cd client && npm run build
+	@echo "Copying translation files..."
+	mkdir -p client/public/locales
+	cp client/locales/*.json client/public/locales/
 	@echo "Injecting SRI hashes into HTML..."
 	go run scripts/version_assets.go
 

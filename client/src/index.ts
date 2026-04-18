@@ -1,4 +1,5 @@
 import { UserManager, WebStorageStateStore, User } from "oidc-client-ts";
+import { I18n } from "./i18n.js";
 
 interface OIDCConfig {
     authority: string;
@@ -45,6 +46,8 @@ function createUserManager(config: OIDCConfig): UserManager {
 }
 
 async function init(): Promise<void> {
+    await I18n.load('sv'); // Default to Swedish as requested
+
     try {
         const config = await fetchConfig();
 

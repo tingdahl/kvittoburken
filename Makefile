@@ -1,21 +1,21 @@
 export PATH := $(shell go env GOPATH)/bin:$(PATH)
 
-.PHONY: run-debug bootstrap build-assets build-proto build-proto-go build-proto-js clean
+.PHONY: all run-debug bootstrap build-assets build-proto build-proto-go build-proto-js clean
 
-build-proto:
-	PATH=$(shell go env GOPATH)/bin:$(PATH) protoc --go_out=. --go_opt=paths=source_relative \
-		companies/companies.proto users/users.proto
-	cd client && npm run build-proto
+all: build-proto build-assets
+
+build-proto: build-proto-go build-proto-js
 
 build-proto-go:
 	@echo "Compiling Go protobufs..."
-	protoc --go_out=. --go_opt=paths=source_relative companies/companies.proto users/users.proto
+	PATH=$(shell go env GOPATH)/bin:$(PATH) protoc --go_out=. --go_opt=paths=source_relative \
+		companies/companies.proto users/users.proto
 
 build-proto-js:
 	@echo "Compiling JS protobufs..."
 	cd client && npm run build-proto
 
-build-assets: build-proto-js
+build-assets: build-proto
 	@echo "Compiling frontend assets..."
 	cd client && npm run build
 	@echo "Copying translation files..."

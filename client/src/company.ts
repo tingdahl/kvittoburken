@@ -121,8 +121,16 @@ async function init(): Promise<void> {
             window.location.href = '/companies.html';
         });
 
+        // Show the app and hide loading screen
+        const loadingScreen = document.getElementById('loading-screen');
+        const mainApp = document.getElementById('main-app');
+        if (loadingScreen) loadingScreen.classList.add('hidden');
+        if (mainApp) mainApp.style.opacity = '1';
+
     } catch (e) {
         console.error("Init failed", e);
+        const loadingScreen = document.getElementById('loading-screen');
+        if (loadingScreen) loadingScreen.innerHTML = '<p class="error-message">Initialization failed. Please refresh.</p>';
     }
 }
 

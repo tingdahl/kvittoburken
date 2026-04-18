@@ -6,9 +6,33 @@
     <title data-i18n="COMPANY_DETAILS">Företagsinformation - Bokföring</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/index.css">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+
+    <script type="importmap">
+      {
+        "imports": {
+          "oidc-client-ts": "https://cdn.jsdelivr.net/npm/oidc-client-ts@3.0.1/+esm",
+          "protobufjs/minimal": "/protobuf.js"
+        }
+      }
+    </script>
+    <style>
+        .fouc-fix { opacity: 0; transition: opacity 0.2s ease-in; }
+        .loading-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #0f172a; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 1000;
+        }
+        .loading-screen.hidden { display: none; }
+    </style>
 </head>
 <body>
-    <div class="app-container">
+    <div id="loading-screen" class="loading-screen">
+        <div class="spinner"></div>
+        <p style="color: #94a3b8; font-size: 0.9rem;" data-i18n="INITIALIZING">Initializing...</p>
+    </div>
+
+    <div class="app-container fouc-fix" id="main-app">
         <!-- SIDEBAR -->
         <aside class="sidebar">
             <div style="padding: 0 2rem;">

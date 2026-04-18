@@ -107,8 +107,10 @@ func main() {
 		log.Fatalf("Failed to read source dir: %v", err)
 	}
 
-	// Regex to find internal JS and CSS references in HTML
-	re := regexp.MustCompile(`(src|href)="(\/[^"]+\.(js|css))"`)
+	// Regex to find internal JS and CSS references in HTML with attributes (for SRI)
+	reAttr := regexp.MustCompile(`(src|href)="(\/[^"]+\.(js|css))"`)
+	// Regex for other quoted internal URLs (e.g. in importmap)
+	reQuote := regexp.MustCompile(`"(\/[^"]+\.(js|css))"`)
 
 	for _, f := range sourceFiles {
 		if filepath.Ext(f.Name()) != ".html" {
@@ -121,8 +123,9 @@ func main() {
 			log.Fatalf("Failed to read source HTML %s: %v", f.Name(), err)
 		}
 
-		newContent := re.ReplaceAllStringFunc(string(content), func(match string) string {
-			parts := re.FindStringSubmatch(match)
+		// First pass: replace src/href with SRI
+		newContent := reAttr.ReplaceAllStringFunc(string(content), func(match string) string {
+			parts := reAttr.FindStringSubmatch(match)
 			attr := parts[1]
 			url := parts[2]
 			
@@ -132,6 +135,25 @@ func main() {
 				return fmt.Sprintf(`%s="%s" integrity="sha256-%s"`, attr, newUrl, info.SRI)
 			}
 			
+			return match
+		})
+
+		// Second pass: replace other quoted URLs (like in importmap)
+		newContent = reQuote.ReplaceAllStringFunc(newContent, func(match string) string {
+			parts := reQuote.FindStringSubmatch(match)
+			url := parts[1]
+
+			// Avoid double-replacing if it was already handled by reAttr
+			if strings.Contains(match, "integrity=") {
+				return match
+			}
+
+			basename := filepath.Base(url)
+			if info, ok := assetMap[basename]; ok {
+				newUrl := strings.Replace(url, basename, info.HashedName, 1)
+				return fmt.Sprintf(`"%s"`, newUrl)
+			}
+
 			return match
 		})
 

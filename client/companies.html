@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Companies - Bokföring</title>
+    <meta name="description" content="Manage your companies in Bokföring — secure Swedish accounting made simple.">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/index.css">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+
+    <script type="importmap">
+      {
+        "imports": {
+          "oidc-client-ts": "https://cdn.jsdelivr.net/npm/oidc-client-ts@3.0.1/+esm",
+          "protobufjs/minimal": "/protobuf.js"
+        }
+      }
+    </script>
+</head>
+
+<body>
+    <div class="background-container">
+        <!-- Animated Background shapes -->
+        <div class="shape shape-1"></div>
+        <div class="shape shape-2"></div>
+
+        <!-- DASHBOARD WRAPPER -->
+        <div class="dashboard-modal" id="dashboard-container" style="display: none;">
+            <div class="dashboard-header">
+                <h1 class="brand-title" style="font-size: 1.8rem;">Your Companies</h1>
+                <div class="header-actions">
+                    <div class="user-status" id="dashboard-user"></div>
+                    <div class="header-buttons">
+                        <button id="home-btn" class="auth-btn header-btn">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                                <polyline points="9 22 9 12 15 12 15 22" />
+                            </svg>
+                            Home
+                        </button>
+                        <button id="sign-out-btn" class="auth-btn header-btn btn-danger">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                                <polyline points="16 17 21 12 16 7" />
+                                <line x1="21" y1="12" x2="9" y2="12" />
+                            </svg>
+                            Sign Out
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="company-list" class="company-stack">
+                <!-- Companies injected here by OIDC-authenticated JS fetch -->
+                <div class="spinner" style="margin: 2rem auto; width: 30px; height: 30px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="/companies.js"></script>
+</body>
+
+</html>

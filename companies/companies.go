@@ -3,7 +3,7 @@ package companies
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -24,7 +24,7 @@ func GetCompanies() *Companies {
 	companiesOnce.Do(func() {
 		client, err := storage.NewStorageClient()
 		if err != nil {
-			log.Fatalf("Failed to create storage client for companies: %v", err)
+			slog.Error("Failed to create storage client for companies", "error", err)
 		}
 		companies.Storage = client
 		companies.BucketName = storage.BucketName

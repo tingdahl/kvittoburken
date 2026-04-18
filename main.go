@@ -3,33 +3,40 @@ package main
 import (
 	"context"
 	"flag"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 
+	"bokforing/observability"
 	"bokforing/publicclouds/gcp"
+	"bokforing/secrets"
 	"bokforing/storage"
 	"bokforing/users"
 )
 
 func main() {
+	// Configure global slog with context-awareness
+	slog.SetDefault(slog.New(&observability.ContextHandler{Next: slog.NewTextHandler(os.Stderr, nil)}))
+
 	var bootstrap bool
 	flag.BoolVar(&bootstrap, "bootstrap", false, "Run the database bootstrap initialization sequence")
 	flag.Parse()
 
 	if bootstrap {
-		log.Println("Initializing specific Bootstrap protocol (Bucket layouts etc will go here)...")
+		slog.Info("Initializing specific Bootstrap protocol (Bucket layouts etc will go here)...")
 		gcp.RunBootstrap()
 
 		os.Exit(0)
 	}
 
 	if err := storage.Init(); err != nil {
-		log.Fatalf("Storage initialization failed: %v", err)
+		slog.Error("Storage initialization failed", "error", err)
+		os.Exit(1)
 	}
 
 	if err := gcp.Init(); err != nil {
-		log.Fatalf("GCP Backend initialization failed: %v", err)
+		slog.Error("GCP Backend initialization failed", "error", err)
+		os.Exit(1)
 	}
 
 	port := os.Getenv("PORT")
@@ -41,21 +48,29 @@ func main() {
 	ctx := context.Background()
 	oidcIssuer := os.Getenv("OIDC_ISSUER_URL")
 	oidcClientID := os.Getenv("OIDC_CLIENT_ID")
-	oidcClientSecret := os.Getenv("OIDC_CLIENT_SECRET")
-	if oidcIssuer == "" || oidcClientID == "" {
-		log.Println("WARNING: OIDC_ISSUER_URL or OIDC_CLIENT_ID not set! Authentication will fail.")
+	oidcClientSecret, err := secrets.GetSecret(ctx, "OIDC_CLIENT_SECRET")
+	if err != nil {
+		slog.Error("Failed to get OIDC_CLIENT_SECRET from secrets", "error", err)
+		os.Exit(1)
+	}
+	if oidcIssuer == "" || oidcClientID == "" || oidcClientSecret == "" {
+		slog.Warn("OIDC_ISSUER_URL or OIDC_CLIENT_ID or OIDC_CLIENT_SECRET not set! Authentication will fail.")
 	}
 
 	oidcProvider, err := users.InitOIDCProvider(ctx, oidcIssuer)
 	if err != nil {
-		log.Printf("Failed to initialize OIDC Provider: %v\n", err)
+		slog.Error("Failed to initialize OIDC Provider", "error", err)
 	}
 
-	// Initialize all HTTP and HTML routing defined in html.go
-	setupRoutes(oidcProvider, oidcIssuer, oidcClientID, oidcClientSecret)
+	auditHandler := slog.NewJSONHandler(os.Stdout, nil)
+	auditLogger := slog.New(&observability.ContextHandler{Next: auditHandler})
 
-	log.Printf("Starting bokforing secure runtime on port %s", port)
+	// Initialize all HTTP and HTML routing defined in html.go
+	setupRoutes(auditLogger, oidcProvider, oidcIssuer, oidcClientID, oidcClientSecret)
+
+	slog.Info("Starting bokforing secure runtime", "port", port)
 	if err := http.ListenAndServe(":"+port, corsMiddleware(http.DefaultServeMux)); err != nil {
-		log.Fatal(err)
+		slog.Error("Server failed", "error", err)
+		os.Exit(1)
 	}
 }

@@ -3,7 +3,7 @@ package users
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -24,7 +24,7 @@ func GetUsers() *Users {
 	usersOnce.Do(func() {
 		client, err := storage.NewStorageClient()
 		if err != nil {
-			log.Fatalf("Failed to create storage client for users: %v", err)
+			slog.Error("Failed to create storage client for users", "error", err)
 		}
 		users.Storage = client
 		users.BucketName = storage.BucketName

@@ -2,7 +2,7 @@ package transactions
 
 import (
 	"errors"
-	"log"
+	"log/slog"
 	"sync"
 
 	"bokforing/protodb"
@@ -22,7 +22,7 @@ func GetTransactions() *Transactions {
 	transactionsOnce.Do(func() {
 		client, err := storage.NewStorageClient()
 		if err != nil {
-			log.Fatalf("Failed to create storage client for transactions: %v", err)
+			slog.Error("Failed to create storage client for transactions", "error", err)
 		}
 		transactions.Storage = client
 		transactions.BucketName = storage.BucketName

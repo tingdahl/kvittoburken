@@ -3,10 +3,11 @@ package users
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 
+	"bokforing/observability"
 	"github.com/coreos/go-oidc/v3/oidc"
 )
 
@@ -21,7 +22,7 @@ func InitOIDCProvider(ctx context.Context, issuer string) (*oidc.Provider, error
 		return nil, fmt.Errorf("error initializing OIDC provider from %s: %w", issuer, err)
 	}
 
-	log.Printf("Successfully initialized OIDC Provider for issuer: %s", issuer)
+	slog.Info("Successfully initialized OIDC Provider", "issuer", issuer)
 	return provider, nil
 }
 
@@ -84,7 +85,7 @@ func upsertUser(token *oidc.IDToken) (*User, error) {
 }
 
 // AuthMiddleware requires a valid OIDC Bearer token and injects the UserProtoRow struct downstream.
-func AuthMiddleware(provider *oidc.Provider, clientID string) func(http.Handler) http.Handler {
+func AuthMiddleware(auditLogger *slog.Logger, provider *oidc.Provider, clientID string) func(http.Handler) http.Handler {
 	verifier := provider.Verifier(&oidc.Config{ClientID: clientID})
 
 	return func(next http.Handler) http.Handler {
@@ -98,7 +99,7 @@ func AuthMiddleware(provider *oidc.Provider, clientID string) func(http.Handler)
 			idTokenString := strings.TrimPrefix(authHeader, "Bearer ")
 			token, err := verifier.Verify(r.Context(), idTokenString)
 			if err != nil {
-				log.Printf("Token verification failed: %v", err)
+				slog.ErrorContext(r.Context(), "Token verification failed", "error", err)
 				http.Error(w, "Unauthorized: Invalid Token", http.StatusUnauthorized)
 				return
 			}
@@ -106,13 +107,16 @@ func AuthMiddleware(provider *oidc.Provider, clientID string) func(http.Handler)
 			// Validate and securely resolve/insert the user mapping
 			user, err := upsertUser(token)
 			if err != nil {
-				log.Printf("User resolution failed: %v", err)
+				slog.ErrorContext(r.Context(), "User resolution failed", "error", err)
 				http.Error(w, "Internal Server Error syncing user identity", http.StatusInternalServerError)
 				return
 			}
 
-			// Embed structured User back into native routing Context
-			ctx := context.WithValue(r.Context(), userContextKey, user)
+			auditLogger.InfoContext(r.Context(), "User authenticated")
+
+			// Embed structured User back into native routing Context and observability context
+			ctx := observability.WithUserContext(r.Context(), user.ID, user.Email)
+			ctx = context.WithValue(ctx, userContextKey, user)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

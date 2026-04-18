@@ -13,6 +13,9 @@ WORKDIR /app
 COPY go.mod go.sum* ./
 RUN go mod download
 COPY . ./
+# Copy client assets from the other stage so we can version them
+COPY --from=build-client /app/client/public ./client/public
+RUN go run scripts/version_assets.go
 RUN go build -mod=readonly -v -o /server
 
 # Stage 3: Separate deployment image
@@ -21,7 +24,7 @@ RUN apt-get -q update && apt-get -q install -y ca-certificates && update-ca-cert
 
 WORKDIR /app
 COPY --from=build-server /server ./server
-COPY --from=build-client /app/client/public ./client/public
+COPY --from=build-server /app/client/public ./client/public
 
 ENV PORT=8080
 EXPOSE 8080

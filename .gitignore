@@ -17,6 +17,7 @@ __debug*
 /client/node_modules/
 /client/public/*.js
 /client/public/*.html
+/client/public/locales/
 
 # Service account key (never commit)
 sa-key.json

@@ -255,6 +255,56 @@ func (u *Users) UpdateUserID(email string, newID string) error {
 	return GenerationWriteError
 }
 
+func (u *Users) SetCompanyRole(userID string, companyID int32, role Role) error {
+	u.Rwlock.Lock()
+	defer u.Rwlock.Unlock()
+
+	for i := 0; i < 100; i++ {
+		newSlice := append([]*UserProtoRow(nil), u.users.Users...)
+		found := false
+		for idx, user := range newSlice {
+			if user.Id == userID {
+				updatedUser := proto.Clone(user).(*UserProtoRow)
+				if updatedUser.CompanyRoles == nil {
+					updatedUser.CompanyRoles = make(map[int32]UserProtoRow_Role)
+				}
+				updatedUser.CompanyRoles[companyID] = UserProtoRow_Role(role)
+				updatedUser.UpdatedAtUnixMs = time.Now().UnixMilli()
+				newSlice[idx] = updatedUser
+				found = true
+				break
+			}
+		}
+
+		if !found {
+			return errors.New("user not found")
+		}
+
+		usersclone := UsersProto{Users: newSlice}
+		data, err := proto.Marshal(&usersclone)
+		if err != nil {
+			return err
+		}
+
+		newGen, err := u.Storage.WriteObjectIfGenerationMatch(context.Background(), u.BucketName, u.ObjectName, data, u.Generation)
+		if err != nil {
+			if errors.Is(err, storage.GenerationError) {
+				if err := u.DoLoad(); err != nil {
+					return err
+				}
+				continue
+			}
+			return err
+		}
+
+		u.Generation = newGen
+		proto.Reset(&u.users)
+		u.users.Users = newSlice
+		return nil
+	}
+	return GenerationWriteError
+}
+
 func (u *Users) ReadFromProto(data []byte) error {
 	return proto.Unmarshal(data, &u.users)
 }

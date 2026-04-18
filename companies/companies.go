@@ -109,6 +109,18 @@ func (c *Companies) GetCompanyByID(id int32) *Company {
 	return nil
 }
 
+func (c *Companies) GetNextID() int32 {
+	c.Rwlock.RLock()
+	defer c.Rwlock.RUnlock()
+	var maxID int32
+	for _, comp := range c.companies.Companies {
+		if comp.Id > maxID {
+			maxID = comp.Id
+		}
+	}
+	return maxID + 1
+}
+
 func (c *Companies) ReadFromProto(data []byte) error {
 	return proto.Unmarshal(data, &c.companies)
 }

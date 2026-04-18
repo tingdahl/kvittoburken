@@ -117,6 +117,72 @@ async function renderCompanies(token: string): Promise<void> {
     }
 }
 
+async function addCompany(token: string): Promise<void> {
+    const nameInput = document.getElementById('new-company-name') as HTMLInputElement;
+    const typeInput = document.getElementById('new-company-type') as HTMLInputElement;
+    const addBtn = document.getElementById('add-company-btn') as HTMLButtonElement;
+
+    if (!nameInput || !typeInput || !addBtn) return;
+
+    const name = nameInput.value.trim();
+    if (!name) {
+        alert(I18n.t("ERROR_NAME_REQUIRED"));
+        return;
+    }
+
+    if (name.length > 50) {
+        alert(I18n.t("ERROR_NAME_TOO_LONG"));
+        return;
+    }
+
+    // Validate whitespace (only ' ' allowed)
+    for (let i = 0; i < name.length; i++) {
+        const char = name[i];
+        // Check for whitespace that is not a space
+        if (/\s/.test(char) && char !== ' ') {
+            alert(I18n.t("ERROR_NAME_INVALID_WHITESPACE"));
+            return;
+        }
+    }
+
+    const type = parseInt(typeInput.value);
+
+    addBtn.disabled = true;
+    const originalText = addBtn.textContent;
+    addBtn.textContent = I18n.t("ADDING");
+
+    try {
+        // Create protobuf message for creation
+        const companyData = companies.CompanyProtoRow.create({
+            name: name,
+            companyType: type
+        });
+        const body = companies.CompanyProtoRow.encode(companyData).finish();
+
+        const response = await fetch('/api/companies', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/x-protobuf'
+            },
+            body: body
+        });
+
+        if (!response.ok) {
+            const errText = await response.text();
+            throw new Error(`${response.status}: ${errText}`);
+        }
+
+        nameInput.value = '';
+        await renderCompanies(token);
+    } catch (err: any) {
+        alert(`${I18n.t("FAILED_TO_ADD_COMPANY")}: ${err.message}`);
+    } finally {
+        addBtn.disabled = false;
+        addBtn.textContent = originalText;
+    }
+}
+
 async function init(): Promise<void> {
     await I18n.load('sv'); // Default to Swedish
 
@@ -177,6 +243,11 @@ async function init(): Promise<void> {
         // Back Home button
         document.getElementById('home-btn')?.addEventListener('click', () => {
             window.location.href = '/';
+        });
+
+        // Add Company button
+        document.getElementById('add-company-btn')?.addEventListener('click', () => {
+            addCompany(user.id_token!);
         });
 
     } catch (e) {

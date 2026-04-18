@@ -24,5 +24,12 @@
     "TYPE": "Typ",
     "CREATED": "Skapad",
     "VERIFIED_AS": "Verifierad som",
-    "AUTHENTICATED": "Autentiserad"
+    "AUTHENTICATED": "Autentiserad",
+    "COMPANY_NAME_PLACEHOLDER": "Företagsnamn",
+    "ADD": "Lägg till",
+    "ADDING": "Lägger till...",
+    "FAILED_TO_ADD_COMPANY": "Misslyckades med att lägga till företag",
+    "ERROR_NAME_TOO_LONG": "Företagsnamnet är för långt (max 50 tecken).",
+    "ERROR_NAME_INVALID_WHITESPACE": "Företagsnamnet innehåller ogiltiga tecken (endast vanliga mellanslag är tillåtna).",
+    "ERROR_NAME_REQUIRED": "Företagsnamn krävs."
 }

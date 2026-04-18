@@ -54,6 +54,12 @@
                 </div>
             </div>
 
+            <div class="add-company-form">
+                <input type="text" id="new-company-name" class="glass-input" data-i18n="COMPANY_NAME_PLACEHOLDER" placeholder="Company Name" maxlength="50">
+                <input type="hidden" id="new-company-type" value="0"> <!-- COMPANY_TYPE_PRIVATE -->
+                <button id="add-company-btn" class="add-btn" data-i18n="ADD">Add</button>
+            </div>
+
             <div id="company-list" class="company-stack">
                 <!-- Companies injected here by OIDC-authenticated JS fetch -->
                 <div class="spinner" style="margin: 2rem auto; width: 30px; height: 30px;"></div>

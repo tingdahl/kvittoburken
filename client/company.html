@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="COMPANY_DETAILS">Företagsinformation - Bokföring</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/index.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+            <div style="padding: 0 2rem;">
+                <h1 class="brand-title" style="font-size: 1.5rem; margin: 0;">Bokföring</h1>
+            </div>
+            <nav class="sidebar-menu">
+                <a class="menu-item active" data-section="overview">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="3" width="7" height="7"></rect>
+                        <rect x="14" y="3" width="7" height="7"></rect>
+                        <rect x="14" y="14" width="7" height="7"></rect>
+                        <rect x="3" y="14" width="7" height="7"></rect>
+                    </svg>
+                    <span data-i18n="MENU_OVERVIEW">Overview</span>
+                </a>
+                <a class="menu-item" data-section="settings">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                    </svg>
+                    <span data-i18n="MENU_SETTINGS">Settings</span>
+                </a>
+            </nav>
+            <div style="padding: 2rem;">
+                <button id="back-btn" class="auth-btn" style="width: 100%; justify-content: center; font-size: 0.8rem;">
+                    <span data-i18n="BACK_TO_COMPANIES">Back</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- MAIN -->
+        <main class="main-content">
+            <header class="top-bar">
+                <div id="breadcrumb" style="font-size: 0.9rem; color: rgba(255, 255, 255, 0.4);">
+                    <span data-i18n="HOME">Home</span> / <span id="company-name-breadcrumb">...</span>
+                </div>
+                <div class="user-pill" id="user-pill">
+                    <div class="user-icon-small" id="user-initial">?</div>
+                    <span id="user-email">...</span>
+                </div>
+            </header>
+
+            <div class="company-header-small" id="company-header">
+                <h2 class="company-title-large" id="company-name-header">...</h2>
+                <div class="company-meta-small" id="company-meta">...</div>
+            </div>
+
+            <div class="content-body" id="section-content">
+                <!-- Dynamic content here -->
+                <div class="spinner" style="margin: 2rem 0; width: 30px; height: 30px;"></div>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="/company.js"></script>
+</body>
+</html>

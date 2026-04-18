@@ -114,7 +114,7 @@ func (r Role) MayExpense() bool {
 }
 
 type CompanyRight struct {
-	CompanyID int32
+	CompanyID string
 	Role      Role
 }
 
@@ -255,7 +255,7 @@ func (u *Users) UpdateUserID(email string, newID string) error {
 	return GenerationWriteError
 }
 
-func (u *Users) SetCompanyRole(userID string, companyID int32, role Role) error {
+func (u *Users) SetCompanyRole(userID string, companyID string, role Role) error {
 	u.Rwlock.Lock()
 	defer u.Rwlock.Unlock()
 
@@ -266,7 +266,7 @@ func (u *Users) SetCompanyRole(userID string, companyID int32, role Role) error 
 			if user.Id == userID {
 				updatedUser := proto.Clone(user).(*UserProtoRow)
 				if updatedUser.CompanyRoles == nil {
-					updatedUser.CompanyRoles = make(map[int32]UserProtoRow_Role)
+					updatedUser.CompanyRoles = make(map[string]UserProtoRow_Role)
 				}
 				updatedUser.CompanyRoles[companyID] = UserProtoRow_Role(role)
 				updatedUser.UpdatedAtUnixMs = time.Now().UnixMilli()
@@ -306,5 +306,12 @@ func (u *Users) SetCompanyRole(userID string, companyID int32, role Role) error 
 }
 
 func (u *Users) ReadFromProto(data []byte) error {
-	return proto.Unmarshal(data, &u.users)
+	if err := proto.Unmarshal(data, &u.users); err != nil {
+		return err
+	}
+	// Clear legacy fields from all users to prevent client-side decoding errors
+	for _, user := range u.users.Users {
+		user.ProtoReflect().SetUnknown(nil)
+	}
+	return nil
 }

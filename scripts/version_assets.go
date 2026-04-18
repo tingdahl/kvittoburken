@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/ioutil"
 	"log"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -14,14 +15,99 @@ import (
 func main() {
 	sourceDir := "client"
 	publicDir := "client/public"
-	
-	// Read source HTML files from sourceDir
+
+	// 0. Cleanup: remove ONLY existing hashed files to avoid accumulation
+	// Hashed files follow the pattern: name-hash.ext or name.hash.ext
+	existingFiles, _ := ioutil.ReadDir(publicDir)
+	hashedRegex := regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|css)$`)
+	for _, f := range existingFiles {
+		if hashedRegex.MatchString(f.Name()) {
+			os.Remove(filepath.Join(publicDir, f.Name()))
+		}
+	}
+
+	// 1. Identify all JS/CSS assets in publicDir and compute hashes
+	assets, err := ioutil.ReadDir(publicDir)
+	if err != nil {
+		log.Fatalf("Failed to read public dir: %v", err)
+	}
+
+	type AssetInfo struct {
+		OriginalName string
+		HashedName   string
+		OriginalPath string
+		HashedPath   string
+		SRI          string
+	}
+
+	assetMap := make(map[string]AssetInfo)
+
+	for _, f := range assets {
+		ext := filepath.Ext(f.Name())
+		if ext != ".js" && ext != ".css" {
+			continue
+		}
+		// Skip if it's already a hashed file (though we cleaned them up, safety first)
+		if hashedRegex.MatchString(f.Name()) {
+			continue
+		}
+
+		originalPath := filepath.Join(publicDir, f.Name())
+		data, err := ioutil.ReadFile(originalPath)
+		if err != nil {
+			log.Fatalf("Failed to read asset %s: %v", f.Name(), err)
+		}
+
+		sum := sha256.Sum256(data)
+		hashHex := fmt.Sprintf("%x", sum[:12]) // 12-char hex hash (24 chars)
+		hashedName := fmt.Sprintf("%s-%s%s", strings.TrimSuffix(f.Name(), ext), hashHex, ext)
+
+		assetMap[f.Name()] = AssetInfo{
+			OriginalName: f.Name(),
+			HashedName:   hashedName,
+			OriginalPath: originalPath,
+			HashedPath:   filepath.Join(publicDir, hashedName),
+		}
+	}
+
+	// 2. Process JS/CSS files to update internal references
+	for _, info := range assetMap {
+		data, err := ioutil.ReadFile(info.OriginalPath)
+		if err != nil {
+			log.Fatalf("Failed to read %s: %v", info.OriginalName, err)
+		}
+
+		content := string(data)
+		for original, target := range assetMap {
+			// Replace "./file.js" or "/file.js" or "file.js" in imports
+			content = strings.ReplaceAll(content, "./"+original, "./"+target.HashedName)
+			content = strings.ReplaceAll(content, "/"+original, "/"+target.HashedName)
+		}
+
+		// Write the versioned file
+		err = ioutil.WriteFile(info.HashedPath, []byte(content), 0644)
+		if err != nil {
+			log.Fatalf("Failed to write hashed asset %s: %v", info.HashedName, err)
+		}
+
+		// Update SRI with the final content (including hashed imports)
+		finalData := []byte(content)
+		sum := sha256.Sum256(finalData)
+		sri := base64.StdEncoding.EncodeToString(sum[:])
+		
+		// Update map with final SRI
+		updatedInfo := assetMap[info.OriginalName]
+		updatedInfo.SRI = sri
+		assetMap[info.OriginalName] = updatedInfo
+	}
+
+	// 3. Process HTML files
 	sourceFiles, err := ioutil.ReadDir(sourceDir)
 	if err != nil {
 		log.Fatalf("Failed to read source dir: %v", err)
 	}
 
-	// Regex to find internal JS and CSS references
+	// Regex to find internal JS and CSS references in HTML
 	re := regexp.MustCompile(`(src|href)="(\/[^"]+\.(js|css))"`)
 
 	for _, f := range sourceFiles {
@@ -35,34 +121,25 @@ func main() {
 			log.Fatalf("Failed to read source HTML %s: %v", f.Name(), err)
 		}
 
-		// Replace references with SRI ones
 		newContent := re.ReplaceAllStringFunc(string(content), func(match string) string {
 			parts := re.FindStringSubmatch(match)
 			attr := parts[1]
 			url := parts[2]
 			
-			// Remove leading slash for local file lookup
-			localPath := filepath.Join(publicDir, strings.TrimPrefix(url, "/"))
-			
-			// Calculate SHA256 hash of the asset
-			data, err := ioutil.ReadFile(localPath)
-			if err != nil {
-				fmt.Printf("Warning: asset %s not found in %s, skipping integrity\n", url, publicDir)
-				return match
+			basename := filepath.Base(url)
+			if info, ok := assetMap[basename]; ok {
+				newUrl := strings.Replace(url, basename, info.HashedName, 1)
+				return fmt.Sprintf(`%s="%s" integrity="sha256-%s"`, attr, newUrl, info.SRI)
 			}
 			
-			sum := sha256.Sum256(data)
-			hash := base64.StdEncoding.EncodeToString(sum[:])
-			
-			return fmt.Sprintf(`%s="%s" integrity="sha256-%s"`, attr, url, hash)
+			return match
 		})
 
-		// Write to publicDir
 		destPath := filepath.Join(publicDir, f.Name())
 		err = ioutil.WriteFile(destPath, []byte(newContent), 0644)
 		if err != nil {
 			log.Fatalf("Failed to write versioned HTML %s: %v", f.Name(), err)
 		}
-		fmt.Printf("Generated SRI for %s -> %s\n", sourcePath, destPath)
+		fmt.Printf("Generated versioned HTML for %s -> %s\n", sourcePath, destPath)
 	}
 }

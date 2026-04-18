@@ -8,7 +8,6 @@ services:
     ports:
       - "8080:8080"
       - "40000:40000"
-    environment:
     env_file:
       - .env
     extra_hosts:

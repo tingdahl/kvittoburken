@@ -2,125 +2,121 @@ package companies
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
 	"bokforing/protodb"
 	"bokforing/storage"
 
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 )
 
-var GenerationWriteError = errors.New("Failed to write to storage. Please try again.")
-
 var (
-	companies     Companies
-	companiesOnce sync.Once
+	storageClient storage.StorageClient
+	bucketName    string
+	clientOnce    sync.Once
 )
 
-func GetCompanies() *Companies {
-	companiesOnce.Do(func() {
+const companiesPrefix = "companies"
+
+func companyObjectName(companyId string) string {
+	return fmt.Sprintf("%s/%s/company.pb", companiesPrefix, companyId)
+}
+
+func initStorage() {
+	clientOnce.Do(func() {
 		client, err := storage.NewStorageClient()
 		if err != nil {
 			slog.Error("Failed to create storage client for companies", "error", err)
 		}
-		companies.Storage = client
-		companies.BucketName = storage.BucketName
-		companies.ObjectName = "companies.pb"
-		companies.Handler = &companies
-		companies.UpdateFromStorage()
+		storageClient = client
+		bucketName = storage.BucketName
 	})
-
-	return &companies
 }
 
-type Companies struct {
-	protodb.DBBase
-	companies CompaniesProto
-}
-
-func (c *Companies) AddCompany(id int32, name string, legalId string, companyType CompanyProtoRow_CompanyType) error {
-	c.Rwlock.Lock()
-	defer c.Rwlock.Unlock()
-
-	for i := 0; i < 100; i++ {
-
-		newSlice := append([]*CompanyProtoRow(nil), c.companies.Companies...)
-		newSlice = append(newSlice, &CompanyProtoRow{
-			Id:              id,
-			Name:            name,
-			LegalId:         legalId,
-			CompanyType:     companyType,
-			CreatedAtUnixMs: time.Now().UnixMilli(),
-			UpdatedAtUnixMs: time.Now().UnixMilli(),
-		})
-
-		companiesclone := CompaniesProto{
-			Companies: newSlice,
-		}
-
-		data, err := proto.Marshal(&companiesclone)
-		if err != nil {
-			return err
-		}
-
-		newGeneration, err := c.Storage.WriteObjectIfGenerationMatch(context.Background(), c.BucketName, c.ObjectName, data, c.Generation)
-		if err != nil {
-			if errors.Is(err, storage.GenerationError) || err == storage.GenerationError {
-				if err := c.DoLoad(); err != nil {
-					return err
-				}
-				continue
-			}
-			return err
-		}
-
-		c.Generation = newGeneration
-		proto.Reset(&c.companies)
-		c.companies.Companies = newSlice
-		return nil
-	}
-
-	return GenerationWriteError
-}
-
+// Company represents a single company instance managed via protodb
 type Company struct {
-	ID          int32
-	Name        string
-	LegalID     string
-	CompanyType CompanyProtoRow_CompanyType
+	protodb.DBBase
+	Data CompanyProtoRow
 }
 
-func (c *Companies) GetCompanyByID(id int32) *Company {
-	c.Rwlock.RLock()
-	defer c.Rwlock.RUnlock()
-	for _, comp := range c.companies.Companies {
-		if comp.Id == id {
-			return &Company{
-				ID:          comp.Id,
-				Name:        comp.Name,
-				LegalID:     comp.LegalId,
-				CompanyType: comp.CompanyType,
-			}
-		}
+func (c *Company) ReadFromProto(data []byte) error {
+	if err := proto.Unmarshal(data, &c.Data); err != nil {
+		return err
 	}
+	c.Data.ProtoReflect().SetUnknown(nil)
 	return nil
 }
 
-func (c *Companies) GetNextID() int32 {
-	c.Rwlock.RLock()
-	defer c.Rwlock.RUnlock()
-	var maxID int32
-	for _, comp := range c.companies.Companies {
-		if comp.Id > maxID {
-			maxID = comp.Id
-		}
+// GetCompany returns a Company instance for the given ID.
+// It does not load the data from storage immediately; call UpdateFromStorage() if needed.
+func GetCompany(id string) *Company {
+	initStorage()
+	objectName := companyObjectName(id)
+	comp := &Company{
+		DBBase: protodb.DBBase{
+			Storage:    storageClient,
+			BucketName: bucketName,
+			ObjectName: objectName,
+		},
 	}
-	return maxID + 1
+	comp.Handler = comp
+	return comp
 }
 
-func (c *Companies) ReadFromProto(data []byte) error {
-	return proto.Unmarshal(data, &c.companies)
+// CreateCompany creates a new company in storage and returns its UUID.
+func CreateCompany(name string, legalId string, companyType CompanyProtoRow_CompanyType) (string, error) {
+	initStorage()
+	newID := uuid.New().String()
+
+	data := &CompanyProtoRow{
+		Id:              newID,
+		Name:            name,
+		LegalId:         legalId,
+		CompanyType:     companyType,
+		CreatedAtUnixMs: time.Now().UnixMilli(),
+		UpdatedAtUnixMs: time.Now().UnixMilli(),
+	}
+
+	marshaled, err := proto.Marshal(data)
+	if err != nil {
+		return "", err
+	}
+
+	_, err = storageClient.WriteObjectIfGenerationMatch(context.Background(), bucketName, companyObjectName(newID), marshaled, 0)
+	if err != nil {
+		return "", err
+	}
+
+	return newID, nil
+}
+
+// ListCompanies discovers all companies in the storage bucket.
+func ListCompanies(ctx context.Context) ([]*CompanyProtoRow, error) {
+	initStorage()
+	// List prefixes (directories) in the bucket under 'companies/'
+	prefixes, err := storageClient.ListPrefixes(ctx, bucketName, companiesPrefix+"/", "/")
+	if err != nil {
+		return nil, err
+	}
+
+	var result []*CompanyProtoRow
+	for _, p := range prefixes {
+		id := strings.TrimPrefix(p, companiesPrefix+"/")
+		id = strings.TrimSuffix(id, "/")
+		// Simple validation: must be a UUID
+		if _, err := uuid.Parse(id); err != nil {
+			continue
+		}
+
+		comp := GetCompany(id)
+		if err := comp.UpdateFromStorage(); err == nil {
+			result = append(result, &comp.Data)
+		}
+	}
+	return result, nil
 }

@@ -31,5 +31,9 @@
     "FAILED_TO_ADD_COMPANY": "Misslyckades med att lägga till företag",
     "ERROR_NAME_TOO_LONG": "Företagsnamnet är för långt (max 50 tecken).",
     "ERROR_NAME_INVALID_WHITESPACE": "Företagsnamnet innehåller ogiltiga tecken (endast vanliga mellanslag är tillåtna).",
-    "ERROR_NAME_REQUIRED": "Företagsnamn krävs."
+    "ERROR_NAME_REQUIRED": "Företagsnamn krävs.",
+    "MENU_OVERVIEW": "Översikt",
+    "MENU_SETTINGS": "Inställningar",
+    "BACK_TO_COMPANIES": "Tillbaka till företag",
+    "COMPANY_DETAILS": "Företagsinformation"
 }

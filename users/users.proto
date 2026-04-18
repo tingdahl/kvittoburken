@@ -19,7 +19,7 @@ message UserProtoRow {
     // Company number starts at 1000. Lower number are special site-wide roles.
     // 1 - is all companies (e.g. for site admins)
     // 1000 - 9999 are reserved for company roles.
-    map<int32, Role> company_roles = 10;
+    map<string, Role> company_roles = 10;
 }
 
 message UsersProto {

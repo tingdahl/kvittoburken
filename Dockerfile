@@ -1,18 +1,30 @@
 # Stage 1: Build the frontend
 FROM node:20 AS build-client
+WORKDIR /app
+# Copy everything so we can access protos in parent directories
+COPY . .
 WORKDIR /app/client
-COPY client/package*.json ./
-# If package-lock isn't generated yet it's fine, it will fall back correctly
 RUN npm install
-COPY client/ ./
+RUN npm run build-proto
 RUN npm run build
 
 # Stage 2: Build the backend
 FROM golang:1.22-bookworm AS build-server
+# Install protoc
+RUN apt-get update && apt-get install -y protobuf-compiler
+# Install protoc-gen-go
+RUN go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+# Ensure go/bin is in PATH
+ENV PATH=$PATH:/go/bin
+
 WORKDIR /app
 COPY go.mod go.sum* ./
 RUN go mod download
 COPY . ./
+
+# Run protobuf generation for Go
+RUN make build-proto-go
+
 # Copy client assets from the other stage so we can version them
 COPY --from=build-client /app/client/public ./client/public
 RUN go run scripts/version_assets.go

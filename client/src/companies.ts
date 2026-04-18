@@ -109,6 +109,13 @@ async function renderCompanies(token: string): Promise<void> {
 
             card.appendChild(titleBlock);
             card.appendChild(metaBlock);
+
+            // Navigate on click
+            card.style.cursor = 'pointer';
+            card.addEventListener('click', () => {
+                window.location.href = `/company.html?id=${c.id}`;
+            });
+
             listDiv.appendChild(card);
         });
     } catch (err: any) {
@@ -165,7 +172,7 @@ async function addCompany(token: string): Promise<void> {
                 'Authorization': `Bearer ${token}`,
                 'Content-Type': 'application/x-protobuf'
             },
-            body: body
+            body: body as any
         });
 
         if (!response.ok) {

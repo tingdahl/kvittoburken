@@ -1,6 +1,21 @@
-.PHONY: run-debug bootstrap build-assets
+export PATH := $(shell go env GOPATH)/bin:$(PATH)
 
-build-assets:
+.PHONY: run-debug bootstrap build-assets build-proto build-proto-go build-proto-js clean
+
+build-proto:
+	PATH=$(shell go env GOPATH)/bin:$(PATH) protoc --go_out=. --go_opt=paths=source_relative \
+		companies/companies.proto users/users.proto
+	cd client && npm run build-proto
+
+build-proto-go:
+	@echo "Compiling Go protobufs..."
+	protoc --go_out=. --go_opt=paths=source_relative companies/companies.proto users/users.proto
+
+build-proto-js:
+	@echo "Compiling JS protobufs..."
+	cd client && npm run build-proto
+
+build-assets: build-proto-js
 	@echo "Compiling frontend assets..."
 	cd client && npm run build
 	@echo "Copying translation files..."
@@ -9,6 +24,17 @@ build-assets:
 	@echo "Injecting SRI hashes into HTML..."
 	go run scripts/version_assets.go
 
+clean:
+	@echo "Cleaning up generated artifacts..."
+	rm -f companies/*.pb.go users/*.pb.go
+	rm -f client/src/compiled_proto.js client/src/compiled_proto.d.ts
+	rm -f client/public/compiled_proto.js client/public/compiled_proto.d.ts
+	rm -f client/public/*.html
+	# Remove hashed assets (JS and CSS)
+	find client/public -type f -name "*-*" -exec rm {} +
+	# Remove JS files in public that were generated from src
+	rm -f client/public/index.js client/public/companies.js client/public/company.js client/public/i18n.js client/public/protobuf.js client/public/proto_test.js
+	rm -rf client/public/locales/
 
 run-debug:
 	@echo "Starting Delve headless debug server via Docker Compose on port 40000..."

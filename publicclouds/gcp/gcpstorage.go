@@ -10,7 +10,29 @@ import (
 
 	gcs "cloud.google.com/go/storage"
 	"google.golang.org/api/googleapi"
+	"google.golang.org/api/iterator"
 )
+
+func (g *GoogleStorageClient) ListPrefixes(ctx context.Context, bucket string, prefix string, delimiter string) ([]string, error) {
+	var prefixes []string
+	it := g.client.Bucket(bucket).Objects(ctx, &gcs.Query{
+		Prefix:    prefix,
+		Delimiter: delimiter,
+	})
+	for {
+		attrs, err := it.Next()
+		if err == iterator.Done {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		if attrs.Prefix != "" {
+			prefixes = append(prefixes, attrs.Prefix)
+		}
+	}
+	return prefixes, nil
+}
 
 type GoogleStorageClient struct {
 	client *gcs.Client

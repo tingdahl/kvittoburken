@@ -1,17 +1,16 @@
 package companies
 
 import (
-	"net/http"
-	"strconv"
-
-	"bokforing/users"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"bokforing/users"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -84,11 +83,9 @@ func handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	comps := GetCompanies()
-	newID := comps.GetNextID()
-
-	if err := comps.AddCompany(newID, name, req.LegalId, req.CompanyType); err != nil {
-		slog.Error("Failed to add company", "error", err)
+	newID, err := CreateCompany(name, req.LegalId, req.CompanyType)
+	if err != nil {
+		slog.Error("Failed to create company", "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
@@ -119,37 +116,38 @@ func handleListCompanies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var authCompanies []*CompanyProtoRow
-	companiesAPI := GetCompanies()
+	comps, err := ListCompanies(r.Context())
+	if err != nil {
+		slog.Error("Failed to list companies", "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
 
-	for _, right := range fullUser.CompanyRights {
-		if right.Role.MayRead() {
-
-			c := companiesAPI.GetCompanyByID(right.CompanyID)
-			if c != nil {
-				authCompanies = append(authCompanies, &CompanyProtoRow{
-					Id:          c.ID,
-					Name:        c.Name,
-					LegalId:     c.LegalID,
-					CompanyType: c.CompanyType,
-				})
+	// Filter companies where user has rights
+	var userComps []*CompanyProtoRow
+	for _, comp := range comps {
+		for _, right := range user.CompanyRights {
+			if right.CompanyID == comp.Id {
+				userComps = append(userComps, comp)
+				break
 			}
 		}
 	}
 
-	resp := &CompaniesProto{
-		Companies: authCompanies,
-	}
-
 	w.Header().Set("Content-Type", "application/x-protobuf")
-	
-	out, err := proto.Marshal(resp)
+	resp := &CompaniesProto{Companies: userComps}
+	data, err := proto.Marshal(resp)
 	if err != nil {
-		http.Error(w, "Error encoding protobuf response", http.StatusInternalServerError)
+		slog.Error("Failed to marshal companies response", "error", err)
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
-	
-	w.Write(out)
+
+	slog.Debug("Sending companies list", "count", len(userComps), "size", len(data), "hex", fmt.Sprintf("%x", data))
+	if len(data) > 0 {
+		slog.Debug("Data preview", "hex_preview", fmt.Sprintf("%x", data[:min(len(data), 20)]))
+	}
+	w.Write(data)
 }
 
 func handleGetCompany(w http.ResponseWriter, r *http.Request) {
@@ -159,54 +157,38 @@ func handleGetCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	companyIDStr := r.PathValue("id")
-	companyID, err := strconv.ParseInt(companyIDStr, 10, 32)
-	if err != nil {
-		http.Error(w, "Invalid company ID", http.StatusBadRequest)
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "Missing ID", http.StatusBadRequest)
 		return
 	}
 
-	fullUser := users.GetUsers().GetUserByID(user.ID)
-	if fullUser == nil {
-		http.Error(w, "User not found", http.StatusNotFound)
-		return
-	}
-
-	authorized := false
-	for _, right := range fullUser.CompanyRights {
-		if right.CompanyID == int32(companyID) {
-			if right.Role.MayRead() {
-				authorized = true
-				break
-			}
+	// Check if user has rights to this company
+	hasRights := false
+	for _, right := range user.CompanyRights {
+		if right.CompanyID == id {
+			hasRights = true
+			break
 		}
 	}
 
-	if !authorized {
+	if !hasRights {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-
-	c := GetCompanies().GetCompanyByID(int32(companyID))
-	if c == nil {
-		http.Error(w, "Company not found", http.StatusNotFound)
+	comp := GetCompany(id)
+	if err := comp.UpdateFromStorage(); err != nil {
+		slog.Error("Failed to load company", "id", id, "error", err)
+		http.Error(w, "Not found", http.StatusNotFound)
 		return
-	}
-
-	resp := &CompanyProtoRow{
-		Id:          c.ID,
-		Name:        c.Name,
-		LegalId:     c.LegalID,
-		CompanyType: c.CompanyType,
 	}
 
 	w.Header().Set("Content-Type", "application/x-protobuf")
-	
-	out, err := proto.Marshal(resp)
+	data, err := proto.Marshal(&comp.Data)
 	if err != nil {
-		http.Error(w, "Error encoding protobuf response", http.StatusInternalServerError)
+		slog.Error("Failed to marshal company", "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
-	
-	w.Write(out)
+	w.Write(data)
 }

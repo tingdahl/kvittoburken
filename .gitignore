@@ -16,8 +16,13 @@ __debug*
 # Frontend artifacts
 /client/node_modules/
 /client/public/*.js
+/client/public/*.css
 /client/public/*.html
+/client/public/*.d.ts
 /client/public/locales/
+/client/src/compiled_proto.*
+/client/public/compiled_proto.*
+
 
 # Service account key (never commit)
 sa-key.json

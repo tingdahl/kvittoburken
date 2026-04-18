@@ -13,6 +13,7 @@ type StorageClient interface {
 	ReadObject(ctx context.Context, bucket string, object string) ([]byte, int64, error)
 	GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error)
 	DeleteObject(ctx context.Context, bucket string, object string) error
+	ListPrefixes(ctx context.Context, bucket string, prefix string, delimiter string) ([]string, error)
 }
 
 var GenerationError = errors.New("generation mismatch")

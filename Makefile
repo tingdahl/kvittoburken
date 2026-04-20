@@ -30,6 +30,7 @@ clean:
 	rm -f client/src/compiled_proto.js client/src/compiled_proto.d.ts
 	rm -f client/public/compiled_proto.js client/public/compiled_proto.d.ts
 	rm -f client/public/*.html
+	rm -f client/public/*.map.js
 	# Remove hashed assets (JS and CSS)
 	find client/public -type f -name "*-*" -exec rm {} +
 	# Remove JS files in public that were generated from src

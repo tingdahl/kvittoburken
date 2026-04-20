@@ -17,7 +17,9 @@
             "request": "launch",
             "mode": "auto",
             "program": "${workspaceFolder}",
-            "args": ["--bootstrap"],
+            "args": [
+                "--bootstrap"
+            ],
             "envFile": "${workspaceFolder}/.env",
             "cwd": "${workspaceFolder}"
         },
@@ -31,6 +33,19 @@
             "cwd": "${workspaceFolder}",
             "remotePath": "/app",
             "showLog": true
+        },
+        {
+            "name": "Debug Frontend (Chrome)",
+            "type": "chrome",
+            "request": "launch",
+            "url": "http://localhost:8080",
+            "webRoot": "${workspaceFolder}/client/public",
+            "sourceMapPathOverrides": {
+                "../src/*": "${workspaceFolder}/client/src/*",
+                "/src/*": "${workspaceFolder}/client/src/*",
+                "http://localhost:8080/src/*": "${workspaceFolder}/client/src/*",
+                "/home/kristofer.tingdahl@canonical.com/Development/kvittoburken.se/*": "${workspaceFolder}/*"
+            },
         }
     ]
 }

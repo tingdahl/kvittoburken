@@ -19,7 +19,7 @@ func main() {
 	// 0. Cleanup: remove ONLY existing hashed files to avoid accumulation
 	// Hashed files follow the pattern: name-hash.ext or name.hash.ext
 	existingFiles, _ := ioutil.ReadDir(publicDir)
-	hashedRegex := regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|css)$`)
+	hashedRegex := regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|css|js\.map)$`)
 	for _, f := range existingFiles {
 		if hashedRegex.MatchString(f.Name()) {
 			os.Remove(filepath.Join(publicDir, f.Name()))
@@ -44,7 +44,7 @@ func main() {
 
 	for _, f := range assets {
 		ext := filepath.Ext(f.Name())
-		if ext != ".js" && ext != ".css" {
+		if ext != ".js" && ext != ".css" && !strings.HasSuffix(f.Name(), ".js.map") {
 			continue
 		}
 		// Skip if it's already a hashed file (though we cleaned them up, safety first)
@@ -60,7 +60,14 @@ func main() {
 
 		sum := sha256.Sum256(data)
 		hashHex := fmt.Sprintf("%x", sum[:12]) // 12-char hex hash (24 chars)
-		hashedName := fmt.Sprintf("%s-%s%s", strings.TrimSuffix(f.Name(), ext), hashHex, ext)
+		
+		nameWithoutExt := strings.TrimSuffix(f.Name(), ext)
+		if strings.HasSuffix(f.Name(), ".js.map") {
+			nameWithoutExt = strings.TrimSuffix(f.Name(), ".js.map")
+			ext = ".js.map"
+		}
+		
+		hashedName := fmt.Sprintf("%s-%s%s", nameWithoutExt, hashHex, ext)
 
 		assetMap[f.Name()] = AssetInfo{
 			OriginalName: f.Name(),
@@ -78,10 +85,20 @@ func main() {
 		}
 
 		content := string(data)
+		isMapFile := strings.HasSuffix(info.OriginalName, ".js.map")
+
 		for original, target := range assetMap {
-			// Replace "./file.js" or "/file.js" or "file.js" in imports
-			content = strings.ReplaceAll(content, "./"+original, "./"+target.HashedName)
-			content = strings.ReplaceAll(content, "/"+original, "/"+target.HashedName)
+			if !isMapFile {
+				// Replace "./file.js" or "/file.js" or "file.js" in imports
+				content = strings.ReplaceAll(content, "./"+original, "./"+target.HashedName)
+				content = strings.ReplaceAll(content, "/"+original, "/"+target.HashedName)
+				// Replace sourceMappingURL=file.js.map
+				content = strings.ReplaceAll(content, "sourceMappingURL="+original, "sourceMappingURL="+target.HashedName)
+			}
+			// Replace "file":"filename" in map files safely
+			if isMapFile {
+				content = strings.ReplaceAll(content, "\"file\":\""+original+"\"", "\"file\":\""+target.HashedName+"\"")
+			}
 		}
 
 		// Write the versioned file
@@ -101,7 +118,13 @@ func main() {
 		assetMap[info.OriginalName] = updatedInfo
 	}
 
-	// 3. Process HTML files
+	// 3. Process HTML files (and remove unhashed originals to avoid duplicate maps confusing the debugger)
+	for _, info := range assetMap {
+		if strings.HasSuffix(info.OriginalName, ".js") || strings.HasSuffix(info.OriginalName, ".js.map") {
+			os.Remove(info.OriginalPath)
+		}
+	}
+
 	sourceFiles, err := ioutil.ReadDir(sourceDir)
 	if err != nil {
 		log.Fatalf("Failed to read source dir: %v", err)

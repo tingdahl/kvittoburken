@@ -1,15 +1,10 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title data-i18n="BRAND_TITLE">Bokföring — Sign In</title>
-    <meta name="description"
-        content="Bokföring — Secure Swedish accounting, made simple. Sign in to manage your companies.">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/index.css">
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <script src="/index.js" type="module"></script>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <script type="importmap">
       {
         "imports": {
@@ -19,40 +14,23 @@
     </script>
 </head>
 
-<body>
-    <div class="background-container">
-        <!-- Animated Background shapes -->
-        <div class="shape shape-1"></div>
-        <div class="shape shape-2"></div>
-
-        <div class="login-modal" id="login-container">
-            <h1 class="brand-title" data-i18n="BRAND_TITLE">Bokföring</h1>
-            <p class="subtitle" data-i18n="SUBTITLE">Secure accounting, made simple.</p>
-
-            <div id="auth-buttons" style="display: none;">
-                <button id="login-btn" class="auth-btn">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round" style="margin-right: 10px;">
-                        <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
-                        <polyline points="10 17 15 12 10 7" />
-                        <line x1="15" y1="12" x2="3" y2="12" />
-                    </svg>
-                    <span data-i18n="SIGN_IN_WITH_GOOGLE">Sign in with Google</span>
-                </button>
-            </div>
-
-            <div id="loading-state">
-                <div class="spinner"></div>
-                <p data-i18n="INITIALIZING">Initializing...</p>
-            </div>
-
-            <div id="error-state" style="display: none;">
-                <p style="color: #ef4444;" data-i18n="FAILED_TO_CONNECT">Failed to connect. Please refresh the page.</p>
-            </div>
-        </div>
+<body class="site-wrapper">
+    <header class="main-header">
+        <h1 id="company-name">Company name <a class="main-load" href="#" page="company_settings">settings</a></h1>
+        <p data-i18n="LEGAL_ID">Legal Entity: <span id="legal-id"></span></p>
+        <p` data-i18n="ROLE">Your Role: <span id="current-role"></span></p>
+    </header>
+    <div class="content-container">
+        <nav class="sidebar"></nav>
     </div>
-
-    <script type="module" src="/index.js"></script>
+    <main class="main-content">
+        <div id="sign-in-panel">
+            <a id="sign-in-link" href="#">
+                <span data-i18n="SIGN_IN_WITH_GOOGLE">Sign in with Google</span>
+            </a>
+        </div>
+    </main>
+    <footer class="main-footer">Footer</footer>
 </body>
 
 </html>

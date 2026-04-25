@@ -89,15 +89,20 @@ func main() {
 
 		for original, target := range assetMap {
 			if !isMapFile {
-				// Replace "./file.js" or "/file.js" or "file.js" in imports
-				content = strings.ReplaceAll(content, "./"+original, "./"+target.HashedName)
-				content = strings.ReplaceAll(content, "/"+original, "/"+target.HashedName)
-				// Replace sourceMappingURL=file.js.map
-				content = strings.ReplaceAll(content, "sourceMappingURL="+original, "sourceMappingURL="+target.HashedName)
+				if !strings.HasSuffix(original, ".map") {
+					// Replace "./file.js" or "/file.js" or "file.js" in imports
+					content = strings.ReplaceAll(content, "./"+original, "./"+target.HashedName)
+					content = strings.ReplaceAll(content, "/"+original, "/"+target.HashedName)
+				} else {
+					// Replace sourceMappingURL=file.js.map
+					content = strings.ReplaceAll(content, "sourceMappingURL="+original, "sourceMappingURL="+target.HashedName)
+				}
 			}
 			// Replace "file":"filename" in map files safely
 			if isMapFile {
-				content = strings.ReplaceAll(content, "\"file\":\""+original+"\"", "\"file\":\""+target.HashedName+"\"")
+				if !strings.HasSuffix(original, ".map") {
+					content = strings.ReplaceAll(content, "\"file\":\""+original+"\"", "\"file\":\""+target.HashedName+"\"")
+				}
 			}
 		}
 

@@ -460,6 +460,109 @@ body.site-wrapper {
     z-index: 20;
 }
 
+/* ============================================
+   Sidebar Menu System
+   ============================================ */
+
+.sidebar ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.sidebar.menu-disabled {
+    opacity: 0.4;
+    pointer-events: none;
+    filter: grayscale(100%);
+    transition: all 0.3s ease;
+}
+
+.sidebar-category {
+    margin-bottom: 0.75rem;
+}
+
+.sidebar-category > a {
+    display: flex;
+    align-items: center;
+    padding: 0.875rem 1.25rem;
+    color: #f8fafc;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 1.05rem;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.sidebar-category > a:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(96, 165, 250, 0.3);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 15px -3px rgba(0, 0, 0, 0.2);
+}
+
+.sidebar-item-container {
+    padding-left: 0.5rem;
+    margin-top: 0.5rem;
+    margin-bottom: 1rem;
+    border-left: 2px solid rgba(255, 255, 255, 0.08);
+    margin-left: 1.5rem;
+    animation: menuSlideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    transform-origin: top;
+}
+
+@keyframes menuSlideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-10px) scaleY(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scaleY(1);
+    }
+}
+
+.sidebar-item {
+    margin: 0.35rem 0;
+}
+
+.sidebar-item a {
+    display: block;
+    padding: 0.6rem 1rem;
+    color: #94a3b8;
+    text-decoration: none;
+    font-size: 0.95rem;
+    border-radius: 0.5rem;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+.sidebar-item a:hover {
+    color: #f8fafc;
+    background: linear-gradient(90deg, rgba(96, 165, 250, 0.1) 0%, transparent 100%);
+    padding-left: 1.25rem;
+}
+
+.sidebar-item a::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: linear-gradient(to bottom, #60a5fa, #c084fc);
+    transform: scaleY(0);
+    transition: transform 0.2s ease;
+    border-radius: 2px;
+}
+
+.sidebar-item a:hover::before {
+    transform: scaleY(1);
+}
+
 /* Desktop layout overrides */
 @media (min-width: 768px) {
     body.site-wrapper {

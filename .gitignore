@@ -18,6 +18,7 @@ __debug*
 /client/public/*.js
 /client/public/*.css
 /client/public/*.html
+/client/public/*.js.map
 /client/public/*.d.ts
 /client/public/locales/
 /client/src/compiled_proto.*

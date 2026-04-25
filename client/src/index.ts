@@ -1,70 +1,34 @@
-import { UserManager, WebStorageStateStore, User } from "oidc-client-ts";
+import { UserManager, User } from "oidc-client-ts";
 import { I18n } from "./i18n.js";
-
+import { MenuManager } from "./menu.js";
+import { PanelHandler, PageManager } from "./pagemanager.js";
+import { HeaderHandler } from "./header.js";
+import { SignInPanelHandler } from "./auth.js";
+import { CompanyManager } from "./company.js";
 const signInPanelId: string = 'sign-in-panel';
-const signInLinkKey: string = 'sign-in-link';
+const selectCompanyPanelId: string = 'select-company-panel';
+const companySettingsPanelId: string = 'company-settings-panel';
 
 //Global variables
 let userManager: UserManager | null = null;
+const companyManager = new CompanyManager(
+    async () => {
+        if (!userManager) return null;
+        const user = await userManager.getUser();
+        return user?.id_token || null;
+    },
+    (companyId) => {
+        // When a company is loaded, enable the side menus!
+        menuManager.disableMenus(false);
+    }
+);
 
 // Setup initial load 
 document.addEventListener("DOMContentLoaded", init);
 
-class PanelHandler {
-    id: string;
-    el: HTMLElement | null;
-
-    refresh(): void {
-    }
-
-    constructor(id: string) {
-        this.id = id;
-        this.el = document.getElementById(id);
-    }
-
-    async init(): Promise<void> {
-        return Promise.resolve();
-    }
-}
-
-
-class PanelManager {
-    parentElement: HTMLElement | null;
-    panels: PanelHandler[];
-
-    constructor(parentElementId: string) {
-        this.parentElement = document.getElementById(parentElementId);
-        this.panels = [];
-    }
-
-    async init(): Promise<void[]> {
-        const initPromise = this.panels.map(item => item.init())
-        return Promise.all(initPromise);
-    }
-
-    addPanel(panel: PanelHandler): void {
-        this.panels.push(panel);
-    }
-
-    showPanel(id: string): void {
-        this.panels.forEach((panel) => {
-            if (panel.id === id) {
-                panel.refresh();
-            }
-        });
-
-        for (const child of this.parentElement!.children) {
-            const htmlChild: HTMLElement = child as HTMLElement;
-            if (htmlChild.id === id) {
-                htmlChild.style.display = 'block';
-            } else {
-                htmlChild.style.display = 'none';
-            }
-        }
-    }
-}
-
-const panelManager = new PanelManager('main-content');
+const headerHandler = new HeaderHandler(() => userManager);
+const pageManager = new PageManager('main-content');
+const menuManager = new MenuManager();
 
 function showError(msg?: string): void {
     document.getElementById('loading-state')!.style.display = 'none';
@@ -78,24 +42,57 @@ function showError(msg?: string): void {
 
 async function init(): Promise<void> {
 
-    await I18n.load('sv'); // Default to Swedish as requested
-    await panelManager.init();
+    menuManager.init();
+    menuManager.onMenuItemPressed((pageId: string) => {
+        pageManager.showPanel(pageId);
+    });
 
     try {
+        await I18n.load('sv'); // Default to Swedish as requested
+        await headerHandler.init();
+        await pageManager.init();
+
+        // Default to disabled menus until authenticated and company selected
+        menuManager.disableMenus(true);
 
         // Check for existing session
         if (!userManager) {
             throw new Error("User manager not initialized");
         }
+
+        // Process OIDC redirect callback if URL has code and state
+        if (window.location.search.includes("code=") && window.location.search.includes("state=")) {
+            try {
+                await userManager.signinCallback();
+                // Clean up the URL
+                window.history.replaceState({}, document.title, window.location.pathname);
+            } catch (err) {
+                console.error("Error processing OIDC callback:", err);
+            }
+        }
+
         const user = await userManager.getUser();
         if (user && !user.expired) {
-            // Already logged in — go straight to companies
-            //window.location.replace('/companies');
+            try {
+                const companiesList = await companyManager.getCompanies(true);
+                
+                if (companiesList.length === 1) {
+                    // Exactly one company found, auto-select it and redirect!
+                    menuManager.disableMenus(false);
+                    pageManager.showPanel('company-summary-panel');
+                    return;
+                }
+            } catch (e) {
+                console.error("Error auto-fetching companies for redirect:", e);
+            }
+
+            // Already logged in, multiple or zero companies — show selection
+            pageManager.showPanel(selectCompanyPanelId);
             return;
         }
 
         // Not authenticated — show login button
-        //showLogin();
+        pageManager.showPanel(signInPanelId);
 
 
     } catch (e) {
@@ -105,68 +102,9 @@ async function init(): Promise<void> {
 }
 
 
+pageManager.addPanel(new SignInPanelHandler(
+    (um: UserManager) => { userManager = um; },
+    showError
+));
 
-interface OIDCConfig {
-    authority: string;
-    client_id: string;
-    client_secret: string;
-}
-
-
-function createUserManager(config: OIDCConfig): UserManager {
-    return new UserManager({
-        authority: config.authority,
-        client_id: config.client_id,
-        redirect_uri: window.location.origin + '/',
-        post_logout_redirect_uri: window.location.origin + '/',
-        response_type: 'code',
-        scope: 'openid email profile',
-        client_secret: config.client_secret,
-        userStore: new WebStorageStateStore({ store: window.localStorage }),
-        stateStore: new WebStorageStateStore({ store: window.localStorage }),
-        automaticSilentRenew: true,
-    });
-}
-
-class SignInPanelHandler extends PanelHandler {
-    constructor() {
-        super('sign-in-panel');
-
-    }
-    async init(): Promise<void> {
-        await super.init();
-        const config = await this.fetchOIDCConfig();
-
-        if (!config.authority || !config.client_id) {
-            console.error("OIDC not configured on backend.", config);
-            showError();
-            return;
-        }
-
-        userManager = createUserManager(config);
-        const signInLink: HTMLAnchorElement | null = document.getElementById(signInLinkKey) as HTMLAnchorElement;
-        if (signInLink) {
-            signInLink.addEventListener('click', async () => {
-                try {
-                    await userManager!.signinRedirect();
-                } catch (err) {
-                    console.error("Sign-in redirect failed:", err);
-                    showError("Login failed. Please try again.");
-                }
-            });
-        }
-        else {
-            console.error("Sign-in link not found:", signInLinkKey);
-            showError("Login failed. Please try again.");
-        }
-
-    }
-
-    async fetchOIDCConfig(): Promise<OIDCConfig> {
-        const response = await fetch('/api/config');
-        if (!response.ok) throw new Error("Failed to fetch OIDC config");
-        return response.json();
-    }
-}
-
-panelManager.addPanel(new SignInPanelHandler());
+pageManager.addPanel(companyManager.selectionPage);

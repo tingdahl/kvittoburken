@@ -3,30 +3,99 @@
 
 <head>
     <link rel="stylesheet" href="/index.css">
-    <script src="/index.js" type="module"></script>
-    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <script type="importmap">
       {
         "imports": {
-          "oidc-client-ts": "https://cdn.jsdelivr.net/npm/oidc-client-ts@3.0.1/+esm"
+          "oidc-client-ts": "https://cdn.jsdelivr.net/npm/oidc-client-ts@3.0.1/+esm",
+          "protobufjs/minimal": "/protobuf_shim.js"
         }
       }
     </script>
+    <script src="/index.js" type="module"></script>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 </head>
 
 <body class="site-wrapper">
     <header class="main-header">
-        <h1 id="company-name">Company name <a class="main-load" href="#" page="company_settings">settings</a></h1>
-        <p data-i18n="LEGAL_ID">Legal Entity: <span id="legal-id"></span></p>
-        <p` data-i18n="ROLE">Your Role: <span id="current-role"></span></p>
+        <h1 id="company-name">Company name <a class="main-load" href="#" page="company_settings"><img src="settings.svg"
+                    alt="Settings"></a></h1>
+        <p data-i18n="LEGAL_ID">Legal Entity:<span id="legal-id"></span></p>
+        <p data-i18n="USER">User:<span id="user"></span></p>
+        <p data-i18n="ROLE">Your Role:<span id="current-role"></span></p>
     </header>
     <div class="content-container">
-        <nav class="sidebar"></nav>
+        <nav class="sidebar">
+            <ul>
+                <li class="sidebar-category" role="treeitem" id="accounting-category">
+                    <a href="#" page="accounting-settings">Accounting</a>
+                    <ul class="sidebar-item-container" role="group" id="accounting-menu-container">
+                        <li class="sidebar-item" data-i18n="COMPANY_SUMMARY">
+                            <a href="#" page="company-summary-panel">Summary</a>
+                        </li>
+                        <li class="sidebar-item" data-i18n="INBOX">
+                            <a href="#" page="inbox-panel">Inbox</a>
+                        </li>
+                        <li class="sidebar-item" data-i18n="TRANSACTIONS">
+                            <a href="#" page="transactions-panel">Transactions</a>
+                        </li>
+                    </ul>
+                </li>
+                <li class="sidebar-category" role="treeitem" id="settings-category">
+                    <a href="#" page="company-settings">Company Settings</a>
+                    <ul class="sidebar-item-container" role="group" id="settings-menu-container">
+                        <li class="sidebar-item" data-i18n="SELECT_COMPANY">
+                            <a href="#" page="select-company-panel">Select Company</a>
+                        </li>
+                        <li class="sidebar-item" data-i18n="COMPANY_SETTINGS">
+                            <a href="#" page="company-settings-panel">Company Settings</a>
+                        </li>
+                    </ul>
+                </li>
+            </ul>
+        </nav>
     </div>
-    <main class="main-content">
+    <main class="main-content" id="main-content">
         <div id="sign-in-panel">
             <a id="sign-in-link" href="#">
                 <span data-i18n="SIGN_IN_WITH_GOOGLE">Sign in with Google</span>
+            </a>
+        </div>
+        <div id="company-summary-panel">
+            <span>Company Summary</span>
+        </div>
+        <div id="select-company-panel">
+            <span data-i18n="SELECT_COMPANY">Select Company</span>
+            <select id="company-select-dropdown"></select>
+            <button id="load-company-button" data-i18n="LOAD_COMPANY">Load Company</button>
+        </div>
+        <div id="company-settings-panel">
+            <a id="company-settings-link" href="#">
+                <input type="text" value="" id="company-name-input">
+                <input type="text" value="" id="legal-id-input">
+                <table id="company-users-table">
+                    <tr>
+                        <th>Email</th>
+                        <th>Role</th>
+                    </tr>
+                </table>
+                <input type="text" value="" id="new-user-email-input">
+                <select id="new-user-role-input">
+                    <option value="admin">Admin</option>
+                    <option value="user">User</option>
+                </select>
+                <button id="add-user-button">Add User</button>
+                <button id="save-company-button">Save</button>
+                <button id="delete-company-button">Delete</button>
+            </a>
+        </div>
+        <div id="export-panel">
+            <a id="export-link" href="#">
+                <span data-i18n="EXPORT">Export</span>
+            </a>
+        </div>
+        <div id="import-panel">
+            <a id="import-link" href="#">
+                <span data-i18n="IMPORT">Import</span>
             </a>
         </div>
     </main>

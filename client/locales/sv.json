@@ -35,5 +35,21 @@
     "MENU_OVERVIEW": "Översikt",
     "MENU_SETTINGS": "Inställningar",
     "BACK_TO_COMPANIES": "Tillbaka till företag",
-    "COMPANY_DETAILS": "Företagsinformation"
+    "COMPANY_DETAILS": "Företagsinformation",
+    "USER": "Användare:",
+    "ROLE": "Din roll:",
+    "COMPANY_SUMMARY": "Sammanfattning",
+    "INBOX": "Inkorg",
+    "TRANSACTIONS": "Transaktioner",
+    "SELECT_COMPANY": "Välj företag",
+    "COMPANY_SETTINGS": "Företagsinställningar",
+    "SIGN_IN": "Logga in",
+    "LOAD_COMPANY": "Ladda företag",
+    "CREATE_COMPANY": "Skapa företag",
+    "COMPANY_NAME": "Företagsnamn:",
+    "SAVE": "Spara",
+    "DELETE": "Radera",
+    "USERS": "Användare",
+    "EXPORT": "Exportera",
+    "IMPORT": "Importera"
 }

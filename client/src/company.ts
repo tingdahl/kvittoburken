@@ -2,29 +2,48 @@ import { PanelHandler } from "./pagemanager.js";
 import { companies } from "./compiled_proto.js";
 
 export class CompanyManager {
+    public readonly settingsPanelId = 'company-settings-panel';
     private getToken: () => Promise<string | null>;
     private cachedCompanies: companies.ICompanyProtoRow[] | null = null;
     public selectionPage: PanelHandler;
-    private onCompanyLoadedCallback: (companyId: string) => void;
+    public settingsPage: CompanySettingsPage;
+    private onCompanySelectedCallback: (companyId: string) => void;
+    private companyDetails: companies.ICompanyProtoRow | null = null;
 
     constructor(
         getToken: () => Promise<string | null>,
-        onCompanyLoaded: (companyId: string) => void
+        onCompanySelected: (companyId: string) => void
     ) {
         this.getToken = getToken;
-        this.onCompanyLoadedCallback = onCompanyLoaded;
+        this.onCompanySelectedCallback = onCompanySelected;
         this.selectionPage = new CompanySelectionPage(this);
+        this.settingsPage = new CompanySettingsPage(this);
     }
 
-    public onCompanySelected(companyId: string): void {
-        this.onCompanyLoadedCallback(companyId);
+    public selectCompany(companyId: string): void {
+        this.companyDetails = this.cachedCompanies?.find(company => company.id === companyId) || null;
+        this.onCompanySelectedCallback(companyId);
     }
 
     async getCompanies(forceRefresh: boolean = false): Promise<companies.ICompanyProtoRow[]> {
         if (!this.cachedCompanies || forceRefresh) {
             this.cachedCompanies = await this.fetchCompaniesFromApi();
+
+            if (this.cachedCompanies && this.cachedCompanies.length === 1) {
+                this.selectCompany(this.cachedCompanies[0].id!);
+            }
+
         }
+
         return this.cachedCompanies;
+    }
+
+    getCompanyDetails(): companies.ICompanyProtoRow | null {
+        return this.companyDetails;
+    }
+
+    getCompanyId(): string | null {
+        return this.companyDetails?.id || null;
     }
 
     private async fetchCompaniesFromApi(): Promise<companies.ICompanyProtoRow[]> {
@@ -40,7 +59,7 @@ export class CompanyManager {
         }
         const buffer = await response.arrayBuffer();
         const payload = new Uint8Array(buffer);
-        
+
         const decoded = companies.CompaniesProto.decode(payload);
         return decoded.companies || [];
     }
@@ -52,7 +71,7 @@ class CompanySelectionPage extends PanelHandler {
     private companyManager: CompanyManager;
 
     constructor(companyManager: CompanyManager) {
-        super('select-company-panel');
+        super(companyManager.settingsPanelId);
         this.companyManager = companyManager;
         this.dropdown = document.getElementById('company-select-dropdown') as HTMLSelectElement;
         this.loadBtn = document.getElementById('load-company-button') as HTMLButtonElement;
@@ -64,17 +83,17 @@ class CompanySelectionPage extends PanelHandler {
         this.loadBtn.addEventListener('click', () => {
             const selectedCompanyId = this.dropdown.value;
             if (selectedCompanyId) {
-                this.companyManager.onCompanySelected(selectedCompanyId);
+                this.companyManager.selectCompany(selectedCompanyId);
             }
         });
     }
 
     async refresh(): Promise<void> {
         try {
-            const companiesList = await this.companyManager.getCompanies(true);
+            const companiesList = await this.companyManager.getCompanies(false);
 
             this.dropdown.innerHTML = '';
-            
+
             if (companiesList.length === 0) {
                 const option = document.createElement('option');
                 option.text = 'No companies available';
@@ -93,7 +112,7 @@ class CompanySelectionPage extends PanelHandler {
             });
         } catch (error) {
             console.error("Error refreshing companies:", error);
-            
+
             this.dropdown.innerHTML = '';
             const option = document.createElement('option');
             option.text = 'Error loading companies';
@@ -101,5 +120,58 @@ class CompanySelectionPage extends PanelHandler {
             this.dropdown.appendChild(option);
             this.loadBtn.disabled = true;
         }
+    }
+}
+
+
+class CompanySettingsPage extends PanelHandler {
+    private companyManager: CompanyManager;
+    private companyNameHtmlElement!: HTMLInputElement;
+    private companyLegalIdHtmlElement!: HTMLInputElement;
+    private saveBtn!: HTMLButtonElement;
+    private deleteBtn!: HTMLButtonElement;
+    private addUserBtn!: HTMLButtonElement;
+
+    constructor(companyManager: CompanyManager) {
+        super('company-settings-panel');
+        this.companyManager = companyManager;
+    }
+
+    async init(): Promise<void> {
+        await super.init();
+        this.companyNameHtmlElement = document.getElementById('company-name-input') as HTMLInputElement;
+        this.companyLegalIdHtmlElement = document.getElementById('legal-id-input') as HTMLInputElement;
+        this.saveBtn = document.getElementById('save-company-button') as HTMLButtonElement;
+        this.deleteBtn = document.getElementById('delete-company-button') as HTMLButtonElement;
+        this.addUserBtn = document.getElementById('add-user-button') as HTMLButtonElement;
+
+        this.deleteBtn.addEventListener('click', () => this.deleteCompanyClicked());
+        this.saveBtn.addEventListener('click', () => this.saveCompanyClicked());
+        this.addUserBtn.addEventListener('click', () => this.addUserClicked());
+    }
+
+
+    deleteCompanyClicked(): void {
+        // TO-DO: Implement delete company functionality.
+    }
+
+    saveCompanyClicked(): void {
+        // TO-DO: Implement save company functionality.
+    }
+
+    addUserClicked(): void {
+        // TO-DO: Implement add user functionality.
+    }
+
+    refresh(): Promise<void> {
+        const companyDetails = this.companyManager.getCompanyDetails();
+        if (companyDetails) {
+            this.companyNameHtmlElement.value = companyDetails.name || '';
+            this.companyLegalIdHtmlElement.value = companyDetails.legalId || '';
+        } else {
+            this.companyNameHtmlElement.value = 'No company selected';
+            this.companyLegalIdHtmlElement.value = '';
+        }
+        return Promise.resolve();
     }
 }

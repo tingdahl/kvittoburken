@@ -1,5 +1,7 @@
-import { UserManager, WebStorageStateStore } from "oidc-client-ts";
+import { User, UserManager, WebStorageStateStore } from "oidc-client-ts";
 import { PanelHandler } from "./pagemanager.js";
+import { users } from "./compiled_proto.js";
+import { I18n } from "./i18n.js";
 
 interface OIDCConfig {
     authority: string;
@@ -7,54 +9,60 @@ interface OIDCConfig {
     client_secret: string;
 }
 
-function createUserManager(config: OIDCConfig): UserManager {
-    return new UserManager({
-        authority: config.authority,
-        client_id: config.client_id,
-        redirect_uri: window.location.origin + '/',
-        post_logout_redirect_uri: window.location.origin + '/',
-        response_type: 'code',
-        scope: 'openid email profile',
-        client_secret: config.client_secret,
-        userStore: new WebStorageStateStore({ store: window.localStorage }),
-        stateStore: new WebStorageStateStore({ store: window.localStorage }),
-        automaticSilentRenew: true,
-    });
+export enum Role {
+    ADMIN = 0,
+    CONTRIBUTOR = 1,
+    READER = 2,
+    EMPLOYEE = 3,
 }
 
-export class SignInPanelHandler extends PanelHandler {
-    private setUserManager: (um: UserManager) => void;
-    private onError: (msg?: string) => void;
+export function roleToString(role: Role): string {
+    switch (role) {
+        case Role.ADMIN: return I18n.t('ROLE_ADMIN');
+        case Role.CONTRIBUTOR: return I18n.t('ROLE_CONTRIBUTOR');
+        case Role.READER: return I18n.t('ROLE_READER');
+        case Role.EMPLOYEE: return I18n.t('ROLE_EMPLOYEE');
+    }
+}
 
-    constructor(setUserManager: (um: UserManager) => void, onError: (msg?: string) => void) {
-        super('sign-in-panel');
-        this.setUserManager = setUserManager;
+export class AuthManager {
+    private userManager: UserManager | null;
+    private onError: (msg?: string) => void;
+    private currentUser: users.IUserProtoRow | null = null;
+    public onAuthenticated?: () => void;
+
+    constructor(onError: (msg?: string) => void) {
+        this.userManager = null;
         this.onError = onError;
     }
 
-    async init(): Promise<void> {
-        await super.init();
-        const config = await this.fetchOIDCConfig();
+    public async init() {
 
-        if (!config.authority || !config.client_id) {
-            console.error("OIDC not configured on backend.", config);
-            this.onError();
-            return;
-        }
+        const response: Response = await fetch('/api/config');
+        if (!response.ok)
+            throw new Error("OIDC not configured on backend.");
 
-        const um = createUserManager(config);
-        this.setUserManager(um);
+        const config: OIDCConfig = await response.json();
+
+        if (!config.authority || !config.client_id)
+            throw new Error("OIDC not configured on backend.");
+
+        this.userManager = new UserManager({
+            authority: config.authority,
+            client_id: config.client_id,
+            redirect_uri: window.location.origin + '/',
+            post_logout_redirect_uri: window.location.origin + '/',
+            response_type: 'code',
+            scope: 'openid email profile',
+            client_secret: config.client_secret,
+            userStore: new WebStorageStateStore({ store: window.localStorage }),
+            stateStore: new WebStorageStateStore({ store: window.localStorage }),
+            automaticSilentRenew: false,
+        });
 
         const signInLink: HTMLAnchorElement | null = document.getElementById('sign-in-link') as HTMLAnchorElement;
         if (signInLink) {
-            signInLink.addEventListener('click', async () => {
-                try {
-                    await um.signinRedirect();
-                } catch (err) {
-                    console.error("Sign-in redirect failed:", err);
-                    this.onError("Login failed. Please try again.");
-                }
-            });
+            signInLink.addEventListener('click', () => this.signinRedirect());
         }
         else {
             console.error("Sign-in link not found: sign-in-link");
@@ -62,9 +70,124 @@ export class SignInPanelHandler extends PanelHandler {
         }
     }
 
-    async fetchOIDCConfig(): Promise<OIDCConfig> {
-        const response = await fetch('/api/config');
-        if (!response.ok) throw new Error("Failed to fetch OIDC config");
-        return response.json();
+    async signinCallback(): Promise<void> {
+        try {
+            await this.userManager?.signinCallback();
+        } catch (err) {
+            console.error("Sign-in callback failed:", err);
+            this.onError("Login failed. Please try again.");
+        }
+    }
+
+    async signout(): Promise<void> {
+        try {
+            await this.userManager?.signoutRedirect();
+        } catch (err) {
+            console.error("Sign-out failed:", err);
+            this.onError("Logout failed. Please try again.");
+        }
+    }
+
+    async getUser(): Promise<User | null> {
+        if (!this.userManager)
+            return null;
+        return await this.userManager.getUser();
+    }
+
+    async getIdToken(): Promise<string | null> {
+        const user = await this.getUser();
+        if (!user)
+            return null;
+        return user.id_token || null;
+    }
+
+    private async signinRedirect(): Promise<void> {
+        try {
+            await this.userManager?.signinRedirect();
+        } catch (err) {
+            console.error("Sign-in redirect failed:", err);
+            this.onError("Login failed. Please try again.");
+        }
+    }
+
+    async establishSession(): Promise<boolean> {
+        // Process OIDC redirect callback if returning from identity provider
+        if (window.location.search.includes("code=") && window.location.search.includes("state=")) {
+            try {
+                await this.userManager?.signinCallback();
+                window.history.replaceState({}, document.title, window.location.pathname);
+            } catch (err) {
+                console.error("Error processing OIDC callback:", err);
+            }
+        }
+
+        // Check for existing session (from localStorage)
+        const oidcUser = await this.getUser();
+        if (!oidcUser || oidcUser.expired) {
+            this.currentUser = null;
+            return false;
+        }
+
+        // Fetch backend user profile
+        this.currentUser = await this.fetchCurrentUser();
+        if (this.currentUser && this.onAuthenticated) {
+            this.onAuthenticated();
+        }
+        return this.currentUser !== null;
+    }
+
+    private async fetchCurrentUser(): Promise<users.IUserProtoRow | null> {
+        try {
+            const token = await this.getIdToken();
+            const headers: Record<string, string> = {};
+            if (token) {
+                headers['Authorization'] = `Bearer ${token}`;
+            }
+
+            const response = await fetch('/api/users/me', { headers });
+            if (!response.ok) {
+                console.error(`Failed to fetch current user: ${response.statusText}`);
+                return null;
+            }
+
+            const buffer = await response.arrayBuffer();
+            const payload = new Uint8Array(buffer);
+            return users.UserProtoRow.decode(payload);
+        } catch (err) {
+            console.error("Error fetching current user:", err);
+            return null;
+        }
+    }
+
+    isAuthenticated(): boolean {
+        return this.currentUser !== null;
+    }
+
+    getEmail(): string | null {
+        return this.currentUser?.email || null;
+    }
+
+    getRole(companyId: string): Role | null {
+        const roles = this.currentUser?.companyRoles;
+        if (!roles) return null;
+
+        // Check for site-wide admin role (key "1" = all companies)
+        if (roles['1'] !== undefined) {
+            return roles['1'] as number as Role;
+        }
+
+        if (roles[companyId] !== undefined) {
+            return roles[companyId] as number as Role;
+        }
+
+        return null;
+    }
+}
+
+
+export class SignInPanelHandler extends PanelHandler {
+
+    constructor() {
+        super('sign-in-panel');
     }
 }

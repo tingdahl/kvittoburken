@@ -429,6 +429,19 @@ body.site-wrapper {
     z-index: 20;
 }
 
+#company-settings img {
+    height: 0.7em;
+    width: auto;
+    vertical-align: middle;
+    filter: invert(1);
+    opacity: 0.6;
+    transition: opacity 0.2s ease;
+}
+
+#company-settings:hover img {
+    opacity: 1;
+}
+
 .site-wrapper .content-container {
     grid-area: sidebar;
     display: none; /* hidden on mobile */

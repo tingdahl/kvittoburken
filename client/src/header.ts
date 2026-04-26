@@ -1,44 +1,72 @@
-import { User, UserManager } from "oidc-client-ts";
-import { PanelHandler } from "./pagemanager.js";
+import { User } from "oidc-client-ts";
+import { CompanyManager } from "./company.js";
+import { PanelHandler, PageManager } from "./pagemanager.js";
+import { AuthManager, roleToString, Role } from "./auth.js";
 
 export class HeaderHandler extends PanelHandler {
-    private companyNameKey: string = "company-name";
-    private companySettingsKey: string = "company-settings";
-    private legalIdKey: string = "legal-id";
-    private roleKey: string = "current-role";
-    private userKey: string = "user";
+    private readonly companyNameKey = 'company-name';
+    private readonly companySettingsKey = 'company-settings';
+    private readonly legalIdKey = 'legal-id';
+    private readonly roleKey = 'current-role';
+    private readonly userKey = 'user';
 
-    private companyNameEl: HTMLElement | null = null;
-    private companySettingsEl: HTMLElement | null = null;
-    private legalIdEl: HTMLElement | null = null;
-    private roleEl: HTMLElement | null = null;
-    private userEl: HTMLElement | null = null;
+    private companyManager: CompanyManager;
+    private authManager: AuthManager;
+    private pageManager: PageManager;
 
-    private getUserManager: () => UserManager | null;
-
-    constructor(getUserManager: () => UserManager | null) {
+    constructor(authManager: AuthManager, companyManager: CompanyManager, pageManager: PageManager) {
         super('main-header');
-        this.getUserManager = getUserManager;
-        this.companyNameEl = document.getElementById(this.companyNameKey);
-        this.companySettingsEl = document.getElementById(this.companySettingsKey);
-        this.legalIdEl = document.getElementById(this.legalIdKey);
-        this.roleEl = document.getElementById(this.roleKey);
-        this.userEl = document.getElementById(this.userKey);
+        this.authManager = authManager;
+        this.companyManager = companyManager;
+        this.pageManager = pageManager;
+    }
+
+    async init(): Promise<void> {
+        await super.init();
+
+        const companySettingsEl = document.getElementById(this.companySettingsKey);
+        if (companySettingsEl) {
+            companySettingsEl.addEventListener('click', (e) => {
+                e.preventDefault();
+                this.pageManager.showPanel(this.companyManager.settingsPanelId);
+            });
+        }
     }
 
     async refresh(): Promise<void> {
         await super.refresh();
 
-        const um = this.getUserManager();
-        if (!um) return;
+        const companyNameEl = document.getElementById(this.companyNameKey);
+        const companySettingsEl = document.getElementById(this.companySettingsKey);
+        const legalIdEl = document.getElementById(this.legalIdKey);
+        const roleEl = document.getElementById(this.roleKey);
+        const userEl = document.getElementById(this.userKey);
 
-        const user: User | null = await um.getUser();
+        const user: User | null = await this.authManager.getUser();
 
         if (user && !user.expired) {
-            this.userEl!.style.display = 'block';
-            this.userEl!.innerText = user.profile.name || '';
+            userEl!.style.display = 'block';
+            userEl!.innerText = user.profile.name || '';
+
+            const company = this.companyManager.getCompanyDetails();
+            const companyId = this.companyManager.getCompanyId();
+
+            if (company && companyId) {
+                companyNameEl!.innerText = company.name || '';
+                companySettingsEl!.style.display = 'inline';
+                legalIdEl!.style.display = 'block';
+                legalIdEl!.innerText = company.legalId || '';
+                roleEl!.style.display = 'block';
+                const role = this.authManager.getRole(companyId) as Role;
+                roleEl!.innerText = roleToString(role);
+            } else {
+                companyNameEl!.innerText = '';
+                companySettingsEl!.style.display = 'none';
+                legalIdEl!.style.display = 'none';
+                roleEl!.style.display = 'none';
+            }
         } else {
-            this.userEl!.style.display = 'none';
+            userEl!.style.display = 'none';
         }
     }
 }

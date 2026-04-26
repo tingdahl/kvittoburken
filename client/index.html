@@ -17,11 +17,11 @@
 
 <body class="site-wrapper">
     <header class="main-header">
-        <h1 id="company-name">Company name <a class="main-load" href="#" page="company_settings"><img src="settings.svg"
+        <h1><span id="company-name">Company name</span> <a id="company-settings" class="main-load" href="#" page="company_settings"><img src="settings.svg"
                     alt="Settings"></a></h1>
-        <p data-i18n="LEGAL_ID">Legal Entity:<span id="legal-id"></span></p>
-        <p data-i18n="USER">User:<span id="user"></span></p>
-        <p data-i18n="ROLE">Your Role:<span id="current-role"></span></p>
+        <p><span data-i18n="LEGAL_ID">Legal Entity:</span> <span id="legal-id"></span></p>
+        <p><span data-i18n="USER">User:</span> <span id="user"></span></p>
+        <p><span data-i18n="ROLE">Your Role:</span> <span id="current-role"></span></p>
     </header>
     <div class="content-container">
         <nav class="sidebar">
@@ -55,45 +55,54 @@
         </nav>
     </div>
     <main class="main-content" id="main-content">
-        <div id="sign-in-panel">
+        <div id="sign-in-panel" style="display: none;">
+            <h1 data-i18n="SIGN_IN">Sign In</h1>
             <a id="sign-in-link" href="#">
                 <span data-i18n="SIGN_IN_WITH_GOOGLE">Sign in with Google</span>
             </a>
         </div>
-        <div id="company-summary-panel">
-            <span>Company Summary</span>
+        <div id="company-summary-panel" style="display: none;">
+            <h1 data-i18n="COMPANY_SUMMARY">Company Summary</h1>
         </div>
         <div id="select-company-panel">
-            <span data-i18n="SELECT_COMPANY">Select Company</span>
+            <h1 data-i18n="SELECT_COMPANY">Select Company</h1>
             <select id="company-select-dropdown"></select>
             <button id="load-company-button" data-i18n="LOAD_COMPANY">Load Company</button>
+            <h1 data-i18n="CREATE_COMPANY">Create New Company</h1>
+            <input type="text" value="" id="new-company-name-input">
+            <button id="create-company-button" data-i18n="CREATE_COMPANY">Create Company</button>
         </div>
         <div id="company-settings-panel">
-            <a id="company-settings-link" href="#">
-                <input type="text" value="" id="company-name-input">
-                <input type="text" value="" id="legal-id-input">
-                <table id="company-users-table">
-                    <tr>
-                        <th>Email</th>
-                        <th>Role</th>
-                    </tr>
-                </table>
-                <input type="text" value="" id="new-user-email-input">
-                <select id="new-user-role-input">
-                    <option value="admin">Admin</option>
-                    <option value="user">User</option>
-                </select>
-                <button id="add-user-button">Add User</button>
-                <button id="save-company-button">Save</button>
-                <button id="delete-company-button">Delete</button>
-            </a>
+            <h1 data-i18n="COMPANY_SETTINGS">Company Settings</h1>
+            <h2 data-i18n="COMPANY_DETAILS">Company Details</h2>
+            <span data-i18n="COMPANY_NAME">Company Name:</span>
+            <input type="text" value="" id="company-name-input">
+            <span data-i18n="LEGAL_ID">Legal ID:</span>
+            <input type="text" value="" id="legal-id-input">
+            <button id="save-company-button" data-i18n="SAVE">Save</button>
+            <button id="delete-company-button" data-i18n="DELETE">Delete</button>
+            <h2 data-i18n="USERS">Users</h2>
+            <table id="company-users-table">
+                <tr>
+                    <th>Email</th>
+                    <th>Role</th>
+                </tr>
+            </table>
+            <input type="text" value="" id="new-user-email-input">
+            <select id="new-user-role-input">
+                <option value="admin">Admin</option>
+                <option value="user">User</option>
+            </select>
+            <button id="add-user-button">Add User</button>
         </div>
         <div id="export-panel">
+            <h1 data-i18n="EXPORT">Export</h1>
             <a id="export-link" href="#">
                 <span data-i18n="EXPORT">Export</span>
             </a>
         </div>
         <div id="import-panel">
+            <h1 data-i18n="IMPORT">Import</h1>
             <a id="import-link" href="#">
                 <span data-i18n="IMPORT">Import</span>
             </a>

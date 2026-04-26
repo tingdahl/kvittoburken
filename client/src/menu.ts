@@ -1,13 +1,15 @@
+export type MenuItemClickedCallback = (itemId: string) => void;
+
 export class MenuManager {
     private containers!: NodeListOf<HTMLElement>;
     private categories!: NodeListOf<HTMLElement>;
     private menuItems!: NodeListOf<HTMLAnchorElement>;
     private isDisabled: boolean = false;
+    private menuItemClickedCallback?: MenuItemClickedCallback;
 
-    constructor() {}
+    constructor() { }
 
     public init(): void {
-        console.log("MenuManager initialized");
         this.categories = document.querySelectorAll('.sidebar-category');
         this.containers = document.querySelectorAll('.sidebar-item-container');
         this.menuItems = document.querySelectorAll('.sidebar-item a[page]');
@@ -17,11 +19,36 @@ export class MenuManager {
         this.categories.forEach(category => {
             category.addEventListener('click', (event) => this.handleCategoryClick(event, category));
         });
+
+        this.menuItems.forEach(item => {
+            item.addEventListener('click', (event) => this.handleItemClick(event, item));
+        });
+    }
+
+    public setMenuItemClickedCallback(callback: MenuItemClickedCallback): void {
+        this.menuItemClickedCallback = callback;
+    }
+
+    public setSelectedItem(pageId: string): void {
+        this.menuItems.forEach(item => {
+            if (item.getAttribute('page') === pageId) {
+                item.classList.add('selected');
+                
+                // Ensure the parent category is expanded
+                const container = item.closest('.sidebar-item-container') as HTMLElement;
+                if (container && container.style.display !== 'block') {
+                    this.collapseAll();
+                    container.style.display = 'block';
+                }
+            } else {
+                item.classList.remove('selected');
+            }
+        });
     }
 
     public disableMenus(disabled: boolean): void {
         this.isDisabled = disabled;
-        
+
         const sidebar = document.querySelector('.sidebar');
         if (sidebar) {
             if (disabled) {
@@ -30,7 +57,7 @@ export class MenuManager {
                 sidebar.classList.remove('menu-disabled');
             }
         }
-        
+
         if (disabled) {
             this.collapseAll();
         }
@@ -44,11 +71,11 @@ export class MenuManager {
 
     private handleCategoryClick(event: Event, category: HTMLElement): void {
         event.preventDefault();
-        
+
         if (this.isDisabled) return;
-        
+
         const childElement = category.querySelector('.sidebar-item-container') as HTMLElement;
-        
+
         // Prevent toggling if the click was inside the sub-menu itself
         if (childElement && childElement.contains(event.target as Node)) {
             return;
@@ -63,18 +90,15 @@ export class MenuManager {
         }
     }
 
-    public onMenuItemPressed(callback: (pageId: string) => void): void {
-        this.menuItems.forEach(item => {
-            item.addEventListener('click', (event) => {
-                event.preventDefault();
-                
-                if (this.isDisabled) return;
-                
-                const pageId = item.getAttribute('page');
-                if (pageId) {
-                    callback(pageId);
-                }
-            });
-        });
+    private handleItemClick(event: Event, item: HTMLAnchorElement): void {
+        event.preventDefault();
+
+        if (this.isDisabled) return;
+
+        const pageId = item.getAttribute('page');
+        if (pageId && this.menuItemClickedCallback) {
+            this.menuItemClickedCallback(pageId);
+        }
     }
+
 }

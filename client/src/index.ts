@@ -43,9 +43,13 @@ function showError(msg?: string): void {
 async function init(): Promise<void> {
 
     menuManager.init();
-    menuManager.onMenuItemPressed((pageId: string) => {
+    menuManager.setMenuItemClickedCallback((pageId: string) => {
         pageManager.showPanel(pageId);
     });
+    
+    pageManager.onPanelShown = (pageId: string) => {
+        menuManager.setSelectedItem(pageId);
+    };
 
     try {
         await I18n.load('sv'); // Default to Swedish as requested
@@ -75,7 +79,7 @@ async function init(): Promise<void> {
         if (user && !user.expired) {
             try {
                 const companiesList = await companyManager.getCompanies(true);
-                
+
                 if (companiesList.length === 1) {
                     // Exactly one company found, auto-select it and redirect!
                     menuManager.disableMenus(false);

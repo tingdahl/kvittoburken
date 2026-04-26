@@ -1,13 +1,11 @@
 export class PanelHandler {
     id: string;
-    el: HTMLElement | null;
 
     async refresh(): Promise<void> {
     }
 
     constructor(id: string) {
         this.id = id;
-        this.el = document.getElementById(id);
     }
 
     async init(): Promise<void> {
@@ -16,11 +14,12 @@ export class PanelHandler {
 }
 
 export class PageManager {
-    parentElement: HTMLElement | null;
+    parentElementId: string;
     panels: PanelHandler[];
+    public onPanelShown?: (id: string) => void;
 
     constructor(parentElementId: string) {
-        this.parentElement = document.getElementById(parentElementId);
+        this.parentElementId = parentElementId;
         this.panels = [];
     }
 
@@ -40,8 +39,9 @@ export class PageManager {
             }
         });
 
-        if (this.parentElement) {
-            for (const child of this.parentElement.children) {
+        const parentElement = document.getElementById(this.parentElementId);
+        if (parentElement) {
+            for (const child of parentElement.children) {
                 const htmlChild: HTMLElement = child as HTMLElement;
                 if (htmlChild.id === id) {
                     htmlChild.style.display = 'block';
@@ -49,6 +49,12 @@ export class PageManager {
                     htmlChild.style.display = 'none';
                 }
             }
+        } else {
+            console.error(`PageManager: Could not find parent element with ID ${this.parentElementId}`);
+        }
+
+        if (this.onPanelShown) {
+            this.onPanelShown(id);
         }
     }
 }

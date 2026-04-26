@@ -546,6 +546,17 @@ body.site-wrapper {
     padding-left: 1.25rem;
 }
 
+.sidebar-item a.selected {
+    color: #f8fafc;
+    background: linear-gradient(90deg, rgba(96, 165, 250, 0.2) 0%, transparent 100%);
+    padding-left: 1.25rem;
+    font-weight: 500;
+}
+
+.sidebar-item a.selected::before {
+    transform: scaleY(1);
+}
+
 .sidebar-item a::before {
     content: '';
     position: absolute;

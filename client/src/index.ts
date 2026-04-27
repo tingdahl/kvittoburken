@@ -1,13 +1,12 @@
 import { UserManager, User } from "oidc-client-ts";
 import { I18n } from "./i18n.js";
 import { MenuManager } from "./menu.js";
-import { PanelHandler, PageManager } from "./pagemanager.js";
+import { PageManager } from "./pagemanager.js";
 import { HeaderHandler } from "./header.js";
 import { AuthManager, SignInPanelHandler } from "./auth.js";
 import { CompanyManager } from "./company.js";
 
 const signInPanelId: string = 'sign-in-panel';
-const selectCompanyPanelId: string = 'select-company-panel';
 
 //Global variables
 var companyManager = new CompanyManager(getToken, companySelectionChanged);
@@ -63,7 +62,7 @@ async function init(): Promise<void> {
 
                 if (companiesList.length > 1) {
                     menuManager.disableMenus(true);
-                    pageManager.showPanel(selectCompanyPanelId);
+                    pageManager.showPanel(companyManager.selectCompanyPanelId);
                     return;
                 }
             } catch (e) {
@@ -84,12 +83,12 @@ async function init(): Promise<void> {
 function companySelectionChanged(companyId: string): void {
     const companyDetails = companyManager.getCompanyDetails();
     if (!companyDetails) {
-        pageManager.showPanel(selectCompanyPanelId);
+        pageManager.showPanel(companyManager.selectCompanyPanelId);
         return;
     }
 
     menuManager.disableMenus(false);
-    pageManager.showPanel('company-summary-panel');
+    pageManager.showPanel(companyManager.companySummaryPanelId);
     headerHandler.refresh();
 }
 

@@ -6,7 +6,7 @@
             "type": "go",
             "request": "launch",
             "mode": "auto",
-            "program": "${workspaceFolder}",
+            "program": "${workspaceFolder}/server",
             "envFile": "${workspaceFolder}/.env",
             "cwd": "${workspaceFolder}",
             "preLaunchTask": "build-assets"
@@ -16,7 +16,7 @@
             "type": "go",
             "request": "launch",
             "mode": "auto",
-            "program": "${workspaceFolder}",
+            "program": "${workspaceFolder}/server",
             "args": [
                 "--bootstrap"
             ],

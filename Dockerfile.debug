@@ -21,8 +21,8 @@ ENV PATH=$PATH:/go/bin
 RUN go install github.com/go-delve/delve/cmd/dlv@latest
 
 WORKDIR /app
-COPY go.mod go.sum* ./
-RUN go mod download
+COPY server/go.mod server/go.sum* ./server/
+RUN cd server && go mod download
 
 COPY . ./
 
@@ -35,7 +35,7 @@ COPY --from=build-client /app/client/public ./client/public
 # but we could if needed.
 
 # Build app WITH complete debug symbols enabled
-RUN go build -gcflags="all=-N -l" -o /server
+RUN cd server && go build -gcflags="all=-N -l" -o /server
 
 EXPOSE 8080 40000
 

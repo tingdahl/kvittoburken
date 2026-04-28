@@ -18,8 +18,8 @@ RUN go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
 ENV PATH=$PATH:/go/bin
 
 WORKDIR /app
-COPY go.mod go.sum* ./
-RUN go mod download
+COPY server/go.mod server/go.sum* ./server/
+RUN cd server && go mod download
 COPY . ./
 
 # Run protobuf generation for Go
@@ -28,7 +28,7 @@ RUN make build-proto-go
 # Copy client assets from the other stage so we can version them
 COPY --from=build-client /app/client/public ./client/public
 RUN go run scripts/version_assets.go
-RUN go build -mod=readonly -v -o /server
+RUN cd server && go build -mod=readonly -v -o /server
 
 # Stage 3: Separate deployment image
 FROM ubuntu:noble

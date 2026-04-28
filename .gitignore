@@ -9,8 +9,7 @@ bokforing
 
 # Go artifacts
 /tmp/
-*.pb.go
-*/*.pb.go
+server/**/*.pb.go
 __debug*
 
 # Frontend artifacts

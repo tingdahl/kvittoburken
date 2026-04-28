@@ -167,12 +167,13 @@ class CompanySelectionPage extends PanelHandler {
 
 
 class CompanySettingsPage extends PanelHandler {
+    private companyNameInputId = 'company-name-input';
+    private companyLegalIdInputId = 'legal-id-input';
+    private companyVatIdInputId = 'vat-id-input';
+    private saveBtnId = 'save-company-button';
+    private deleteBtnId = 'delete-company-button';
+    private addUserBtnId = 'add-user-button';
     private companyManager: CompanyManager;
-    private companyNameHtmlElement!: HTMLInputElement;
-    private companyLegalIdHtmlElement!: HTMLInputElement;
-    private saveBtn!: HTMLButtonElement;
-    private deleteBtn!: HTMLButtonElement;
-    private addUserBtn!: HTMLButtonElement;
 
     constructor(companyManager: CompanyManager) {
         super('company-settings-panel');
@@ -181,15 +182,15 @@ class CompanySettingsPage extends PanelHandler {
 
     async init(): Promise<void> {
         await super.init();
-        this.companyNameHtmlElement = document.getElementById('company-name-input') as HTMLInputElement;
-        this.companyLegalIdHtmlElement = document.getElementById('legal-id-input') as HTMLInputElement;
-        this.saveBtn = document.getElementById('save-company-button') as HTMLButtonElement;
-        this.deleteBtn = document.getElementById('delete-company-button') as HTMLButtonElement;
-        this.addUserBtn = document.getElementById('add-user-button') as HTMLButtonElement;
+        const companyNameHtmlElement = document.getElementById(this.companyNameInputId) as HTMLInputElement;
+        const companyLegalIdHtmlElement = document.getElementById(this.companyLegalIdInputId) as HTMLInputElement;
+        const saveBtn = document.getElementById(this.saveBtnId) as HTMLButtonElement;
+        const deleteBtn = document.getElementById(this.deleteBtnId) as HTMLButtonElement;
+        const addUserBtn = document.getElementById(this.addUserBtnId) as HTMLButtonElement;
 
-        this.deleteBtn.addEventListener('click', () => this.deleteCompanyClicked());
-        this.saveBtn.addEventListener('click', () => this.saveCompanyClicked());
-        this.addUserBtn.addEventListener('click', () => this.addUserClicked());
+        deleteBtn.addEventListener('click', () => this.deleteCompanyClicked());
+        saveBtn.addEventListener('click', () => this.saveCompanyClicked());
+        addUserBtn.addEventListener('click', () => this.addUserClicked());
     }
 
 
@@ -206,13 +207,19 @@ class CompanySettingsPage extends PanelHandler {
     }
 
     refresh(): Promise<void> {
+        const companyNameHtmlElement = document.getElementById(this.companyNameInputId) as HTMLInputElement;
+        const companyLegalIdHtmlElement = document.getElementById(this.companyLegalIdInputId) as HTMLInputElement;
+        const companyVatIdHtmlElement = document.getElementById(this.companyVatIdInputId) as HTMLInputElement;
+
         const companyDetails = this.companyManager.getCompanyDetails();
         if (companyDetails) {
-            this.companyNameHtmlElement.value = companyDetails.name || '';
-            this.companyLegalIdHtmlElement.value = companyDetails.legalId || '';
+            companyNameHtmlElement.value = companyDetails.name || '';
+            companyLegalIdHtmlElement.value = companyDetails.legalId || '';
+            companyVatIdHtmlElement.value = companyDetails.vatId || '';
         } else {
-            this.companyNameHtmlElement.value = 'No company selected';
-            this.companyLegalIdHtmlElement.value = '';
+            companyNameHtmlElement.value = 'No company selected';
+            companyLegalIdHtmlElement.value = '';
+            companyVatIdHtmlElement.value = '';
         }
         return Promise.resolve();
     }

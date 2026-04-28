@@ -1,5 +1,6 @@
 import { PanelHandler } from "./pagemanager.js";
-import { companies } from "./compiled_proto.js";
+import { companies, common } from "./compiled_proto.js";
+import { I18n } from "./i18n.js";
 
 export class CompanyManager {
     public readonly companySummaryPanelId = 'company-summary-panel';
@@ -64,6 +65,67 @@ export class CompanyManager {
         const company = this.cachedCompanies?.find(company => company.name === companyName);
         if (company) {
             this.selectCompany(company.id!);
+        }
+    }
+
+    async updateCompany(companyName: string, legalId: string, vatId: string): Promise<void> {
+        const companyId = this.companyDetails?.id;
+        if (!companyId) {
+            throw new Error(I18n.t('ERROR_SAVE_FAILED'));
+        }
+
+        const token = await this.getToken();
+        const headers: Record<string, string> = {};
+        if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+        }
+
+        const msg = companies.CompanyProtoRow.create({ id: companyId, name: companyName, legalId, vatId });
+        const encoded = companies.CompanyProtoRow.encode(msg).finish();
+
+        headers['Content-Type'] = 'application/x-protobuf';
+        
+        let response: Response;
+        try {
+            response = await fetch(`/api/companies/${companyId}`, {
+                method: 'PUT',
+                headers,
+                body: encoded.slice().buffer as ArrayBuffer,
+            });
+        } catch (e) {
+            throw new Error(I18n.t('ERROR_SAVE_NETWORK'));
+        }
+
+        if (response.status === 422) {
+            try {
+                const buffer = await response.arrayBuffer();
+                const apiError = common.ApiError.decode(new Uint8Array(buffer));
+                throw new Error(I18n.t(apiError.errorKey));
+            } catch (e) {
+                if (e instanceof Error && e.message !== 'Failed to decode validation error') {
+                    throw e;
+                }
+                throw new Error(I18n.t('ERROR_SAVE_FAILED'));
+            }
+        }
+
+        if (!response.ok) {
+            throw new Error(I18n.t('ERROR_SAVE_FAILED'));
+        }
+
+        try {
+            const buffer = await response.arrayBuffer();
+            const updated = companies.CompanyProtoRow.decode(new Uint8Array(buffer));
+            this.companyDetails = updated;
+
+            if (this.cachedCompanies) {
+                const idx = this.cachedCompanies.findIndex(c => c.id === companyId);
+                if (idx >= 0) {
+                    this.cachedCompanies[idx] = updated;
+                }
+            }
+        } catch (e) {
+            await this.fetchCompaniesFromApi();
         }
     }
 
@@ -169,10 +231,11 @@ class CompanySelectionPage extends PanelHandler {
 class CompanySettingsPage extends PanelHandler {
     private companyNameInputId = 'company-name-input';
     private companyLegalIdInputId = 'legal-id-input';
-    private companyVatIdInputId = 'vat-id-input';
+    private companyVatIdInputId = 'vat-number-input';
     private saveBtnId = 'save-company-button';
     private deleteBtnId = 'delete-company-button';
     private addUserBtnId = 'add-user-button';
+    private statusId = 'company-settings-status';
     private companyManager: CompanyManager;
 
     constructor(companyManager: CompanyManager) {
@@ -182,8 +245,6 @@ class CompanySettingsPage extends PanelHandler {
 
     async init(): Promise<void> {
         await super.init();
-        const companyNameHtmlElement = document.getElementById(this.companyNameInputId) as HTMLInputElement;
-        const companyLegalIdHtmlElement = document.getElementById(this.companyLegalIdInputId) as HTMLInputElement;
         const saveBtn = document.getElementById(this.saveBtnId) as HTMLButtonElement;
         const deleteBtn = document.getElementById(this.deleteBtnId) as HTMLButtonElement;
         const addUserBtn = document.getElementById(this.addUserBtnId) as HTMLButtonElement;
@@ -198,8 +259,30 @@ class CompanySettingsPage extends PanelHandler {
         // TO-DO: Implement delete company functionality.
     }
 
-    saveCompanyClicked(): void {
-        // TO-DO: Implement save company functionality.
+    async saveCompanyClicked(): Promise<void> {
+        const companyNameHtmlElement = document.getElementById(this.companyNameInputId) as HTMLInputElement;
+        const companyLegalIdHtmlElement = document.getElementById(this.companyLegalIdInputId) as HTMLInputElement;
+        const companyVatIdHtmlElement = document.getElementById(this.companyVatIdInputId) as HTMLInputElement;
+        const statusEl = document.getElementById(this.statusId) as HTMLParagraphElement;
+
+        if (statusEl) {
+            statusEl.textContent = '';
+            statusEl.className = 'settings-status';
+        }
+
+        try {
+            await this.companyManager.updateCompany(companyNameHtmlElement.value.trim(), companyLegalIdHtmlElement.value.trim(), companyVatIdHtmlElement.value.trim());
+            if (statusEl) {
+                statusEl.textContent = I18n.t('SAVE_SUCCESS');
+                statusEl.className = 'settings-status status-success';
+            }
+        } catch (error: any) {
+            console.error("Error updating company:", error);
+            if (statusEl) {
+                statusEl.textContent = error.message || I18n.t('ERROR_SAVE_FAILED');
+                statusEl.className = 'settings-status status-error';
+            }
+        }
     }
 
     addUserClicked(): void {
@@ -210,6 +293,12 @@ class CompanySettingsPage extends PanelHandler {
         const companyNameHtmlElement = document.getElementById(this.companyNameInputId) as HTMLInputElement;
         const companyLegalIdHtmlElement = document.getElementById(this.companyLegalIdInputId) as HTMLInputElement;
         const companyVatIdHtmlElement = document.getElementById(this.companyVatIdInputId) as HTMLInputElement;
+        const statusEl = document.getElementById(this.statusId) as HTMLParagraphElement;
+
+        if (statusEl) {
+            statusEl.textContent = '';
+            statusEl.className = 'settings-status';
+        }
 
         const companyDetails = this.companyManager.getCompanyDetails();
         if (companyDetails) {

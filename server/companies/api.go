@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"bokforing/common"
 	"bokforing/users"
 
 	"google.golang.org/protobuf/proto"
@@ -31,11 +32,7 @@ func HandleRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler
 	mux.Handle("GET /api/companies/{id}", middleware(http.HandlerFunc(h.handleGetCompany)))
 
 	// Update company by ID
-	mux.Handle("PUT /api/companies/{id}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotImplemented)
-		w.Write([]byte(`{"error": "Not implemented"}`))
-	})))
+	mux.Handle("PUT /api/companies/{id}", middleware(http.HandlerFunc(h.handleUpdateCompany)))
 
 	// Delete company by ID
 	mux.Handle("DELETE /api/companies/{id}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -43,6 +40,29 @@ func HandleRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler
 		w.WriteHeader(http.StatusNotImplemented)
 		w.Write([]byte(`{"error": "Not implemented"}`))
 	})))
+}
+
+// validateCompanyName checks common name constraints and writes a validation error if invalid.
+// Returns true if validation passed, false if an error was written to the response.
+func validateCompanyName(w http.ResponseWriter, name string) bool {
+	if name == "" {
+		common.WriteValidationError(w, "ERROR_NAME_REQUIRED", "Company name is required")
+		return false
+	}
+
+	if utf8.RuneCountInString(name) > 50 {
+		common.WriteValidationError(w, "ERROR_NAME_TOO_LONG", "Company name is too long (max 50 characters)")
+		return false
+	}
+
+	for _, r := range name {
+		if unicode.IsSpace(r) && r != ' ' {
+			common.WriteValidationError(w, "ERROR_NAME_INVALID_WHITESPACE", "Company name contains invalid whitespace characters")
+			return false
+		}
+	}
+
+	return true
 }
 
 func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
@@ -66,28 +86,14 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 	}
 
 	name := strings.TrimSpace(req.Name)
-	if name == "" {
-		http.Error(w, "Company name is required", http.StatusBadRequest)
-		return
-	}
-
-	if utf8.RuneCountInString(name) > 50 {
-		http.Error(w, "Company name is too long (max 50 characters)", http.StatusBadRequest)
+	if !validateCompanyName(w, name) {
 		return
 	}
 
 	// Validate CompanyType
 	if _, ok := CompanyProtoRow_CompanyType_name[int32(req.CompanyType)]; !ok {
-		http.Error(w, "Invalid company type", http.StatusBadRequest)
+		common.WriteValidationError(w, "ERROR_INVALID_COMPANY_TYPE", "Invalid company type")
 		return
-	}
-
-	// Validate whitespace (only ' ' allowed)
-	for _, r := range name {
-		if unicode.IsSpace(r) && r != ' ' {
-			http.Error(w, "Company name contains invalid whitespace characters", http.StatusBadRequest)
-			return
-		}
 	}
 
 	newID, err := CreateCompany(ctx, name, req.LegalId, req.CompanyType)
@@ -117,6 +123,83 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(map[string]interface{}{"id": newID})
+}
+
+func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	user := users.GetContextUser(ctx)
+	if user == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "Missing ID", http.StatusBadRequest)
+		return
+	}
+
+	// Check if user has write access to this company
+	hasWriteAccess := false
+	for _, right := range user.CompanyRights {
+		if right.CompanyID == id && right.Role.MayWrite() {
+			hasWriteAccess = true
+			break
+		}
+	}
+	if !hasWriteAccess {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "Failed to read request body", http.StatusInternalServerError)
+		return
+	}
+
+	var req CompanyProtoRow
+	if err := proto.Unmarshal(body, &req); err != nil {
+		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
+		return
+	}
+
+	name := strings.TrimSpace(req.Name)
+	if !validateCompanyName(w, name) {
+		return
+	}
+
+	if err := UpdateCompany(ctx, id, name, strings.TrimSpace(req.LegalId), strings.TrimSpace(req.VatId)); err != nil {
+		slog.Error("Failed to update company", "id", id, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	if h.auditLog != nil {
+		h.auditLog.InfoContext(ctx, "Updated company",
+			"companyId", id,
+			"name", name,
+			"legalId", req.LegalId,
+			"vatId", req.VatId,
+			"userId", user.ID)
+	}
+
+	// Return the updated company as protobuf
+	comp := GetCompany(id)
+	if err := comp.UpdateFromStorage(); err != nil {
+		slog.Error("Failed to read updated company", "id", id, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/x-protobuf")
+	data, err := proto.Marshal(&comp.Data)
+	if err != nil {
+		slog.Error("Failed to marshal updated company", "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	w.Write(data)
 }
 
 func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {

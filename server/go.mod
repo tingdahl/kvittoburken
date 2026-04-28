@@ -3,11 +3,11 @@ module bokforing
 go 1.26.1
 
 require (
-	github.com/coreos/go-oidc/v3 v3.18.0
-	google.golang.org/api v0.274.0
 	cloud.google.com/go/compute/metadata v0.9.0
+	github.com/coreos/go-oidc/v3 v3.18.0
 	github.com/google/uuid v1.6.0
 	golang.org/x/oauth2 v0.36.0
+	google.golang.org/api v0.274.0
 )
 
 require (

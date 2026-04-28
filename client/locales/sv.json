@@ -50,6 +50,14 @@
     "SAVE": "Spara",
     "DELETE": "Radera",
     "USERS": "Användare",
+    "ADD_USER": "Lägg till användare",
     "EXPORT": "Exportera",
-    "IMPORT": "Importera"
+    "IMPORT": "Importera",
+    "VAT": "Momsnummer:",
+    "SAVE_SUCCESS": "Sparat!",
+    "ERROR_SAVE_FAILED": "Kunde inte spara. Försök igen.",
+    "ERROR_SAVE_NETWORK": "Nätverksfel. Kontrollera din anslutning.",
+    "ERROR_INVALID_COMPANY_TYPE": "Ogiltig företagstyp.",
+    "ERROR_VAT_ID_INVALID": "Ogiltigt momsnummer.",
+    "ERROR_LEGAL_ID_INVALID": "Ogiltigt organisationsnummer."
 }

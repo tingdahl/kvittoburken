@@ -601,3 +601,27 @@ body.site-wrapper {
         display: block; /* visible on desktop */
     }
 }
+
+/* ============================================
+   Settings Status Messages
+   ============================================ */
+
+.settings-status {
+    min-height: 1.5em;
+    margin-top: 0.75rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    transition: opacity 0.3s ease;
+}
+
+.settings-status:empty {
+    display: none;
+}
+
+.status-success {
+    color: #34d399;
+}
+
+.status-error {
+    color: #f87171;
+}

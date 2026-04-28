@@ -117,3 +117,35 @@ func ListCompanies(ctx context.Context) ([]*CompanyProtoRow, error) {
 	}
 	return result, nil
 }
+
+// UpdateCompany updates mutable fields of an existing company.
+// Uses optimistic concurrency: retries on generation mismatch.
+func UpdateCompany(ctx context.Context, id, name, legalId, vatId string) error {
+	for i := 0; i < 100; i++ {
+		comp := GetCompany(id)
+		if err := comp.UpdateFromStorage(); err != nil {
+			return fmt.Errorf("company not found: %w", err)
+		}
+
+		comp.Data.Name = name
+		comp.Data.LegalId = legalId
+		comp.Data.VatId = vatId
+		comp.Data.UpdatedAtUnixMs = time.Now().UnixMilli()
+
+		marshaled, err := proto.Marshal(&comp.Data)
+		if err != nil {
+			return err
+		}
+
+		_, err = storageClient.WriteObjectIfGenerationMatch(ctx, bucketName, companyObjectName(id), marshaled, comp.Generation)
+		if err != nil {
+			if err == storage.GenerationError {
+				continue // retry
+			}
+			return err
+		}
+		return nil
+	}
+	return fmt.Errorf("failed to update company after retries (generation conflict)")
+}
+

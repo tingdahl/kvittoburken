@@ -2,7 +2,6 @@
 .env
 
 # Binary/Executables
-/server
 /app
 bokforing
 *.test

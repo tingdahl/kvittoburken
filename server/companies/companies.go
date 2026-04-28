@@ -27,6 +27,10 @@ func companyObjectName(companyId string) string {
 	return fmt.Sprintf("%s/%s/company.pb", companiesPrefix, companyId)
 }
 
+func TransactionsObjectName(companyId string) string {
+	return fmt.Sprintf("%s/%s/transactions.pb", companiesPrefix, companyId)
+}
+
 func Init() {
 	clientOnce.Do(func() {
 		client, err := storage.NewStorageClient()
@@ -148,4 +152,3 @@ func UpdateCompany(ctx context.Context, id, name, legalId, vatId string) error {
 	}
 	return fmt.Errorf("failed to update company after retries (generation conflict)")
 }
-

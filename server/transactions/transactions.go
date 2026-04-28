@@ -18,7 +18,7 @@ var (
 	transactionsOnce sync.Once
 )
 
-func GetTransactions() *Transactions {
+func GetTransactions(companyId string) *Transactions {
 	transactionsOnce.Do(func() {
 		client, err := storage.NewStorageClient()
 		if err != nil {

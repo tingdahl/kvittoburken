@@ -8,15 +8,14 @@ message TransactionRow {
 
   int32 transaction_id = 3;
   int32 date_id = 4;
-  int32 company_id = 5;
 
-  string title = 6;
-  string description = 7;
-  bytes created_by = 8;
-  bytes modified_by = 9;
+  string title = 5;
+  string description = 6;
+  bytes created_by = 7;
+  bytes modified_by = 8;
 
   // Key is the column index (1-9999), Value is your integer data. Debit is positive, credit is negative.
-  map<int32, int32> columns = 10;
+  map<int32, int64> columns = 9;
 }
 
 message TransactionTable {

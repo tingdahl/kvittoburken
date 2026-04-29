@@ -6,7 +6,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "build": "tsc",
-    "build-proto": "npx -y -p protobufjs-cli pbjs -t static-module -w es6 -o public/compiled_proto.js ../server/companies/companies.proto ../server/users/users.proto ../server/common/common.proto && npx -y -p protobufjs-cli pbts -o public/compiled_proto.d.ts public/compiled_proto.js && cp public/compiled_proto.js src/compiled_proto.js && cp public/compiled_proto.d.ts src/compiled_proto.d.ts"
+    "build-proto": "npx -y -p protobufjs-cli pbjs -t static-module -w es6 -o public/compiled_proto.js ../server/companies/companies.proto ../server/users/users.proto ../server/common/common.proto ../server/transactions/transactions.proto && npx -y -p protobufjs-cli pbts -o public/compiled_proto.d.ts public/compiled_proto.js && cp public/compiled_proto.js src/compiled_proto.js && cp public/compiled_proto.d.ts src/compiled_proto.d.ts"
   },
   "keywords": [],
   "author": "",

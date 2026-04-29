@@ -9,7 +9,7 @@ build-proto: build-proto-go build-proto-js
 build-proto-go:
 	@echo "Compiling Go protobufs..."
 	cd server && PATH=$(shell go env GOPATH)/bin:$(PATH) protoc --go_out=. --go_opt=paths=source_relative \
-		companies/companies.proto users/users.proto common/common.proto
+		companies/companies.proto users/users.proto common/common.proto transactions/transactions.proto
 build-proto-js:
 	@echo "Compiling JS protobufs..."
 	cd client && npm run build-proto

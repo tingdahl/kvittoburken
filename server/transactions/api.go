@@ -11,14 +11,19 @@ import (
 
 func HandleRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler) {
 	// Create transaction
-	mux.Handle("POST /api/transactions", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("POST /api/companies/{compid}/transaction", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotImplemented)
+		w.Write([]byte(`{"error": "Not implemented"}`))
+	})))
+	mux.Handle("DELETE /api/companies/{compid}/transaction", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotImplemented)
 		w.Write([]byte(`{"error": "Not implemented"}`))
 	})))
 
 	// Get transaction file
-	mux.Handle("GET /api/companies/{compid}/transactions/file", middleware(http.HandlerFunc(handleGetTransactionsFile)))
+	mux.Handle("GET /api/companies/{compid}/transactions", middleware(http.HandlerFunc(handleGetTransactionsFile)))
 }
 
 func handleGetTransactionsFile(w http.ResponseWriter, r *http.Request) {

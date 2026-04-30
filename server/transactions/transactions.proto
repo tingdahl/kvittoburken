@@ -15,9 +15,26 @@ message TransactionRow {
   bytes modified_by = 8;
 
   // Key is the column index (1-9999), Value is your integer data. Debit is positive, credit is negative.
-  map<int32, int64> columns = 9;
+  map<int16, int64> columns = 9;
 }
 
 message TransactionTable {
   repeated TransactionRow rows = 1;
+}
+
+message Account {
+    int64 created_at_unix_ms = 1;
+    int64 updated_at_unix_ms = 2;
+
+    int16 number = 3;
+    string name = 4;
+    string description = 5;
+    bool disabled = 6;
+    bytes created_by = 7;
+    bytes modified_by = 8;
+}
+
+
+message AccountsTable {
+    repeated Account accounts = 1;
 }

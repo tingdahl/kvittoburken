@@ -31,6 +31,10 @@ func TransactionsObjectName(companyId string) string {
 	return fmt.Sprintf("%s/%s/transactions.pb", companiesPrefix, companyId)
 }
 
+func AccountsObjectName(companyId string) string {
+	return fmt.Sprintf("%s/%s/accounts.pb", companiesPrefix, companyId)
+}
+
 func Init() {
 	clientOnce.Do(func() {
 		client, err := storage.NewStorageClient()

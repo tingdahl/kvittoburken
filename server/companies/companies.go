@@ -93,7 +93,7 @@ func CreateCompany(ctx context.Context, name string, legalId string, companyType
 		return "", err
 	}
 
-	_, err = storageClient.WriteObjectIfGenerationMatch(ctx, bucketName, companyObjectName(newID), marshaled, 0)
+	_, err = storageClient.WriteObjectIfRevisionMatch(ctx, bucketName, companyObjectName(newID), marshaled, "")
 	if err != nil {
 		return "", err
 	}
@@ -145,14 +145,14 @@ func UpdateCompany(ctx context.Context, id, name, legalId, vatId string) error {
 			return err
 		}
 
-		_, err = storageClient.WriteObjectIfGenerationMatch(ctx, bucketName, companyObjectName(id), marshaled, comp.Generation)
+		_, err = storageClient.WriteObjectIfRevisionMatch(ctx, bucketName, companyObjectName(id), marshaled, comp.Revision)
 		if err != nil {
-			if err == storage.GenerationError {
+			if err == storage.RevisionWriteError {
 				continue // retry
 			}
 			return err
 		}
 		return nil
 	}
-	return fmt.Errorf("failed to update company after retries (generation conflict)")
+	return storage.WriteFailedError
 }

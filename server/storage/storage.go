@@ -7,16 +7,21 @@ import (
 )
 
 type StorageClient interface {
-	GetCurrentGeneration(ctx context.Context, bucket string, object string) (int64, error)
-	WriteObject(ctx context.Context, bucket string, object string, data []byte) (int64, error)
-	WriteObjectIfGenerationMatch(ctx context.Context, bucket string, object string, data []byte, generation int64) (int64, error)
-	ReadObject(ctx context.Context, bucket string, object string) ([]byte, int64, error)
+	GetCurrentRevision(ctx context.Context, bucket string, object string) (string, error)
+	WriteObject(ctx context.Context, bucket string, object string, data []byte) (string, error)
+	WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error)
+	ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error)
 	GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error)
 	DeleteObject(ctx context.Context, bucket string, object string) error
 	ListPrefixes(ctx context.Context, bucket string, prefix string, delimiter string) ([]string, error)
 }
 
-var GenerationError = errors.New("generation mismatch")
+const NoRevision = ""
+
+var (
+	RevisionWriteError = errors.New("Failed to write to storage because the data has been updated by someone else.")
+	WriteFailedError   = errors.New("Failed to write to storage. Please try again.")
+)
 
 var (
 	Environment string

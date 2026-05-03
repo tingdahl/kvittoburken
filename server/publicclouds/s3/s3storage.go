@@ -1,0 +1,198 @@
+package s3
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+
+	"bokforing/storage"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+)
+
+type S3StorageClient struct {
+	client        *s3.Client
+	presignClient *s3.PresignClient
+}
+
+func NewS3StorageClient(ctx context.Context, region string, endpoint string) (storage.StorageClient, error) {
+	// For testing or overriding, one can supply a custom endpoint URL resolver.
+	var cfg aws.Config
+	var err error
+
+	if endpoint != "" {
+		cfg, err = config.LoadDefaultConfig(ctx,
+			config.WithRegion(region),
+			config.WithBaseEndpoint(endpoint),
+		)
+	} else {
+		cfg, err = config.LoadDefaultConfig(ctx, config.WithRegion(region))
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("unable to load SDK config: %w", err)
+	}
+
+	client := s3.NewFromConfig(cfg)
+	presignClient := s3.NewPresignClient(client)
+
+	return &S3StorageClient{
+		client:        client,
+		presignClient: presignClient,
+	}, nil
+}
+
+func (s *S3StorageClient) GetCurrentRevision(ctx context.Context, bucket string, object string) (string, error) {
+	out, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(bucket),
+		Key:    aws.String(object),
+	})
+	if err != nil {
+		var notFound *types.NotFound
+		if errors.As(err, &notFound) {
+			return "", nil // or handle Not Found explicitly depending on usage
+		}
+		// Some S3 compatibles return 404 differently, try to guess
+		return "", err
+	}
+	if out.ETag == nil {
+		return "", nil
+	}
+	return *out.ETag, nil
+}
+
+func (s *S3StorageClient) WriteObject(ctx context.Context, bucket string, file string, data []byte) (string, error) {
+	out, err := s.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: aws.String(bucket),
+		Key:    aws.String(file),
+		Body:   bytes.NewReader(data),
+	})
+	if err != nil {
+		return "", err
+	}
+	if out.ETag == nil {
+		return "", nil
+	}
+	return *out.ETag, nil
+}
+
+func (s *S3StorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, file string, data []byte, revision string) (string, error) {
+	if revision == "" {
+		// Does not exist case
+		out, err := s.client.PutObject(ctx, &s3.PutObjectInput{
+			Bucket:      aws.String(bucket),
+			Key:         aws.String(file),
+			Body:        bytes.NewReader(data),
+			IfNoneMatch: aws.String("*"),
+		})
+		if err != nil {
+			// S3 (and Scaleway) returns an error if object already exists when If-None-Match: * is used
+			return "", err
+		}
+		if out.ETag == nil {
+			return "", nil
+		}
+		return *out.ETag, nil
+	}
+
+	// We need to match the existing revision (ETag)
+	// Since PutObject does not support If-Match, we do a HeadObject check.
+	head, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(bucket),
+		Key:    aws.String(file),
+	})
+	if err != nil {
+		return "", err
+	}
+	if head.ETag == nil || *head.ETag != revision {
+		return "", storage.RevisionWriteError
+	}
+
+	out, err := s.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: aws.String(bucket),
+		Key:    aws.String(file),
+		Body:   bytes.NewReader(data),
+	})
+	if err != nil {
+		return "", err
+	}
+	if out.ETag == nil {
+		return "", nil
+	}
+	return *out.ETag, nil
+}
+
+func (s *S3StorageClient) ReadObject(ctx context.Context, bucket string, file string) ([]byte, string, error) {
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(bucket),
+		Key:    aws.String(file),
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	defer out.Body.Close()
+
+	data, err := io.ReadAll(out.Body)
+	if err != nil {
+		return nil, "", err
+	}
+
+	etag := ""
+	if out.ETag != nil {
+		etag = *out.ETag
+	}
+
+	return data, etag, nil
+}
+
+func (s *S3StorageClient) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {
+	req, err := s.presignClient.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(bucket),
+		Key:    aws.String(object),
+	}, s3.WithPresignExpires(time.Duration(duration)*time.Second))
+
+	if err != nil {
+		return "", err
+	}
+
+	return req.URL, nil
+}
+
+func (s *S3StorageClient) DeleteObject(ctx context.Context, bucket string, object string) error {
+	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(bucket),
+		Key:    aws.String(object),
+	})
+	return err
+}
+
+func (s *S3StorageClient) ListPrefixes(ctx context.Context, bucket string, prefix string, delimiter string) ([]string, error) {
+	var prefixes []string
+
+	paginator := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
+		Bucket:    aws.String(bucket),
+		Prefix:    aws.String(prefix),
+		Delimiter: aws.String(delimiter),
+	})
+
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, commonPrefix := range page.CommonPrefixes {
+			if commonPrefix.Prefix != nil {
+				prefixes = append(prefixes, *commonPrefix.Prefix)
+			}
+		}
+	}
+
+	return prefixes, nil
+}

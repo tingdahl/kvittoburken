@@ -29,52 +29,52 @@ func TestStorageLifecycle(t *testing.T) {
 	data2 := []byte("hello updated test")
 
 	// 1. WriteObject
-	generation1, err := client.WriteObject(ctx, bucketName, objectName, data1)
+	revision1, err := client.WriteObject(ctx, bucketName, objectName, data1)
 	if err != nil {
 		t.Fatalf("WriteObject failed: %v", err)
 	}
-	if generation1 <= 0 {
-		t.Fatalf("WriteObject returned invalid generation: %v", generation1)
+	if revision1 == "" {
+		t.Fatalf("WriteObject returned invalid revision: %v", revision1)
 	}
 
 	// 2. ReadObject
-	readData, readGeneration, err := client.ReadObject(ctx, bucketName, objectName)
+	readData, readRevision, err := client.ReadObject(ctx, bucketName, objectName)
 	if err != nil {
 		t.Fatalf("ReadObject failed: %v", err)
 	}
-	if readGeneration != generation1 {
-		t.Fatalf("ReadObject returned mismatched generation. Expected %d, got %d", generation1, readGeneration)
+	if readRevision != revision1 {
+		t.Fatalf("ReadObject returned mismatched revision. Expected %s, got %s", revision1, readRevision)
 	}
 	if !bytes.Equal(readData, data1) {
 		t.Fatalf("ReadObject content mismatch. Expected %s, got %s", data1, readData)
 	}
 
-	// 3. GetCurrentGeneration
-	currentGen, err := client.GetCurrentGeneration(ctx, bucketName, objectName)
+	// 3. GetCurrentRevision
+	currentRev, err := client.GetCurrentRevision(ctx, bucketName, objectName)
 	if err != nil {
-		t.Fatalf("GetCurrentGeneration failed: %v", err)
+		t.Fatalf("GetCurrentRevision failed: %v", err)
 	}
-	if currentGen != generation1 {
-		t.Fatalf("GetCurrentGeneration mismatch. Expected %d, got %d", generation1, currentGen)
+	if currentRev != revision1 {
+		t.Fatalf("GetCurrentRevision mismatch. Expected %s, got %s", revision1, currentRev)
 	}
 
-	// 4. WriteObjectIfGenerationMatch (Failure Case)
-	badGeneration := generation1 - 1
-	_, err = client.WriteObjectIfGenerationMatch(ctx, bucketName, objectName, data2, badGeneration)
+	// 4. WriteObjectIfRevisionMatch (Failure Case)
+	badRevision := revision1 + "_bad"
+	_, err = client.WriteObjectIfRevisionMatch(ctx, bucketName, objectName, data2, badRevision)
 	if err == nil {
-		t.Fatal("WriteObjectIfGenerationMatch should have failed with bad generation, but it succeeded")
+		t.Fatal("WriteObjectIfRevisionMatch should have failed with bad revision, but it succeeded")
 	}
-	if !errors.Is(err, GenerationError) && err != GenerationError {
-		t.Fatalf("Expected GenerationError, but got: %v", err)
+	if !errors.Is(err, RevisionWriteError) && err != RevisionWriteError {
+		t.Fatalf("Expected RevisionWriteError, but got: %v", err)
 	}
 
-	// 5. WriteObjectIfGenerationMatch (Success Case)
-	generation2, err := client.WriteObjectIfGenerationMatch(ctx, bucketName, objectName, data2, generation1)
+	// 5. WriteObjectIfRevisionMatch (Success Case)
+	revision2, err := client.WriteObjectIfRevisionMatch(ctx, bucketName, objectName, data2, revision1)
 	if err != nil {
-		t.Fatalf("WriteObjectIfGenerationMatch failed when expected to succeed: %v", err)
+		t.Fatalf("WriteObjectIfRevisionMatch failed when expected to succeed: %v", err)
 	}
-	if generation2 == generation1 {
-		t.Fatalf("WriteObjectIfGenerationMatch did not increment or alter generation.")
+	if revision2 == revision1 {
+		t.Fatalf("WriteObjectIfRevisionMatch did not increment or alter revision.")
 	}
 
 	// 6. GetObjectLink (Signed URL)

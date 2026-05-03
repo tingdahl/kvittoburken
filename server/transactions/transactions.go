@@ -15,7 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-var GenerationWriteError = errors.New("Failed to write to storage. Please try again.")
+var RevisionWriteError = errors.New("Failed to write to storage. Please try again.")
 
 func CreateTransactions(ctx context.Context, companyId string) *Transactions {
 	var transactions Transactions
@@ -101,9 +101,9 @@ func (t *Transactions) AddTransaction(ctx context.Context, newTransaction *Trans
 				return -1, fmt.Errorf("failed to marshal transactions: %w", err)
 			}
 
-			_, err = t.Storage.WriteObjectIfGenerationMatch(ctx, t.BucketName, t.ObjectName, marshaled, t.Generation)
+			_, err = t.Storage.WriteObjectIfRevisionMatch(ctx, t.BucketName, t.ObjectName, marshaled, t.Revision)
 			if err != nil {
-				if err == storage.GenerationError {
+				if err == storage.RevisionWriteError {
 					continue
 				}
 
@@ -114,7 +114,7 @@ func (t *Transactions) AddTransaction(ctx context.Context, newTransaction *Trans
 		}
 	}
 
-	return -1, GenerationWriteError
+	return -1, RevisionWriteError
 }
 
 func getTransactionYear(transactionId int32) int16 {

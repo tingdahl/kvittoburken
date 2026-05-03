@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strconv"
 	"time"
 
 	"bokforing/storage"
@@ -47,61 +48,70 @@ func NewGoogleStorageClient() (storage.StorageClient, error) {
 	return &GoogleStorageClient{client: client}, nil
 }
 
-func (g *GoogleStorageClient) GetCurrentGeneration(ctx context.Context, bucket string, object string) (int64, error) {
+func (g *GoogleStorageClient) GetCurrentRevision(ctx context.Context, bucket string, object string) (string, error) {
 	objectHandle := g.client.Bucket(bucket).Object(object)
 	attrs, err := objectHandle.Attrs(ctx)
 	if err != nil {
-		return -1, err
+		return "", err
 	}
-	return attrs.Generation, nil
+	return strconv.FormatInt(attrs.Generation, 10), nil
 }
 
-func (g *GoogleStorageClient) WriteObject(ctx context.Context, bucket string, file string, data []byte) (int64, error) {
+func (g *GoogleStorageClient) WriteObject(ctx context.Context, bucket string, file string, data []byte) (string, error) {
 	object := g.client.Bucket(bucket).Object(file)
 	writer := object.NewWriter(context.Background())
 	if _, err := writer.Write(data); err != nil {
-		return -1, err
+		return "", err
 	}
 	if err := writer.Close(); err != nil {
-		return -1, err
+		return "", err
 	}
-	return writer.Attrs().Generation, nil
+	return strconv.FormatInt(writer.Attrs().Generation, 10), nil
 }
 
-func (g *GoogleStorageClient) WriteObjectIfGenerationMatch(ctx context.Context, bucket string, file string, data []byte, generation int64) (int64, error) {
+func (g *GoogleStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, file string, data []byte, revision string) (string, error) {
 	object := g.client.Bucket(bucket).Object(file)
 	var cond gcs.Conditions
-	if generation > 0 {
-		cond = gcs.Conditions{GenerationMatch: generation}
+	var gen int64
+	var err error
+	if revision != "" {
+		gen, err = strconv.ParseInt(revision, 10, 64)
+		if err != nil {
+			return "", fmt.Errorf("invalid revision: %w", err)
+		}
+	}
+
+	if gen > 0 {
+		cond = gcs.Conditions{GenerationMatch: gen}
 	} else {
 		cond = gcs.Conditions{DoesNotExist: true}
 	}
 
 	writer := object.If(cond).NewWriter(context.Background())
 	if _, err := writer.Write(data); err != nil {
-		return -1, err
+		return "", err
 	}
 	if err := writer.Close(); err != nil {
 		if e, ok := err.(*googleapi.Error); ok && e.Code == 412 {
-			return -1, storage.GenerationError
+			return "", storage.RevisionWriteError
 		}
-		return -1, err
+		return "", err
 	}
-	return writer.Attrs().Generation, nil
+	return strconv.FormatInt(writer.Attrs().Generation, 10), nil
 }
 
-func (g *GoogleStorageClient) ReadObject(ctx context.Context, bucket string, file string) ([]byte, int64, error) {
+func (g *GoogleStorageClient) ReadObject(ctx context.Context, bucket string, file string) ([]byte, string, error) {
 	object := g.client.Bucket(bucket).Object(file)
 	reader, err := object.NewReader(ctx)
 	if err != nil {
-		return nil, -1, err
+		return nil, "", err
 	}
 	defer reader.Close()
 	data, err := io.ReadAll(reader)
 	if err != nil {
-		return nil, -1, err
+		return nil, "", err
 	}
-	return data, reader.Attrs.Generation, nil
+	return data, strconv.FormatInt(reader.Attrs.Generation, 10), nil
 }
 
 func (g *GoogleStorageClient) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {

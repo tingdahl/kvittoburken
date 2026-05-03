@@ -17,7 +17,7 @@ type DBBase struct {
 	Storage    storage.StorageClient
 	BucketName string
 	ObjectName string
-	Generation int64
+	Revision   string
 	LastRead   time.Time
 	Rwlock     sync.RWMutex
 }
@@ -30,7 +30,7 @@ func (db *DBBase) UpdateFromStorage() error {
 }
 
 func (db *DBBase) DoLoad() error {
-	data, generation, err := db.Storage.ReadObject(context.Background(), db.BucketName, db.ObjectName)
+	data, revision, err := db.Storage.ReadObject(context.Background(), db.BucketName, db.ObjectName)
 	if err != nil {
 		return err
 	}
@@ -39,7 +39,7 @@ func (db *DBBase) DoLoad() error {
 	if err != nil {
 		return err
 	}
-	db.Generation = generation
+	db.Revision = revision
 	db.LastRead = time.Now()
 	return nil
 }

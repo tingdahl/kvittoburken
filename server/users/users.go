@@ -12,8 +12,6 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-var GenerationWriteError = errors.New("Failed to write to storage. Please try again.")
-
 var (
 	users Users
 )
@@ -62,9 +60,9 @@ func (u *Users) AddUser(email string, id string) error {
 			return err
 		}
 
-		newGeneration, err := u.Storage.WriteObjectIfGenerationMatch(context.Background(), u.BucketName, u.ObjectName, data, u.Generation)
+		newRevision, err := u.Storage.WriteObjectIfRevisionMatch(context.Background(), u.BucketName, u.ObjectName, data, u.Revision)
 		if err != nil {
-			if errors.Is(err, storage.GenerationError) || err == storage.GenerationError {
+			if errors.Is(err, storage.RevisionWriteError) {
 				if err := u.DoLoad(); err != nil {
 					return err
 				}
@@ -73,13 +71,13 @@ func (u *Users) AddUser(email string, id string) error {
 			return err
 		}
 
-		u.Generation = newGeneration
+		u.Revision = newRevision
 		proto.Reset(&u.users)
 		u.users.Users = newSlice
 		return nil
 	}
 
-	return GenerationWriteError
+	return storage.WriteFailedError
 }
 
 type Role int32
@@ -187,9 +185,9 @@ func (u *Users) UpdateUserEmail(id string, newEmail string) error {
 			return err
 		}
 
-		newGen, err := u.Storage.WriteObjectIfGenerationMatch(context.Background(), u.BucketName, u.ObjectName, data, u.Generation)
+		newRevision, err := u.Storage.WriteObjectIfRevisionMatch(context.Background(), u.BucketName, u.ObjectName, data, u.Revision)
 		if err != nil {
-			if errors.Is(err, storage.GenerationError) {
+			if errors.Is(err, storage.RevisionWriteError) {
 				if err := u.DoLoad(); err != nil {
 					return err
 				}
@@ -198,12 +196,12 @@ func (u *Users) UpdateUserEmail(id string, newEmail string) error {
 			return err
 		}
 
-		u.Generation = newGen
+		u.Revision = newRevision
 		proto.Reset(&u.users)
 		u.users.Users = newSlice
 		return nil
 	}
-	return GenerationWriteError
+	return storage.WriteFailedError
 }
 
 func (u *Users) UpdateUserID(email string, newID string) error {
@@ -234,9 +232,9 @@ func (u *Users) UpdateUserID(email string, newID string) error {
 			return err
 		}
 
-		newGen, err := u.Storage.WriteObjectIfGenerationMatch(context.Background(), u.BucketName, u.ObjectName, data, u.Generation)
+		newRevision, err := u.Storage.WriteObjectIfRevisionMatch(context.Background(), u.BucketName, u.ObjectName, data, u.Revision)
 		if err != nil {
-			if errors.Is(err, storage.GenerationError) {
+			if errors.Is(err, storage.RevisionWriteError) {
 				if err := u.DoLoad(); err != nil {
 					return err
 				}
@@ -245,12 +243,12 @@ func (u *Users) UpdateUserID(email string, newID string) error {
 			return err
 		}
 
-		u.Generation = newGen
+		u.Revision = newRevision
 		proto.Reset(&u.users)
 		u.users.Users = newSlice
 		return nil
 	}
-	return GenerationWriteError
+	return storage.WriteFailedError
 }
 
 func (u *Users) SetCompanyRole(userID string, companyID string, role Role) error {
@@ -284,9 +282,9 @@ func (u *Users) SetCompanyRole(userID string, companyID string, role Role) error
 			return err
 		}
 
-		newGen, err := u.Storage.WriteObjectIfGenerationMatch(context.Background(), u.BucketName, u.ObjectName, data, u.Generation)
+		newRevision, err := u.Storage.WriteObjectIfRevisionMatch(context.Background(), u.BucketName, u.ObjectName, data, u.Revision)
 		if err != nil {
-			if errors.Is(err, storage.GenerationError) {
+			if errors.Is(err, storage.RevisionWriteError) {
 				if err := u.DoLoad(); err != nil {
 					return err
 				}
@@ -295,12 +293,12 @@ func (u *Users) SetCompanyRole(userID string, companyID string, role Role) error
 			return err
 		}
 
-		u.Generation = newGen
+		u.Revision = newRevision
 		proto.Reset(&u.users)
 		u.users.Users = newSlice
 		return nil
 	}
-	return GenerationWriteError
+	return storage.WriteFailedError
 }
 
 func (u *Users) ReadFromProto(data []byte) error {

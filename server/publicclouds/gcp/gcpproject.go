@@ -11,6 +11,11 @@ import (
 
 var gcpProjectID string
 
+const (
+	EnvGoogleCloudProject = "GOOGLE_CLOUD_PROJECT"
+	EnvGcloudProject      = "GCLOUD_PROJECT"
+)
+
 func determineGCPProjectID() error {
 	// determineGCPProjectID attempts to find the GCP project ID automatically.
 	ctx := context.Background()
@@ -32,11 +37,11 @@ func determineGCPProjectID() error {
 	}
 
 	// 3. Fallback to common Environment Variables (If all else fails)
-	if projectID := os.Getenv("GOOGLE_CLOUD_PROJECT"); projectID != "" {
+	if projectID := os.Getenv(EnvGoogleCloudProject); projectID != "" {
 		gcpProjectID = projectID
 		return nil
 	}
-	if projectID := os.Getenv("GCLOUD_PROJECT"); projectID != "" {
+	if projectID := os.Getenv(EnvGcloudProject); projectID != "" {
 		gcpProjectID = projectID
 		return nil
 	}

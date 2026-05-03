@@ -15,17 +15,17 @@ import (
 func TestS3StorageLifecycle(t *testing.T) {
 	t.Parallel()
 
-	bucketName := os.Getenv("TEST_S3_BUCKET")
+	bucketName := os.Getenv(EnvS3Bucket)
 	if bucketName == "" {
-		t.Skip("Skipping integration tests: TEST_S3_BUCKET environment variable is not set")
+		t.Skip("Skipping integration tests: S3_BUCKET environment variable is not set")
 	}
 
-	region := os.Getenv("TEST_S3_REGION")
+	region := os.Getenv(EnvS3Region)
 	if region == "" {
 		region = "eu-west-1"
 	}
 
-	endpoint := os.Getenv("TEST_S3_ENDPOINT")
+	endpoint := os.Getenv(EnvS3Endpoint)
 
 	ctx := context.Background()
 	client, err := NewS3StorageClient(ctx, region, endpoint)

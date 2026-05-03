@@ -37,8 +37,10 @@ func SetStorageConstructor(c func() (StorageClient, error)) {
 	constructor = c
 }
 
+const EnvEnvironment = "ENVIRONMENT"
+
 func DetermineBucketName() string {
-	Environment = os.Getenv("ENVIRONMENT")
+	Environment = os.Getenv(EnvEnvironment)
 	if Environment == "" {
 		Environment = "dev"
 	}

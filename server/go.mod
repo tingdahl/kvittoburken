@@ -11,6 +11,11 @@ require (
 )
 
 require (
+	github.com/scaleway/scaleway-sdk-go v1.0.0-beta.36
+	gopkg.in/yaml.v2 v2.4.0 // indirect
+)
+
+require (
 	github.com/aws/aws-sdk-go-v2 v1.41.7
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.10 // indirect
 	github.com/aws/aws-sdk-go-v2/config v1.32.17

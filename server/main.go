@@ -10,9 +10,18 @@ import (
 	"bokforing/companies"
 	"bokforing/observability"
 	"bokforing/publicclouds/gcp"
+	"bokforing/publicclouds/scaleway"
 	"bokforing/secrets"
 	"bokforing/storage"
 	"bokforing/users"
+)
+
+const (
+	EnvPublicCloud      = "PUBLIC_CLOUD"
+	EnvPort             = "PORT"
+	EnvOIDCIssuerURL    = "OIDC_ISSUER_URL"
+	EnvOIDCClientID     = "OIDC_CLIENT_ID"
+	EnvOIDCClientSecret = "OIDC_CLIENT_SECRET"
 )
 
 func main() {
@@ -35,24 +44,36 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := gcp.Init(); err != nil {
-		slog.Error("GCP Backend initialization failed", "error", err)
+	cloudBackend := os.Getenv(EnvPublicCloud)
+	switch cloudBackend {
+	case gcp.ProviderName:
+		if err := gcp.Init(); err != nil {
+			slog.Error("GCP Backend initialization failed", "error", err)
+			os.Exit(1)
+		}
+	case scaleway.ProviderName:
+		if err := scaleway.Init(); err != nil {
+			slog.Error("Scaleway Backend initialization failed", "error", err)
+			os.Exit(1)
+		}
+	default:
+		slog.Error("Invalid PUBLIC_CLOUD specified", "cloudBackend", cloudBackend)
 		os.Exit(1)
 	}
 
 	companies.Init()
 	users.Init()
 
-	port := os.Getenv("PORT")
+	port := os.Getenv(EnvPort)
 	if port == "" {
 		port = "8080"
 	}
 
 	// Initialize OIDC Client
 	ctx := context.Background()
-	oidcIssuer := os.Getenv("OIDC_ISSUER_URL")
-	oidcClientID := os.Getenv("OIDC_CLIENT_ID")
-	oidcClientSecret, err := secrets.GetSecret(ctx, "OIDC_CLIENT_SECRET")
+	oidcIssuer := os.Getenv(EnvOIDCIssuerURL)
+	oidcClientID := os.Getenv(EnvOIDCClientID)
+	oidcClientSecret, err := secrets.GetSecret(ctx, EnvOIDCClientSecret)
 	if err != nil {
 		slog.Error("Failed to get OIDC_CLIENT_SECRET from secrets", "error", err)
 		os.Exit(1)

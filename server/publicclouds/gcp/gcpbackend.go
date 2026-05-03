@@ -11,6 +11,8 @@ import (
 	gcs "cloud.google.com/go/storage"
 )
 
+const ProviderName = "gcp"
+
 func Init() error {
 	if err := determineGCPProjectID(); err != nil {
 		return fmt.Errorf("failed to determine GCP project ID: %w", err)

@@ -29,12 +29,28 @@ func main() {
 	slog.SetDefault(slog.New(&observability.ContextHandler{Next: slog.NewTextHandler(os.Stderr, nil)}))
 
 	var bootstrap bool
+	var publicCloud string
 	flag.BoolVar(&bootstrap, "bootstrap", false, "Run the database bootstrap initialization sequence")
+	flag.StringVar(&publicCloud, "public_cloud", "", "Public cloud to bootstrap (gcp or scaleway)")
 	flag.Parse()
 
 	if bootstrap {
 		slog.Info("Initializing specific Bootstrap protocol (Bucket layouts etc will go here)...")
-		gcp.RunBootstrap()
+
+		targetCloud := publicCloud
+		if targetCloud == "" {
+			targetCloud = os.Getenv(EnvPublicCloud)
+		}
+
+		switch targetCloud {
+		case gcp.ProviderName:
+			gcp.RunBootstrap()
+		case scaleway.ProviderName:
+			scaleway.RunBootstrap()
+		default:
+			slog.Error("Invalid public cloud specified for bootstrap", "cloud", targetCloud)
+			os.Exit(1)
+		}
 
 		os.Exit(0)
 	}

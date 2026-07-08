@@ -16,12 +16,19 @@
             "type": "go",
             "request": "launch",
             "mode": "auto",
-            "program": "${workspaceFolder}/server",
+            "program": "${workspaceFolder}/server/",
             "args": [
-                "--bootstrap"
+                "--bootstrap",
+                "--public_cloud=scaleway"
             ],
             "envFile": "${workspaceFolder}/.env",
-            "cwd": "${workspaceFolder}"
+            "cwd": "${workspaceFolder}/server",
+            "substitutePath": [
+                {
+                    "from": "/home/development/kvittoburken.se",
+                    "to": "/home/kristofer.tingdahl@canonical.com/Development/kvittoburken.se"
+                }
+            ]
         },
         {
             "name": "Attach to Docker",

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"bokforing/protodb"
+	"bokforing/docstore"
 	"bokforing/storage"
 
 	"github.com/google/uuid"
@@ -46,9 +46,9 @@ func Init() {
 	})
 }
 
-// Company represents a single company instance managed via protodb
+// Company represents a single company instance managed via docstore
 type Company struct {
-	protodb.DBBase
+	docstore.Document
 	Data CompanyProtoRow
 }
 
@@ -60,18 +60,20 @@ func (c *Company) ReadFromProto(data []byte) error {
 	return nil
 }
 
+
 // GetCompany returns a Company instance for the given ID.
 // It does not load the data from storage immediately; call UpdateFromStorage() if needed.
 func GetCompany(id string) *Company {
 	objectName := companyObjectName(id)
 	comp := &Company{
-		DBBase: protodb.DBBase{
+		Document: docstore.Document{
 			Storage:    storageClient,
 			BucketName: bucketName,
 			ObjectName: objectName,
 		},
 	}
 	comp.Handler = comp
+	comp.ProtoMsg = &comp.Data
 	return comp
 }
 
@@ -129,30 +131,13 @@ func ListCompanies(ctx context.Context) ([]*CompanyProtoRow, error) {
 // UpdateCompany updates mutable fields of an existing company.
 // Uses optimistic concurrency: retries on generation mismatch.
 func UpdateCompany(ctx context.Context, id, name, legalId, vatId string) error {
-	for i := 0; i < 100; i++ {
-		comp := GetCompany(id)
-		if err := comp.UpdateFromStorage(); err != nil {
-			return fmt.Errorf("company not found: %w", err)
-		}
-
-		comp.Data.Name = name
-		comp.Data.LegalId = legalId
-		comp.Data.VatId = vatId
-		comp.Data.UpdatedAtUnixMs = time.Now().UnixMilli()
-
-		marshaled, err := proto.Marshal(&comp.Data)
-		if err != nil {
-			return err
-		}
-
-		_, err = storageClient.WriteObjectIfRevisionMatch(ctx, bucketName, companyObjectName(id), marshaled, comp.Revision)
-		if err != nil {
-			if err == storage.RevisionWriteError {
-				continue // retry
-			}
-			return err
-		}
+	comp := GetCompany(id)
+	return comp.Update(ctx, func(msg proto.Message) error {
+		data := msg.(*CompanyProtoRow)
+		data.Name = name
+		data.LegalId = legalId
+		data.VatId = vatId
+		data.UpdatedAtUnixMs = time.Now().UnixMilli()
 		return nil
-	}
-	return storage.WriteFailedError
+	})
 }

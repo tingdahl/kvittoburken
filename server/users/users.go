@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"bokforing/protodb"
+	"bokforing/docstore"
 	"bokforing/storage"
 
 	"google.golang.org/protobuf/proto"
@@ -25,6 +25,7 @@ func Init() {
 	users.BucketName = storage.BucketName
 	users.ObjectName = "users.pb"
 	users.Handler = &users
+	users.ProtoMsg = &users.users
 	users.UpdateFromStorage()
 }
 
@@ -32,52 +33,22 @@ func GetUsers() *Users {
 	return &users
 }
 
-type Users struct {
-	protodb.DBBase
-	users UsersProto
-}
-
 func (u *Users) AddUser(email string, id string) error {
-	u.Rwlock.Lock()
-	defer u.Rwlock.Unlock()
-
-	for i := 0; i < 100; i++ {
-
-		newSlice := append([]*UserProtoRow(nil), u.users.Users...)
-		newSlice = append(newSlice, &UserProtoRow{
+	return u.Update(context.Background(), func(msg proto.Message) error {
+		usersProto := msg.(*UsersProto)
+		usersProto.Users = append(usersProto.Users, &UserProtoRow{
 			Id:              id,
 			Email:           email,
 			CreatedAtUnixMs: time.Now().UnixMilli(),
 			UpdatedAtUnixMs: time.Now().UnixMilli(),
 		})
-
-		usersclone := UsersProto{
-			Users: newSlice,
-		}
-
-		data, err := proto.Marshal(&usersclone)
-		if err != nil {
-			return err
-		}
-
-		newRevision, err := u.Storage.WriteObjectIfRevisionMatch(context.Background(), u.BucketName, u.ObjectName, data, u.Revision)
-		if err != nil {
-			if errors.Is(err, storage.RevisionWriteError) {
-				if err := u.DoLoad(); err != nil {
-					return err
-				}
-				continue
-			}
-			return err
-		}
-
-		u.Revision = newRevision
-		proto.Reset(&u.users)
-		u.users.Users = newSlice
 		return nil
-	}
+	})
+}
 
-	return storage.WriteFailedError
+type Users struct {
+	docstore.Document
+	users UsersProto
 }
 
 type Role int32
@@ -158,147 +129,63 @@ func (u *Users) GetUserByEmail(email string) *User {
 }
 
 func (u *Users) UpdateUserEmail(id string, newEmail string) error {
-	u.Rwlock.Lock()
-	defer u.Rwlock.Unlock()
-
-	for i := 0; i < 100; i++ {
-		newSlice := append([]*UserProtoRow(nil), u.users.Users...)
+	return u.Update(context.Background(), func(msg proto.Message) error {
+		usersProto := msg.(*UsersProto)
 		found := false
-		for idx, user := range newSlice {
+		for _, user := range usersProto.Users {
 			if user.Id == id {
-				updatedUser := proto.Clone(user).(*UserProtoRow)
-				updatedUser.Email = newEmail
-				updatedUser.UpdatedAtUnixMs = time.Now().UnixMilli()
-				newSlice[idx] = updatedUser
+				user.Email = newEmail
+				user.UpdatedAtUnixMs = time.Now().UnixMilli()
 				found = true
 				break
 			}
 		}
-
 		if !found {
 			return errors.New("user not found by ID")
 		}
-
-		usersclone := UsersProto{Users: newSlice}
-		data, err := proto.Marshal(&usersclone)
-		if err != nil {
-			return err
-		}
-
-		newRevision, err := u.Storage.WriteObjectIfRevisionMatch(context.Background(), u.BucketName, u.ObjectName, data, u.Revision)
-		if err != nil {
-			if errors.Is(err, storage.RevisionWriteError) {
-				if err := u.DoLoad(); err != nil {
-					return err
-				}
-				continue
-			}
-			return err
-		}
-
-		u.Revision = newRevision
-		proto.Reset(&u.users)
-		u.users.Users = newSlice
 		return nil
-	}
-	return storage.WriteFailedError
+	})
 }
 
 func (u *Users) UpdateUserID(email string, newID string) error {
-	u.Rwlock.Lock()
-	defer u.Rwlock.Unlock()
-
-	for i := 0; i < 100; i++ {
-		newSlice := append([]*UserProtoRow(nil), u.users.Users...)
+	return u.Update(context.Background(), func(msg proto.Message) error {
+		usersProto := msg.(*UsersProto)
 		found := false
-		for idx, user := range newSlice {
+		for _, user := range usersProto.Users {
 			if user.Email == email {
-				updatedUser := proto.Clone(user).(*UserProtoRow)
-				updatedUser.Id = newID
-				updatedUser.UpdatedAtUnixMs = time.Now().UnixMilli()
-				newSlice[idx] = updatedUser
+				user.Id = newID
+				user.UpdatedAtUnixMs = time.Now().UnixMilli()
 				found = true
 				break
 			}
 		}
-
 		if !found {
 			return errors.New("user not found by Email")
 		}
-
-		usersclone := UsersProto{Users: newSlice}
-		data, err := proto.Marshal(&usersclone)
-		if err != nil {
-			return err
-		}
-
-		newRevision, err := u.Storage.WriteObjectIfRevisionMatch(context.Background(), u.BucketName, u.ObjectName, data, u.Revision)
-		if err != nil {
-			if errors.Is(err, storage.RevisionWriteError) {
-				if err := u.DoLoad(); err != nil {
-					return err
-				}
-				continue
-			}
-			return err
-		}
-
-		u.Revision = newRevision
-		proto.Reset(&u.users)
-		u.users.Users = newSlice
 		return nil
-	}
-	return storage.WriteFailedError
+	})
 }
 
 func (u *Users) SetCompanyRole(userID string, companyID string, role Role) error {
-	u.Rwlock.Lock()
-	defer u.Rwlock.Unlock()
-
-	for i := 0; i < 100; i++ {
-		newSlice := append([]*UserProtoRow(nil), u.users.Users...)
+	return u.Update(context.Background(), func(msg proto.Message) error {
+		usersProto := msg.(*UsersProto)
 		found := false
-		for idx, user := range newSlice {
+		for _, user := range usersProto.Users {
 			if user.Id == userID {
-				updatedUser := proto.Clone(user).(*UserProtoRow)
-				if updatedUser.CompanyRoles == nil {
-					updatedUser.CompanyRoles = make(map[string]UserProtoRow_Role)
+				if user.CompanyRoles == nil {
+					user.CompanyRoles = make(map[string]UserProtoRow_Role)
 				}
-				updatedUser.CompanyRoles[companyID] = UserProtoRow_Role(role)
-				updatedUser.UpdatedAtUnixMs = time.Now().UnixMilli()
-				newSlice[idx] = updatedUser
+				user.CompanyRoles[companyID] = UserProtoRow_Role(role)
+				user.UpdatedAtUnixMs = time.Now().UnixMilli()
 				found = true
 				break
 			}
 		}
-
 		if !found {
 			return errors.New("user not found")
 		}
-
-		usersclone := UsersProto{Users: newSlice}
-		data, err := proto.Marshal(&usersclone)
-		if err != nil {
-			return err
-		}
-
-		newRevision, err := u.Storage.WriteObjectIfRevisionMatch(context.Background(), u.BucketName, u.ObjectName, data, u.Revision)
-		if err != nil {
-			if errors.Is(err, storage.RevisionWriteError) {
-				if err := u.DoLoad(); err != nil {
-					return err
-				}
-				continue
-			}
-			return err
-		}
-
-		u.Revision = newRevision
-		proto.Reset(&u.users)
-		u.users.Users = newSlice
 		return nil
-	}
-	return storage.WriteFailedError
+	})
 }
 
 func (u *Users) ReadFromProto(data []byte) error {
@@ -311,3 +198,5 @@ func (u *Users) ReadFromProto(data []byte) error {
 	}
 	return nil
 }
+
+

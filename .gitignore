@@ -10,6 +10,7 @@ bokforing
 /tmp/
 server/**/*.pb.go
 __debug*
+server/coverage.out
 
 # Frontend artifacts
 /client/node_modules/

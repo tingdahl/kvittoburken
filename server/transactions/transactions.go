@@ -2,20 +2,16 @@ package transactions
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 	"strconv"
 	"time"
 
 	"bokforing/companies"
-	"bokforing/protodb"
+	"bokforing/docstore"
 	"bokforing/storage"
 
 	"google.golang.org/protobuf/proto"
 )
-
-var RevisionWriteError = errors.New("Failed to write to storage. Please try again.")
 
 func CreateTransactions(ctx context.Context, companyId string) *Transactions {
 	var transactions Transactions
@@ -27,50 +23,48 @@ func CreateTransactions(ctx context.Context, companyId string) *Transactions {
 	transactions.BucketName = storage.BucketName
 	transactions.ObjectName = companies.TransactionsObjectName(companyId)
 	transactions.Handler = &transactions
+	transactions.ProtoMsg = &transactions.transactionsProto
 	transactions.UpdateFromStorage()
 
 	return &transactions
 }
 
 type Transactions struct {
-	protodb.DBBase
-	transactions TransactionTable
+	docstore.Document
+	transactionsProto TransactionTableProto
 }
 
 type Transaction struct {
-	data *TransactionRow
+	rowProto *TransactionRowProto
 }
 
 func (t *Transactions) ReadFromProto(data []byte) error {
-	return proto.Unmarshal(data, &t.transactions)
+	return proto.Unmarshal(data, &t.transactionsProto)
 }
+
 
 // Stubs for fetching/adding etc.
-func (t *Transactions) GetAll() []*TransactionRow {
+func (t *Transactions) GetAll() []*TransactionRowProto {
 	t.Rwlock.RLock()
 	defer t.Rwlock.RUnlock()
-	return t.transactions.Rows
+	return t.transactionsProto.Rows
 }
 
-func (t *Transactions) AddTransaction(ctx context.Context, newTransaction *TransactionRow) (int32, error) {
-	//Figure out transactionID
-	date, err := dateIntToTime(newTransaction.DateId)
-	if err != nil {
-		return -1, err
-	}
+func (t *Transactions) AddTransactionRow(ctx context.Context, newTransaction *Transaction) (int32, error) {
+	var transactionId int32
+	err := t.Update(ctx, func(msg proto.Message) error {
+		txProto := msg.(*TransactionTableProto)
 
-	year := date.Year()
-
-	t.Rwlock.Lock()
-	defer t.Rwlock.Unlock()
-
-	for i := 0; i < 100; i++ {
-		if err := t.UpdateFromStorage(); err != nil {
-			return -1, fmt.Errorf("company transactions not found: %w", err)
+		// Figure out transactionID
+		date, err := dateIntToTime(newTransaction.rowProto.DateId)
+		if err != nil {
+			return err
 		}
 
+		year := date.Year()
+
 		highestNum := int16(0)
-		for _, existingTransaction := range t.transactions.Rows {
+		for _, existingTransaction := range txProto.Rows {
 			transactionDate, err := dateIntToTime(existingTransaction.DateId)
 			if err != nil {
 				continue
@@ -83,38 +77,21 @@ func (t *Transactions) AddTransaction(ctx context.Context, newTransaction *Trans
 			if transactionNumber > highestNum {
 				highestNum = transactionNumber
 			}
-
-			newTransaction.TransactionId = getTransactionID(int16(year), highestNum+1)
-			newTransaction.CreatedAtUnixMs = time.Now().UnixMilli()
-			newTransaction.UpdatedAtUnixMs = newTransaction.CreatedAtUnixMs
-
-			newRows := make([]*TransactionRow, 0, len(t.transactions.Rows)+1)
-			newRows = append(newRows, t.transactions.Rows...)
-			newRows = append(newRows, newTransaction)
-
-			newTransactions := TransactionTable{
-				Rows: newRows,
-			}
-
-			marshaled, err := proto.Marshal(&newTransactions)
-			if err != nil {
-				return -1, fmt.Errorf("failed to marshal transactions: %w", err)
-			}
-
-			_, err = t.Storage.WriteObjectIfRevisionMatch(ctx, t.BucketName, t.ObjectName, marshaled, t.Revision)
-			if err != nil {
-				if err == storage.RevisionWriteError {
-					continue
-				}
-
-				return -1, fmt.Errorf("failed to write transactions: %w", err)
-			}
-
-			return newTransaction.TransactionId, nil
 		}
+
+		newTransaction.rowProto.TransactionId = getTransactionID(int16(year), highestNum+1)
+		newTransaction.rowProto.CreatedAtUnixMs = time.Now().UnixMilli()
+		newTransaction.rowProto.UpdatedAtUnixMs = newTransaction.rowProto.CreatedAtUnixMs
+		transactionId = newTransaction.rowProto.TransactionId
+
+		txProto.Rows = append(txProto.Rows, newTransaction.rowProto)
+		return nil
+	})
+	if err != nil {
+		return -1, err
 	}
 
-	return -1, RevisionWriteError
+	return transactionId, nil
 }
 
 func getTransactionYear(transactionId int32) int16 {
@@ -155,3 +132,5 @@ func timeToDateInt(t time.Time) int {
 	dateInt, _ := strconv.Atoi(dateStr)
 	return dateInt
 }
+
+

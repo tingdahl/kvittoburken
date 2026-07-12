@@ -2,7 +2,7 @@ syntax = "proto3";
 package transactions;
 option go_package = "./transactions";
 
-message TransactionRow {
+message TransactionRowProto {
   int64 created_at_unix_ms = 1;
   int64 updated_at_unix_ms = 2;
 
@@ -15,18 +15,18 @@ message TransactionRow {
   bytes modified_by = 8;
 
   // Key is the column index (1-9999), Value is your integer data. Debit is positive, credit is negative.
-  map<int16, int64> columns = 9;
+  map<int32, int64> columns = 9;
 }
 
-message TransactionTable {
-  repeated TransactionRow rows = 1;
+message TransactionTableProto {
+  repeated TransactionRowProto rows = 1;
 }
 
-message Account {
+message AccountProto {
     int64 created_at_unix_ms = 1;
     int64 updated_at_unix_ms = 2;
 
-    int16 number = 3;
+    int32 number = 3;
     string name = 4;
     string description = 5;
     bool disabled = 6;
@@ -35,6 +35,6 @@ message Account {
 }
 
 
-message AccountsTable {
-    repeated Account accounts = 1;
+message AccountsTableProto {
+    repeated AccountProto accounts = 1;
 }

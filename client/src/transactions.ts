@@ -2,7 +2,7 @@ import { transactions } from "./compiled_proto.js";
 import { PanelHandler } from "./pagemanager.js";
 
 export class TransactionManager {
-    private cache: transactions.ITransactionRow[] | null = null;
+    private cache: transactions.ITransactionRowProto[] | null = null;
     private companyId: string | null = null;
 
     constructor() {
@@ -17,7 +17,7 @@ export class TransactionManager {
         await this.fetchTransactions();
     }
 
-    getTransactions(forceRefresh: boolean = false): transactions.ITransactionRow[] {
+    getTransactions(forceRefresh: boolean = false): transactions.ITransactionRowProto[] {
         if (this.cache && !forceRefresh) {
             return this.cache;
         }
@@ -41,7 +41,7 @@ export class TransactionManager {
         const buffer = await response.arrayBuffer();
         const payload = new Uint8Array(buffer);
 
-        const decoded = transactions.TransactionTable.decode(payload);
+        const decoded = transactions.TransactionTableProto.decode(payload);
         this.cache = decoded.rows || [];
     }
 

@@ -5,6 +5,10 @@ import { PageManager } from "./pagemanager.js";
 import { HeaderHandler } from "./header.js";
 import { AuthManager, SignInPanelHandler } from "./auth.js";
 import { CompanyManager } from "./company.js";
+import { setupProtoLogging } from "./proto_logger.js";
+
+// Initialize protobuf debug logging
+setupProtoLogging();
 
 const signInPanelId: string = 'sign-in-panel';
 

@@ -55,6 +55,13 @@
         </nav>
     </div>
     <main class="main-content" id="main-content">
+        <div id="loading-state" style="display: none;">
+            <div class="spinner"></div>
+            <p data-i18n="INITIALIZING">Initializing...</p>
+        </div>
+        <div id="error-state" style="display: none;">
+            <p style="color: #ef4444;" data-i18n="FAILED_TO_CONNECT">Failed to connect. Please refresh the page.</p>
+        </div>
         <div id="sign-in-panel" style="display: none;">
             <h1 data-i18n="SIGN_IN">Sign In</h1>
             <a id="sign-in-link" href="#">

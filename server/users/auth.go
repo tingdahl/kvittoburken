@@ -114,16 +114,21 @@ func AuthMiddleware(auditLogger *slog.Logger, provider *oidc.Provider, clientID 
 			}
 
 			// Embed structured User back into native routing Context and observability context
-			ctx := observability.WithUserContext(r.Context(), user.ID, user.Email)
-			ctx = context.WithValue(ctx, userContextKey, user)
+			ctx := observability.WithUser(r.Context(), user.ID, user.Email)
+			ctx = WithUser(ctx, user)
 			auditLogger.InfoContext(ctx, "User authenticated")
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }
 
-// GetContextUser is a utility for HTTP handlers to rapidly extract the authenticated user.
-func GetContextUser(ctx context.Context) *User {
+// GetUser is a utility for HTTP handlers to rapidly extract the authenticated user.
+func GetUser(ctx context.Context) *User {
 	u, _ := ctx.Value(userContextKey).(*User)
 	return u
+}
+
+// WithUser injects an authenticated User into the context
+func WithUser(ctx context.Context, u *User) context.Context {
+	return context.WithValue(ctx, userContextKey, u)
 }

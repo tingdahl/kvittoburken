@@ -67,7 +67,7 @@ func validateCompanyName(w http.ResponseWriter, name string) bool {
 
 func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	ctxUser := users.GetContextUser(ctx)
+	ctxUser := users.GetUser(ctx)
 	if ctxUser == nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -127,7 +127,7 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	user := users.GetContextUser(ctx)
+	user := users.GetUser(ctx)
 	if user == nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -203,7 +203,7 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
-	user := users.GetContextUser(r.Context())
+	user := users.GetUser(r.Context())
 	if user == nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -252,7 +252,7 @@ func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleGetCompany(w http.ResponseWriter, r *http.Request) {
-	user := users.GetContextUser(r.Context())
+	user := users.GetUser(r.Context())
 	if user == nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return

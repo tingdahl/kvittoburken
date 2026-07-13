@@ -194,7 +194,7 @@ func TestHandleCreateCompany(t *testing.T) {
 	HandleRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
 
 	req := httptest.NewRequest("POST", "/api/companies", bytes.NewReader(marshaled))
-	ctx := users.WithContextUser(req.Context(), ctxUser)
+	ctx := users.WithUser(req.Context(), ctxUser)
 	req = req.WithContext(ctx)
 
 	rr := httptest.NewRecorder()
@@ -245,7 +245,7 @@ func TestHandleListCompanies(t *testing.T) {
 	HandleRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
 
 	req := httptest.NewRequest("GET", "/api/companies", nil)
-	ctx := users.WithContextUser(req.Context(), ctxUser)
+	ctx := users.WithUser(req.Context(), ctxUser)
 	req = req.WithContext(ctx)
 
 	rr := httptest.NewRecorder()
@@ -288,7 +288,7 @@ func TestHandleGetCompany(t *testing.T) {
 
 	// Test Get Company (Success)
 	req := httptest.NewRequest("GET", "/api/companies/"+compID, nil)
-	ctx := users.WithContextUser(req.Context(), ctxUser)
+	ctx := users.WithUser(req.Context(), ctxUser)
 	req = req.WithContext(ctx)
 
 	rr := httptest.NewRecorder()
@@ -314,7 +314,7 @@ func TestHandleGetCompany(t *testing.T) {
 	_ = users.GetUsers().AddUser(forbiddenUser.Email, forbiddenUser.ID)
 
 	req = httptest.NewRequest("GET", "/api/companies/"+compID, nil)
-	ctx = users.WithContextUser(req.Context(), forbiddenUser)
+	ctx = users.WithUser(req.Context(), forbiddenUser)
 	req = req.WithContext(ctx)
 
 	rr = httptest.NewRecorder()
@@ -353,7 +353,7 @@ func TestHandleUpdateCompany(t *testing.T) {
 	HandleRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
 
 	req := httptest.NewRequest("PUT", "/api/companies/"+compID, bytes.NewReader(marshaled))
-	ctx := users.WithContextUser(req.Context(), ctxUser)
+	ctx := users.WithUser(req.Context(), ctxUser)
 	req = req.WithContext(ctx)
 
 	rr := httptest.NewRecorder()
@@ -388,7 +388,7 @@ func TestHandleCreateCompanyValidationErrors(t *testing.T) {
 	reqPayload1 := &CompanyProtoRow{Name: ""}
 	marshaled1, _ := proto.Marshal(reqPayload1)
 	req1 := httptest.NewRequest("POST", "/api/companies", bytes.NewReader(marshaled1))
-	req1 = req1.WithContext(users.WithContextUser(req1.Context(), ctxUser))
+	req1 = req1.WithContext(users.WithUser(req1.Context(), ctxUser))
 	rr1 := httptest.NewRecorder()
 	mux.ServeHTTP(rr1, req1)
 	if rr1.Code != http.StatusUnprocessableEntity {
@@ -400,7 +400,7 @@ func TestHandleCreateCompanyValidationErrors(t *testing.T) {
 	reqPayload2 := &CompanyProtoRow{Name: longName}
 	marshaled2, _ := proto.Marshal(reqPayload2)
 	req2 := httptest.NewRequest("POST", "/api/companies", bytes.NewReader(marshaled2))
-	req2 = req2.WithContext(users.WithContextUser(req2.Context(), ctxUser))
+	req2 = req2.WithContext(users.WithUser(req2.Context(), ctxUser))
 	rr2 := httptest.NewRecorder()
 	mux.ServeHTTP(rr2, req2)
 	if rr2.Code != http.StatusUnprocessableEntity {
@@ -411,7 +411,7 @@ func TestHandleCreateCompanyValidationErrors(t *testing.T) {
 	reqPayload3 := &CompanyProtoRow{Name: "Name\nWith\nNewlines"}
 	marshaled3, _ := proto.Marshal(reqPayload3)
 	req3 := httptest.NewRequest("POST", "/api/companies", bytes.NewReader(marshaled3))
-	req3 = req3.WithContext(users.WithContextUser(req3.Context(), ctxUser))
+	req3 = req3.WithContext(users.WithUser(req3.Context(), ctxUser))
 	rr3 := httptest.NewRecorder()
 	mux.ServeHTTP(rr3, req3)
 	if rr3.Code != http.StatusUnprocessableEntity {
@@ -425,7 +425,7 @@ func TestHandleCreateCompanyValidationErrors(t *testing.T) {
 	}
 	marshaled4, _ := proto.Marshal(reqPayload4)
 	req4 := httptest.NewRequest("POST", "/api/companies", bytes.NewReader(marshaled4))
-	req4 = req4.WithContext(users.WithContextUser(req4.Context(), ctxUser))
+	req4 = req4.WithContext(users.WithUser(req4.Context(), ctxUser))
 	rr4 := httptest.NewRecorder()
 	mux.ServeHTTP(rr4, req4)
 	if rr4.Code != http.StatusUnprocessableEntity {
@@ -460,7 +460,7 @@ func TestHandleUpdateCompanyForbidden(t *testing.T) {
 	marshaled, _ := proto.Marshal(updatePayload)
 
 	req := httptest.NewRequest("PUT", "/api/companies/"+compID, bytes.NewReader(marshaled))
-	req = req.WithContext(users.WithContextUser(req.Context(), ctxUser))
+	req = req.WithContext(users.WithUser(req.Context(), ctxUser))
 
 	rr := httptest.NewRecorder()
 	mux.ServeHTTP(rr, req)

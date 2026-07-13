@@ -7,7 +7,7 @@ import (
 
 func HandleRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler) {
 	mux.Handle("GET /api/users/me", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		userCtx := GetContextUser(r.Context())
+		userCtx := GetUser(r.Context())
 		if userCtx == nil {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return

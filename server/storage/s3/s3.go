@@ -35,7 +35,6 @@ func Init(region string, endpoint string) error {
 }
 
 func NewS3StorageClient(ctx context.Context, region string, endpoint string) (storage.StorageClient, error) {
-	// For testing or overriding, one can supply a custom endpoint URL resolver.
 	var cfg aws.Config
 	var err error
 

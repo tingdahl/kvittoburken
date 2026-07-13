@@ -1,9 +1,12 @@
 package scaleway
 
 import (
+	"bufio"
 	"context"
+	"fmt"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -16,28 +19,63 @@ import (
 	mystorage "bokforing/storage/s3"
 )
 
-const appName = "bokforing-storage"
-
 func RunBootstrap() {
 	log.Println("=== Scaleway Bootstrap ===")
 
+	env := os.Getenv("ENVIRONMENT")
+	if env == "" {
+		env = "dev"
+	}
+
+	appName := "bokforing-storage-" + env
+	policyName := "bokforing-runtime-policy-" + env
+	apiKeyDescription := "Bokforing Storage API Key - " + env
+
+	log.Printf("✓ Suffixing resources for Environment: %q", env)
+
+	// Retrieve credential values dynamically, prompting if not found in environment
+	accessKey := os.Getenv("SCW_ACCESS_KEY")
+	secretKey := os.Getenv("SCW_SECRET_KEY")
+	orgID := os.Getenv("SCW_DEFAULT_ORGANIZATION_ID")
+	projectID := os.Getenv("SCW_DEFAULT_PROJECT_ID")
+
+	reader := bufio.NewReader(os.Stdin)
+
+	if accessKey == "" {
+		fmt.Print("Enter highly privileged Scaleway Access Key ID: ")
+		val, _ := reader.ReadString('\n')
+		accessKey = strings.TrimSpace(val)
+	}
+	if secretKey == "" {
+		fmt.Print("Enter highly privileged Scaleway Secret Key: ")
+		val, _ := reader.ReadString('\n')
+		secretKey = strings.TrimSpace(val)
+	}
+	if orgID == "" {
+		fmt.Print("Enter Scaleway Default Organization ID: ")
+		val, _ := reader.ReadString('\n')
+		orgID = strings.TrimSpace(val)
+	}
+	if projectID == "" {
+		fmt.Print("Enter Scaleway Default Project ID: ")
+		val, _ := reader.ReadString('\n')
+		projectID = strings.TrimSpace(val)
+	}
+
+	if accessKey == "" || secretKey == "" || orgID == "" || projectID == "" {
+		log.Fatal("All configuration parameters (Access Key, Secret Key, Organization ID, Project ID) are required to run bootstrap.")
+	}
+
 	client, err := scw.NewClient(
-		scw.WithEnv(),
+		scw.WithAuth(accessKey, secretKey),
+		scw.WithDefaultOrganizationID(orgID),
+		scw.WithDefaultProjectID(projectID),
 	)
 	if err != nil {
-		log.Fatalf("Failed to initialize Scaleway client. Ensure SCW_ACCESS_KEY, SCW_SECRET_KEY, and SCW_DEFAULT_ORGANIZATION_ID are set: %v", err)
+		log.Fatalf("Failed to initialize Scaleway client: %v", err)
 	}
 
-	orgID, ok := client.GetDefaultOrganizationID()
-	if !ok {
-		log.Fatal("No SCW_DEFAULT_ORGANIZATION_ID found in environment. Please set it.")
-	}
 	log.Printf("✓ Target Organization ID: %s", orgID)
-
-	projectID, ok := client.GetDefaultProjectID()
-	if !ok {
-		log.Fatal("No SCW_DEFAULT_PROJECT_ID found in environment. Please set it.")
-	}
 	log.Printf("✓ Target Project ID: %s", projectID)
 
 	iamAPI := iam.NewAPI(client)
@@ -71,7 +109,7 @@ func RunBootstrap() {
 	log.Printf("  Creating new API Key for application %s...", appID)
 	apiKeyResp, err := iamAPI.CreateAPIKey(&iam.CreateAPIKeyRequest{
 		ApplicationID: scw.StringPtr(appID),
-		Description:   "Bokforing Storage API Key",
+		Description:   apiKeyDescription,
 		ExpiresAt:     scw.TimePtr(time.Now().AddDate(0, 6, 0)),
 	})
 	if err != nil {
@@ -82,7 +120,7 @@ func RunBootstrap() {
 
 	log.Printf("  Creating IAM Policy for runtime application...")
 	policyResp, err := iamAPI.CreatePolicy(&iam.CreatePolicyRequest{
-		Name:           "bokforing-runtime-policy",
+		Name:           policyName,
 		Description:    "Grants read-only access to secrets and full access to Object Storage",
 		OrganizationID: orgID,
 		ApplicationID:  scw.StringPtr(appID),
@@ -113,11 +151,11 @@ func RunBootstrap() {
 
 	region := os.Getenv(mystorage.EnvS3Region)
 	if region == "" {
-		region = "fr-par"
+		region = "nl-ams"
 	}
 	endpoint := os.Getenv(mystorage.EnvS3Endpoint)
 	if endpoint == "" {
-		endpoint = "https://s3.fr-par.scw.cloud"
+		endpoint = "https://s3.nl-ams.scw.cloud"
 	}
 
 	// Creating Bucket using AWS SDK
@@ -149,9 +187,7 @@ func RunBootstrap() {
 
 	log.Println("")
 	log.Println("=== Bootstrap Complete ===")
-	log.Println("Please update your .env file with the newly generated API Key:")
-	log.Printf("AWS_ACCESS_KEY_ID=%s", apiKeyResp.AccessKey)
-	log.Printf("AWS_SECRET_ACCESS_KEY=%s", *apiKeyResp.SecretKey)
-	log.Printf("SCW_ACCESS_KEY=%s", apiKeyResp.AccessKey)
-	log.Printf("SCW_SECRET_KEY=%s", *apiKeyResp.SecretKey)
+	log.Println("Please update your .env file with the newly generated, less-privileged S3 API Key:")
+	log.Printf("AWS_ACCESS_KEY_ID=%s\n", apiKeyResp.AccessKey)
+	log.Printf("AWS_SECRET_ACCESS_KEY=%s\n", *apiKeyResp.SecretKey)
 }

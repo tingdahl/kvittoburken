@@ -256,10 +256,10 @@ func TestGetUsersRetrieval(t *testing.T) {
 	}
 }
 
-func TestGetContextUser(t *testing.T) {
+func TestGetUser(t *testing.T) {
 	u := &User{ID: "123", Email: "test@example.com"}
 	ctx := context.WithValue(context.Background(), userContextKey, u)
-	resolved := GetContextUser(ctx)
+	resolved := GetUser(ctx)
 	if resolved != u {
 		t.Errorf("Expected context user %v, got %v", u, resolved)
 	}
@@ -291,7 +291,7 @@ func TestHandleUsersMe(t *testing.T) {
 
 	// Request with ctx user
 	req := httptest.NewRequest("GET", "/api/users/me", nil)
-	ctx := WithContextUser(req.Context(), &User{ID: "my-id", Email: "me@example.com"})
+	ctx := WithUser(req.Context(), &User{ID: "my-id", Email: "me@example.com"})
 	req = req.WithContext(ctx)
 
 	rr := httptest.NewRecorder()
@@ -319,7 +319,7 @@ func TestHandleUsersMe(t *testing.T) {
 
 	// Request when user not found in DB
 	req3 := httptest.NewRequest("GET", "/api/users/me", nil)
-	ctx3 := WithContextUser(req3.Context(), &User{ID: "other-id", Email: "other@example.com"})
+	ctx3 := WithUser(req3.Context(), &User{ID: "other-id", Email: "other@example.com"})
 	req3 = req3.WithContext(ctx3)
 	rr3 := httptest.NewRecorder()
 	mux.ServeHTTP(rr3, req3)

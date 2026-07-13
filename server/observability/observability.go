@@ -146,8 +146,8 @@ func GetSessionID(ctx context.Context) string {
 	return val
 }
 
-// WithUserContext injects user identity into the context for automatic logging.
-func WithUserContext(ctx context.Context, userID, email string) context.Context {
+// WithUser injects user identity into the context for automatic logging.
+func WithUser(ctx context.Context, userID, email string) context.Context {
 	ctx = context.WithValue(ctx, userIDContextKey, userID)
 	ctx = context.WithValue(ctx, emailContextKey, email)
 	return ctx

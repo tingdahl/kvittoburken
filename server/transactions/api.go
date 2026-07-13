@@ -53,7 +53,7 @@ type objectNameCreator func(compid string) string
 
 func handleGetFile(objectNameCreator objectNameCreator, w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	user := users.GetContextUser(ctx)
+	user := users.GetUser(ctx)
 	if user == nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return

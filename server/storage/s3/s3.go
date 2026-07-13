@@ -38,15 +38,13 @@ func NewS3StorageClient(ctx context.Context, region string, endpoint string) (st
 	var cfg aws.Config
 	var err error
 
+	var opts []func(*config.LoadOptions) error
+	opts = append(opts, config.WithRegion(region))
 	if endpoint != "" {
-		cfg, err = config.LoadDefaultConfig(ctx,
-			config.WithRegion(region),
-			config.WithBaseEndpoint(endpoint),
-		)
-	} else {
-		cfg, err = config.LoadDefaultConfig(ctx, config.WithRegion(region))
+		opts = append(opts, config.WithBaseEndpoint(endpoint))
 	}
 
+	cfg, err = config.LoadDefaultConfig(ctx, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("unable to load SDK config: %w", err)
 	}

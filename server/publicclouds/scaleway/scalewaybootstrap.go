@@ -37,7 +37,10 @@ func RunBootstrap() {
 	accessKey := os.Getenv("SCW_ACCESS_KEY")
 	secretKey := os.Getenv("SCW_SECRET_KEY")
 	orgID := os.Getenv("SCW_DEFAULT_ORGANIZATION_ID")
-	projectID := os.Getenv("SCW_DEFAULT_PROJECT_ID")
+	projectID := os.Getenv("SCW_PROJECT_ID")
+	if projectID == "" {
+		projectID = os.Getenv("SCW_DEFAULT_PROJECT_ID")
+	}
 
 	reader := bufio.NewReader(os.Stdin)
 
@@ -57,7 +60,7 @@ func RunBootstrap() {
 		orgID = strings.TrimSpace(val)
 	}
 	if projectID == "" {
-		fmt.Print("Enter Scaleway Default Project ID: ")
+		fmt.Print("Enter Scaleway Project ID: ")
 		val, _ := reader.ReadString('\n')
 		projectID = strings.TrimSpace(val)
 	}
@@ -118,16 +121,30 @@ func RunBootstrap() {
 
 	log.Printf("✓ API Key created!")
 
+	// Check if policy already exists and delete it to prevent 409 Conflicts
+	log.Printf("  Checking for existing IAM policy %q...", policyName)
+	existingPolicies, err := iamAPI.ListPolicies(&iam.ListPoliciesRequest{
+		OrganizationID: orgID,
+		PolicyName:     scw.StringPtr(policyName),
+	}, scw.WithAllPages())
+	if err == nil {
+		for _, p := range existingPolicies.Policies {
+			if p.Name == policyName {
+				log.Printf("  Removing existing IAM policy %s...", p.ID)
+				_ = iamAPI.DeletePolicy(&iam.DeletePolicyRequest{PolicyID: p.ID})
+			}
+		}
+	}
+
 	log.Printf("  Creating IAM Policy for runtime application...")
 	policyResp, err := iamAPI.CreatePolicy(&iam.CreatePolicyRequest{
 		Name:           policyName,
-		Description:    "Grants read-only access to secrets and full access to Object Storage",
+		Description:    "Grants read-only and secret values access to secrets and full access to Object Storage",
 		OrganizationID: orgID,
 		ApplicationID:  scw.StringPtr(appID),
 		Rules: []*iam.RuleSpecs{
 			{
-				// Changed "SecretManagerSecretAccessor" to "SecretManagerReadOnly"
-				PermissionSetNames: &[]string{"SecretManagerReadOnly", "ObjectStorageFullAccess"},
+				PermissionSetNames: &[]string{"SecretManagerReadOnly", "SecretManagerSecretAccess", "ObjectStorageFullAccess"},
 				ProjectIDs:         &[]string{projectID},
 			},
 		},
@@ -187,7 +204,14 @@ func RunBootstrap() {
 
 	log.Println("")
 	log.Println("=== Bootstrap Complete ===")
-	log.Println("Please update your .env file with the newly generated, less-privileged S3 API Key:")
-	log.Printf("AWS_ACCESS_KEY_ID=%s\n", apiKeyResp.AccessKey)
-	log.Printf("AWS_SECRET_ACCESS_KEY=%s\n", *apiKeyResp.SecretKey)
+	log.Println("Please update your .env file with the newly generated, less-privileged API Key:")
+	log.Printf("SCW_ACCESS_KEY=%s\n", apiKeyResp.AccessKey)
+	log.Printf("SCW_SECRET_KEY=%s\n", *apiKeyResp.SecretKey)
+	log.Printf("SCW_PROJECT_ID=%s\n", projectID)
+	log.Printf("SCW_REGION=%s\n", region)
+	log.Println("")
+	log.Println("Required Secrets (Manually create these in Scaleway Secret Manager):")
+	log.Printf("  - Secret Name: %s\n", "OIDC_CLIENT_SECRET")
+	log.Println("    Description: Your Google OAuth 2.0 / OIDC Client Secret")
+	log.Println("    Path: /")
 }

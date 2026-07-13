@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -10,6 +11,7 @@ import (
 	"bokforing/docstore"
 	"bokforing/storage"
 
+	"github.com/aws/smithy-go"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -325,5 +327,98 @@ func TestHandleUsersMe(t *testing.T) {
 	mux.ServeHTTP(rr3, req3)
 	if rr3.Code != http.StatusNotFound {
 		t.Errorf("Expected status 404, got %d", rr3.Code)
+	}
+}
+
+type mockAPIError struct {
+	code    string
+	message string
+}
+
+func (m *mockAPIError) Error() string {
+	return m.message
+}
+
+func (m *mockAPIError) ErrorCode() string {
+	return m.code
+}
+
+func (m *mockAPIError) ErrorFault() smithy.ErrorFault {
+	return smithy.FaultClient
+}
+
+func (m *mockAPIError) ErrorMessage() string {
+	return m.message
+}
+
+type mockNotFoundStorageClient struct {
+	mockStorageClient
+	err error
+}
+
+func (m *mockNotFoundStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.data != nil {
+		return m.data, m.revision, nil
+	}
+	return nil, "", m.err
+}
+
+func TestAddUser_GCSObjectNotExist(t *testing.T) {
+	mockStore := &mockNotFoundStorageClient{
+		err: errors.New("storage: object doesn't exist"),
+	}
+
+	u := &Users{}
+	u.Storage = mockStore
+	u.BucketName = "test-bucket"
+	u.ObjectName = "users.pb"
+	u.Handler = u
+	u.ProtoMsg = &u.users
+
+	// Verify writing works on non-existent object
+	err := u.AddUser("newgcs@example.com", "user-gcs")
+	if err != nil {
+		t.Fatalf("Failed to add user on GCS ObjectNotExist: %v", err)
+	}
+
+	u.Rwlock.RLock()
+	defer u.Rwlock.RUnlock()
+
+	if len(u.users.Users) != 1 {
+		t.Fatalf("Expected 1 user, got %d", len(u.users.Users))
+	}
+	if u.users.Users[0].Email != "newgcs@example.com" {
+		t.Errorf("Expected user email to be newgcs@example.com, got %s", u.users.Users[0].Email)
+	}
+}
+
+func TestAddUser_S3NoSuchKey(t *testing.T) {
+	mockStore := &mockNotFoundStorageClient{
+		err: &mockAPIError{code: "NoSuchKey", message: "The specified key does not exist."},
+	}
+
+	u := &Users{}
+	u.Storage = mockStore
+	u.BucketName = "test-bucket"
+	u.ObjectName = "users.pb"
+	u.Handler = u
+	u.ProtoMsg = &u.users
+
+	// Verify writing works on non-existent S3 object
+	err := u.AddUser("news3@example.com", "user-s3")
+	if err != nil {
+		t.Fatalf("Failed to add user on S3 NoSuchKey: %v", err)
+	}
+
+	u.Rwlock.RLock()
+	defer u.Rwlock.RUnlock()
+
+	if len(u.users.Users) != 1 {
+		t.Fatalf("Expected 1 user, got %d", len(u.users.Users))
+	}
+	if u.users.Users[0].Email != "news3@example.com" {
+		t.Errorf("Expected user email to be news3@example.com, got %s", u.users.Users[0].Email)
 	}
 }

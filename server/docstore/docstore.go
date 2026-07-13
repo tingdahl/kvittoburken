@@ -2,11 +2,13 @@ package docstore
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
 	"bokforing/storage"
 
+	"github.com/aws/smithy-go"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -17,6 +19,7 @@ type Handler interface {
 // DocumentUpdateFunc is a callback function passed to Document.Update.
 // It receives a cloned, type-safe representation of the document's protobuf message,
 // modifies it in-place, and returns any validation or application-level errors.
+// type DocumentUpdateFunc is already defined, keeping it
 type DocumentUpdateFunc func(proto.Message) error
 
 type Document struct {
@@ -37,9 +40,34 @@ func (d *Document) UpdateFromStorage() error {
 	return d.DoLoad()
 }
 
+func isNotFoundError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if err.Error() == "storage: object doesn't exist" {
+		return true
+	}
+	var apiErr smithy.APIError
+	if errors.As(err, &apiErr) {
+		if apiErr.ErrorCode() == "NoSuchKey" {
+			return true
+		}
+	}
+	return false
+}
+
 func (d *Document) DoLoad() error {
 	data, revision, err := d.Storage.ReadObject(context.Background(), d.BucketName, d.ObjectName)
 	if err != nil {
+		if isNotFoundError(err) {
+			err = d.Handler.ReadFromProto(nil)
+			if err != nil {
+				return err
+			}
+			d.Revision = ""
+			d.LastRead = time.Now()
+			return nil
+		}
 		return err
 	}
 

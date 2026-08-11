@@ -106,3 +106,4 @@ async function getToken(): Promise<string | null> {
 
 pageManager.addPanel(companyManager.selectionPage);
 pageManager.addPanel(companyManager.settingsPage);
+pageManager.addPanel(companyManager.chartOfAccountsPage);

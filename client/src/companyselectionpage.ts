@@ -1,0 +1,73 @@
+import { PanelHandler } from "./pagemanager.js";
+import { companies } from "./compiled_proto.js";
+import { CompanyManager } from "./company.js";
+
+export class CompanySelectionPage extends PanelHandler {
+    private companyManager: CompanyManager;
+    private loadCompanySectionKey = 'load-company-section';
+    private createCompanySectionKey = 'create-company-section';
+    private companySelectDropdownId = 'company-select-dropdown';
+    private loadCompanyButtonId = 'load-company-button';
+    private createCompanyButtonId = 'create-company-button';
+    private companyNameId = 'company-name-input';
+    private newCompanyNameInputId = 'new-company-name-input';
+
+    constructor(companyManager: CompanyManager) {
+        super(companyManager.selectCompanyPanelId);
+        this.companyManager = companyManager;
+    }
+
+    async init(): Promise<void> {
+        await super.init();
+        document.getElementById(this.loadCompanyButtonId)!.addEventListener('click', () => this.loadCompany());
+        document.getElementById(this.createCompanyButtonId)!.addEventListener('click', () => this.createNewCompany());
+    }
+
+    async refresh(): Promise<void> {
+        try {
+            const companiesList = await this.companyManager.getCompanies(false);
+
+            const dropdown = document.getElementById(this.companySelectDropdownId) as HTMLSelectElement;
+            dropdown.innerHTML = '';
+
+            if (companiesList.length < 2) {
+                document.getElementById(this.loadCompanySectionKey)!.style.display = 'none';
+                return;
+            }
+
+            document.getElementById(this.createCompanySectionKey)!.style.display = 'block';
+            companiesList.forEach(company => {
+                const option = document.createElement('option');
+                option.value = company.id || '';
+                option.text = company.name || 'Unnamed Company';
+                dropdown.appendChild(option);
+            });
+        } catch (error) {
+            console.error("Error refreshing companies:", error);
+
+            const dropdown = document.getElementById(this.companySelectDropdownId) as HTMLSelectElement;
+            dropdown.innerHTML = '';
+            const option = document.createElement('option');
+            option.text = 'Error loading companies';
+            option.value = '';
+            dropdown.appendChild(option);
+        }
+    }
+
+    loadCompany(): void {
+        const dropdown = document.getElementById(this.companySelectDropdownId) as HTMLSelectElement;
+        const selectedCompanyId = dropdown.value;
+
+        this.companyManager.selectCompany(selectedCompanyId);
+    }
+
+    createNewCompany(): void {
+        const companyNameHtmlElement = document.getElementById(this.newCompanyNameInputId) as HTMLInputElement;
+        const companyName: string = companyNameHtmlElement.value.trim();
+        try {
+            this.companyManager.createNewCompany(companyName);
+        } catch (error) {
+            console.error("Error creating company:", error);
+        }
+    }
+}

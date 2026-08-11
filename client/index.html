@@ -49,6 +49,10 @@
                         <li class="sidebar-item">
                             <a href="#" page="company-settings-panel" data-i18n="COMPANY_SETTINGS">Company Settings</a>
                         </li>
+                        <li class="sidebar-item">
+                            <a href="#" page="chart-of-accounts-panel" data-i18n="CHART_OF_ACCOUNTS">Chart of
+                                Accounts</a>
+                        </li>
                     </ul>
                 </li>
             </ul>
@@ -112,6 +116,20 @@
                 <option value="user">User</option>
             </select>
             <button id="add-user-button" data-i18n="ADD_USER">Add User</button>
+        </div>
+        <div id="chart-of-accounts-panel" style="display: none;">
+            <h1 data-i18n="CHART_OF_ACCOUNTS">Chart of accounts</h1>
+            <table id="chart-of-accounts-table">
+                <thead>
+                    <tr>
+                        <th data-i18n="ACCOUNT_NUMBER">Number</th>
+                        <th data-i18n="ACCOUNT_NAME">Name</th>
+                        <th data-i18n="ACCOUNT_DESCRIPTION">Description</th>
+                    </tr>
+                </thead>
+                <tbody id="chart-of-accounts-body">
+                </tbody>
+            </table>
         </div>
         <div id="export-panel" style="display: none;">
             <h1 data-i18n="EXPORT">Export</h1>

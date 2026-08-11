@@ -59,5 +59,9 @@
     "ERROR_SAVE_NETWORK": "Nätverksfel. Kontrollera din anslutning.",
     "ERROR_INVALID_COMPANY_TYPE": "Ogiltig företagstyp.",
     "ERROR_VAT_ID_INVALID": "Ogiltigt momsnummer.",
-    "ERROR_LEGAL_ID_INVALID": "Ogiltigt organisationsnummer."
+    "ERROR_LEGAL_ID_INVALID": "Ogiltigt organisationsnummer.",
+    "ACCOUNT_NUMBER": "Kontonummer",
+    "ACCOUNT_NAME": "Kontonamn",
+    "ACCOUNT_DESCRIPTION": "Beskrivning",
+    "CHART_OF_ACCOUNTS": "Kontoplan"
 }

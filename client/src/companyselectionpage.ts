@@ -36,10 +36,12 @@ export class CompanySelectionPage extends PanelHandler {
             }
 
             document.getElementById(this.createCompanySectionKey)!.style.display = 'block';
+            const currentCompanyId: string | null = this.companyManager.getCompanyId();
             companiesList.forEach(company => {
                 const option = document.createElement('option');
                 option.value = company.id || '';
                 option.text = company.name || 'Unnamed Company';
+                option.selected = company.id === currentCompanyId;
                 dropdown.appendChild(option);
             });
         } catch (error) {

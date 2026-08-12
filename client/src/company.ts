@@ -18,7 +18,7 @@ export class CompanyManager {
     public selectionPage: PanelHandler;
     public settingsPage: CompanySettingsPage;
     public chartOfAccountsPage: ChartOfAccountsPage;
-    private onCompanySelectedCallback: (companyId: string) => void;
+    private onCompanyChangedCallback: (companyId: string) => void;
     private companyDetails: companies.ICompanyProtoRow | null = null;
     private transactions: TransactionManager | null = null;
     private chartOfAccounts: ChartOfAccounts | null = null;
@@ -28,7 +28,7 @@ export class CompanyManager {
         onCompanySelected: (companyId: string) => void
     ) {
         this.getToken = getToken;
-        this.onCompanySelectedCallback = onCompanySelected;
+        this.onCompanyChangedCallback = onCompanySelected;
         this.selectionPage = new CompanySelectionPage(this);
         this.settingsPage = new CompanySettingsPage(this);
         this.chartOfAccountsPage = new ChartOfAccountsPage(this);
@@ -38,7 +38,7 @@ export class CompanyManager {
         this.companyDetails = this.cachedCompanies?.find(company => company.id === companyId) || null;
         this.transactions = null;
         this.chartOfAccounts = null;
-        this.onCompanySelectedCallback(companyId);
+        this.onCompanyChangedCallback(companyId);
     }
 
     public getChartOfAccounts(): ChartOfAccounts {
@@ -60,8 +60,6 @@ export class CompanyManager {
 
         return this.cachedCompanies;
     }
-
-
 
     async createNewCompany(companyName: string, companyType: companies.CompanyProtoRow.CompanyType): Promise<void> {
         const headers = await this.setAuthorizationHeaders({});
@@ -141,6 +139,9 @@ export class CompanyManager {
         } catch (e) {
             await this.fetchCompaniesFromApi();
         }
+
+
+        this.onCompanyChangedCallback(companyId);
     }
 
 

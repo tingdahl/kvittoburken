@@ -1,14 +1,16 @@
-package common
+package api
 
 import (
 	"net/http"
+
+	"bokforing/common"
 
 	"google.golang.org/protobuf/proto"
 )
 
 // WriteValidationError writes a protobuf-encoded ApiError response with HTTP 422.
 func WriteValidationError(w http.ResponseWriter, errorKey, fallbackMessage string) {
-	apiErr := &ApiError{
+	apiErr := &common.ApiError{
 		ErrorKey: errorKey,
 		Error:    fallbackMessage,
 	}

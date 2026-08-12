@@ -1,4 +1,4 @@
-package companies
+package api
 
 import (
 	"encoding/json"
@@ -9,7 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"bokforing/common"
+	"bokforing/companies"
+	"bokforing/transactions"
 	"bokforing/users"
 
 	"google.golang.org/protobuf/proto"
@@ -19,23 +20,23 @@ type Handler struct {
 	auditLog *slog.Logger
 }
 
-func HandleRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler, logger *slog.Logger) {
+func HandleCompanyRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler, logger *slog.Logger) {
 	h := &Handler{auditLog: logger}
 
 	// List companies
-	mux.Handle("GET /api/companies", middleware(http.HandlerFunc(h.handleListCompanies)))
+	mux.Handle("GET /api/v1/companies", middleware(http.HandlerFunc(h.handleListCompanies)))
 
 	// Create company
-	mux.Handle("POST /api/companies", middleware(http.HandlerFunc(h.handleCreateCompany)))
+	mux.Handle("POST /api/v1/companies", middleware(http.HandlerFunc(h.handleCreateCompany)))
 
 	// Get company by ID
-	mux.Handle("GET /api/companies/{id}", middleware(http.HandlerFunc(h.handleGetCompany)))
+	mux.Handle("GET /api/v1/companies/{id}", middleware(http.HandlerFunc(h.handleGetCompany)))
 
 	// Update company by ID
-	mux.Handle("PUT /api/companies/{id}", middleware(http.HandlerFunc(h.handleUpdateCompany)))
+	mux.Handle("PUT /api/v1/companies/{id}", middleware(http.HandlerFunc(h.handleUpdateCompany)))
 
 	// Delete company by ID
-	mux.Handle("DELETE /api/companies/{id}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("DELETE /api/v1/companies/{id}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotImplemented)
 		w.Write([]byte(`{"error": "Not implemented"}`))
@@ -46,18 +47,18 @@ func HandleRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler
 // Returns true if validation passed, false if an error was written to the response.
 func validateCompanyName(w http.ResponseWriter, name string) bool {
 	if name == "" {
-		common.WriteValidationError(w, "ERROR_NAME_REQUIRED", "Company name is required")
+		WriteValidationError(w, "ERROR_NAME_REQUIRED", "Company name is required")
 		return false
 	}
 
 	if utf8.RuneCountInString(name) > 50 {
-		common.WriteValidationError(w, "ERROR_NAME_TOO_LONG", "Company name is too long (max 50 characters)")
+		WriteValidationError(w, "ERROR_NAME_TOO_LONG", "Company name is too long (max 50 characters)")
 		return false
 	}
 
 	for _, r := range name {
 		if unicode.IsSpace(r) && r != ' ' {
-			common.WriteValidationError(w, "ERROR_NAME_INVALID_WHITESPACE", "Company name contains invalid whitespace characters")
+			WriteValidationError(w, "ERROR_NAME_INVALID_WHITESPACE", "Company name contains invalid whitespace characters")
 			return false
 		}
 	}
@@ -79,7 +80,7 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req CompanyProtoRow
+	var req companies.CompanyProtoRow
 	if err := proto.Unmarshal(body, &req); err != nil {
 		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
 		return
@@ -91,14 +92,30 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Validate CompanyType
-	if _, ok := CompanyProtoRow_CompanyType_name[int32(req.CompanyType)]; !ok {
-		common.WriteValidationError(w, "ERROR_INVALID_COMPANY_TYPE", "Invalid company type")
+	if _, ok := companies.CompanyProtoRow_CompanyType_name[int32(req.CompanyType)]; !ok {
+		WriteValidationError(w, "ERROR_INVALID_COMPANY_TYPE", "Invalid company type")
 		return
 	}
 
-	newID, err := CreateCompany(ctx, name, req.LegalId, req.CompanyType)
+	newID, err := companies.CreateCompany(ctx, name, req.LegalId, req.CompanyType)
 	if err != nil {
 		slog.Error("Failed to create company", "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	acc, err := transactions.CreateAccounts(ctx, newID)
+	if err != nil {
+		slog.Error("Failed to create accounts", "error", err)
+		companies.DeleteCompany(ctx, newID)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	err = acc.ResetToDefault(ctx, req.CompanyType == companies.CompanyProtoRow_COMPANY_TYPE_INCORPORATED)
+	if err != nil {
+		slog.Error("Failed to reset accounts", "error", err)
+		companies.DeleteCompany(ctx, newID)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
@@ -158,7 +175,7 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req CompanyProtoRow
+	var req companies.CompanyProtoRow
 	if err := proto.Unmarshal(body, &req); err != nil {
 		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
 		return
@@ -169,7 +186,7 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := UpdateCompany(ctx, id, name, strings.TrimSpace(req.LegalId), strings.TrimSpace(req.VatId)); err != nil {
+	if err := companies.UpdateCompany(ctx, id, name, strings.TrimSpace(req.LegalId), strings.TrimSpace(req.VatId)); err != nil {
 		slog.Error("Failed to update company", "id", id, "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
@@ -185,7 +202,7 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Return the updated company as protobuf
-	comp := GetCompany(id)
+	comp := companies.GetCompany(id)
 	if err := comp.UpdateFromStorage(); err != nil {
 		slog.Error("Failed to read updated company", "id", id, "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -215,7 +232,7 @@ func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	comps, err := ListCompanies(r.Context())
+	comps, err := companies.ListCompanies(r.Context())
 	if err != nil {
 		slog.Error("Failed to list companies", "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -224,7 +241,7 @@ func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 
 	// Filter companies where user has rights
 	var companyIds []string
-	var userComps []*CompanyProtoRow
+	var userComps []*companies.CompanyProtoRow
 	for _, comp := range comps {
 		for _, right := range user.CompanyRights {
 			if right.CompanyID == comp.Id {
@@ -236,7 +253,7 @@ func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/x-protobuf")
-	resp := &CompaniesProto{Companies: userComps}
+	resp := &companies.CompaniesProto{Companies: userComps}
 	data, err := proto.Marshal(resp)
 	if err != nil {
 		slog.Error("Failed to marshal companies response", "error", err)
@@ -277,7 +294,7 @@ func (h *Handler) handleGetCompany(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-	comp := GetCompany(id)
+	comp := companies.GetCompany(id)
 	if err := comp.UpdateFromStorage(); err != nil {
 		slog.Error("Failed to load company", "id", id, "error", err)
 		http.Error(w, "Not found", http.StatusNotFound)

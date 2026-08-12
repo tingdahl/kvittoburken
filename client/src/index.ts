@@ -57,7 +57,7 @@ async function init(): Promise<void> {
         // Default to disabled menus until authenticated and company selected
         menuManager.disableMenus(true);
 
-        // Establish session (handles OIDC callback + existing sessions + fetches /api/users/me)
+        // Establish session (handles OIDC callback + existing sessions + fetches /api/v1/users/me)
         const isAuthenticated = await authManager.establishSession();
 
         if (isAuthenticated) {

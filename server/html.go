@@ -7,9 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"bokforing/companies"
+	"bokforing/api"
 	"bokforing/observability"
-	"bokforing/transactions"
 	"bokforing/users"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -42,13 +41,13 @@ func setupRoutes(auditLogger *slog.Logger, oidcProvider *oidc.Provider, oidcIssu
 
 	// Wrap all routes with TraceMiddleware for correlation
 	mainMux := http.NewServeMux()
-	companies.HandleRoutes(mainMux, jwtAuth, auditLogger)
-	transactions.HandleRoutes(mainMux, jwtAuth)
-	users.HandleRoutes(mainMux, jwtAuth)
+	api.HandleCompanyRoutes(mainMux, jwtAuth, auditLogger)
+	api.HandleTransactionRoutes(mainMux, jwtAuth)
+	api.HandleUserRoutes(mainMux, jwtAuth)
 
 	// Register system and UI routes
-	mainMux.HandleFunc("/api/config", srv.handleConfig)
-	mainMux.HandleFunc("/api/status", srv.handleStatus)
+	mainMux.HandleFunc("/api/v1/config", srv.handleConfig)
+	mainMux.HandleFunc("/api/v1/status", srv.handleStatus)
 	mainMux.HandleFunc("/", srv.handleSPA)
 
 	// Final chain: CORS -> Trace -> Routing

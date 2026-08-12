@@ -1,6 +1,7 @@
-package transactions
+package api
 
 import (
+	"encoding/json"
 	"log/slog"
 	"net/http"
 
@@ -9,44 +10,44 @@ import (
 	"bokforing/users"
 )
 
-func HandleRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler) {
+func HandleTransactionRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler) {
 	// Create transaction
-	mux.Handle("POST /api/companies/{compid}/transaction", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("POST /api/v1/companies/{compid}/transaction", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotImplemented)
 		w.Write([]byte(`{"error": "Not implemented"}`))
 	})))
-	mux.Handle("DELETE /api/companies/{compid}/transaction/{transactionid}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("DELETE /api/v1/companies/{compid}/transaction/{transactionid}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotImplemented)
 		w.Write([]byte(`{"error": "Not implemented"}`))
 	})))
-	mux.Handle("PUT /api/companies/{compid}/transaction/{transactionid}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("PUT /api/v1/companies/{compid}/transaction/{transactionid}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotImplemented)
 		w.Write([]byte(`{"error": "Not implemented"}`))
 	})))
 
-	mux.Handle("POST /api/companies/{compid}/account", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("POST /api/v1/companies/{compid}/account", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotImplemented)
 		w.Write([]byte(`{"error": "Not implemented"}`))
 	})))
-	mux.Handle("DELETE /api/companies/{compid}/account/{accountid}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("DELETE /api/v1/companies/{compid}/account/{accountid}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotImplemented)
 		w.Write([]byte(`{"error": "Not implemented"}`))
 	})))
-	mux.Handle("PUT /api/companies/{compid}/account/{accountid}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("PUT /api/v1/companies/{compid}/account/{accountid}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotImplemented)
 		w.Write([]byte(`{"error": "Not implemented"}`))
 	})))
 
 	// transactions.pb
-	mux.Handle("GET /api/companies/{compid}/transactions", middleware(http.HandlerFunc(handleGetTransactionsFile)))
+	mux.Handle("GET /api/v1/companies/{compid}/transactions", middleware(http.HandlerFunc(handleGetTransactionsFile)))
 	// accounts.pb
-	mux.Handle("GET /api/companies/{compid}/accounts", middleware(http.HandlerFunc(handleGetAccountsFile)))
+	mux.Handle("GET /api/v1/companies/{compid}/accounts", middleware(http.HandlerFunc(handleGetAccountsFile)))
 }
 
 type objectNameCreator func(compid string) string
@@ -91,7 +92,8 @@ func handleGetFile(objectNameCreator objectNameCreator, w http.ResponseWriter, r
 		return
 	}
 
-	http.Redirect(w, r, url, http.StatusTemporaryRedirect)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"url": url})
 }
 
 func handleGetTransactionsFile(w http.ResponseWriter, r *http.Request) {

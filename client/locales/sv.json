@@ -63,5 +63,7 @@
     "ACCOUNT_NUMBER": "Kontonummer",
     "ACCOUNT_NAME": "Kontonamn",
     "ACCOUNT_DESCRIPTION": "Beskrivning",
-    "CHART_OF_ACCOUNTS": "Kontoplan"
+    "CHART_OF_ACCOUNTS": "Kontoplan",
+    "SOLE_PROPRIETORSHIP": "Enskild firma",
+    "CORPORATION": "Aktiebolag"
 }

@@ -1,6 +1,7 @@
 import { PageManager, PanelHandler } from "./pagemanager.js";
 import { CompanyManager } from "./company.js";
 import { transactions } from "./compiled_proto.js";
+import { fetchSignedUrlData } from "./utils.js";
 
 
 export class ChartOfAccounts {
@@ -22,11 +23,8 @@ export class ChartOfAccounts {
     }
 
     async fetchAccounts(): Promise<transactions.IAccountsTableProto> {
-        const response = await fetch(`/api/v1/companies/${this.companyManager.getCompanyId()}/accounts`);
-        if (!response.ok) {
-            throw new Error(`Failed to fetch accounts: ${response.statusText}`);
-        }
-        const data = await response.arrayBuffer();
+        const headers = await this.companyManager.setAuthorizationHeaders({});
+        const data = await fetchSignedUrlData(`/api/v1/companies/${this.companyManager.getCompanyId()}/accounts`, { headers });
         return transactions.AccountsTableProto.decode(new Uint8Array(data));
     }
 

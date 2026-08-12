@@ -61,11 +61,17 @@ export class CompanySelectionPage extends PanelHandler {
         this.companyManager.selectCompany(selectedCompanyId);
     }
 
-    createNewCompany(): void {
+    async createNewCompany(): Promise<void> {
         const companyNameHtmlElement = document.getElementById(this.newCompanyNameInputId) as HTMLInputElement;
         const companyName: string = companyNameHtmlElement.value.trim();
+
+        const companyTypeRadio = document.querySelector('input[name="comany-type"]:checked') as HTMLInputElement | null;
+        const companyType = companyTypeRadio && companyTypeRadio.value === 'corporation'
+            ? companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_INCORPORATED
+            : companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_PRIVATE;
+
         try {
-            this.companyManager.createNewCompany(companyName);
+            await this.companyManager.createNewCompany(companyName, companyType);
         } catch (error) {
             console.error("Error creating company:", error);
         }

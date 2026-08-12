@@ -14,10 +14,13 @@ func TestResetToDefault(t *testing.T) {
 	mockStore.data[companies.AccountsObjectName(compID)] = []byte{}
 	mockStore.revisions[companies.AccountsObjectName(compID)] = ""
 
-	accounts := CreateAccounts(context.Background(), compID)
+	accounts, err := CreateAccounts(context.Background(), compID)
+	if err != nil {
+		t.Fatalf("CreateAccounts failed: %v", err)
+	}
 
 	// --- 1. Test ResetToDefault for Incorporated Company (Aktiebolag / AB) ---
-	err := accounts.ResetToDefault(context.Background(), true)
+	err = accounts.ResetToDefault(context.Background(), true)
 	if err != nil {
 		t.Fatalf("ResetToDefault(incorporated=true) failed: %v", err)
 	}

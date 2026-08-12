@@ -38,7 +38,7 @@ export class AuthManager {
 
     public async init() {
 
-        const response: Response = await fetch('/api/config');
+        const response: Response = await fetch('/api/v1/config');
         if (!response.ok)
             throw new Error("OIDC not configured on backend.");
 
@@ -144,7 +144,7 @@ export class AuthManager {
                 headers['Authorization'] = `Bearer ${token}`;
             }
 
-            const response = await fetch('/api/users/me', { headers });
+            const response = await fetch('/api/v1/users/me', { headers });
             if (!response.ok) {
                 console.error(`Failed to fetch current user: ${response.statusText}`);
                 return null;

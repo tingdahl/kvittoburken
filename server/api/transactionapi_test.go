@@ -1,6 +1,7 @@
-package transactions
+package api
 
 import (
+	"encoding/json"
 	"context"
 	"errors"
 	"net/http"
@@ -32,7 +33,7 @@ func (m *mockStorageClient) ReadObject(ctx context.Context, bucket string, objec
 	defer m.mu.Unlock()
 	data, exists := m.data[object]
 	if !exists {
-		return nil, "", errors.New("object not found")
+		return nil, "", errors.New("storage: object doesn't exist")
 	}
 	return data, m.revisions[object], nil
 }
@@ -87,6 +88,7 @@ func setupAPIEnv(mockStore *mockStorageClient) {
 	storage.BucketName = "test-bucket"
 	mockStore.data["users.pb"] = []byte{}
 	mockStore.revisions["users.pb"] = ""
+	companies.SetStorageClientForTest(mockStore, "test-bucket")
 	users.Init()
 }
 
@@ -115,34 +117,42 @@ func TestHandleGetFiles(t *testing.T) {
 	mockStore.revisions[companies.AccountsObjectName(compID)] = "rev-ac"
 
 	mux := http.NewServeMux()
-	HandleRoutes(mux, func(next http.Handler) http.Handler { return next })
+	HandleTransactionRoutes(mux, func(next http.Handler) http.Handler { return next })
 
 	// 1. Test handleGetTransactionsFile (Success)
-	req1 := httptest.NewRequest("GET", "/api/companies/"+compID+"/transactions", nil)
+	req1 := httptest.NewRequest("GET", "/api/v1/companies/"+compID+"/transactions", nil)
 	req1 = req1.WithContext(users.WithUser(req1.Context(), ctxUser))
 	rr1 := httptest.NewRecorder()
 	mux.ServeHTTP(rr1, req1)
 
-	if rr1.Code != http.StatusTemporaryRedirect {
-		t.Fatalf("Expected status 307 Temporary Redirect, got %d. Body: %s", rr1.Code, rr1.Body.String())
+	if rr1.Code != http.StatusOK {
+		t.Fatalf("Expected status 200 OK, got %d. Body: %s", rr1.Code, rr1.Body.String())
+	}
+	var res1 map[string]string
+	if err := json.Unmarshal(rr1.Body.Bytes(), &res1); err != nil {
+		t.Fatalf("Failed to decode response: %v", err)
 	}
 	expectedLoc1 := "https://mock-s3-link.com/test-bucket/" + companies.TransactionsObjectName(compID)
-	if rr1.Header().Get("Location") != expectedLoc1 {
-		t.Errorf("Expected Location %s, got %s", expectedLoc1, rr1.Header().Get("Location"))
+	if res1["url"] != expectedLoc1 {
+		t.Errorf("Expected URL %s, got %s", expectedLoc1, res1["url"])
 	}
 
 	// 2. Test handleGetAccountsFile (Success)
-	req2 := httptest.NewRequest("GET", "/api/companies/"+compID+"/accounts", nil)
+	req2 := httptest.NewRequest("GET", "/api/v1/companies/"+compID+"/accounts", nil)
 	req2 = req2.WithContext(users.WithUser(req2.Context(), ctxUser))
 	rr2 := httptest.NewRecorder()
 	mux.ServeHTTP(rr2, req2)
 
-	if rr2.Code != http.StatusTemporaryRedirect {
-		t.Fatalf("Expected status 307, got %d", rr2.Code)
+	if rr2.Code != http.StatusOK {
+		t.Fatalf("Expected status 200 OK, got %d. Body: %s", rr2.Code, rr2.Body.String())
+	}
+	var res2 map[string]string
+	if err := json.Unmarshal(rr2.Body.Bytes(), &res2); err != nil {
+		t.Fatalf("Failed to decode response: %v", err)
 	}
 	expectedLoc2 := "https://mock-s3-link.com/test-bucket/" + companies.AccountsObjectName(compID)
-	if rr2.Header().Get("Location") != expectedLoc2 {
-		t.Errorf("Expected Location %s, got %s", expectedLoc2, rr2.Header().Get("Location"))
+	if res2["url"] != expectedLoc2 {
+		t.Errorf("Expected URL %s, got %s", expectedLoc2, res2["url"])
 	}
 
 	// 3. Test handleGetTransactionsFile (Forbidden)
@@ -152,7 +162,7 @@ func TestHandleGetFiles(t *testing.T) {
 	}
 	_ = users.GetUsers().AddUser(forbiddenUser.Email, forbiddenUser.ID)
 
-	req3 := httptest.NewRequest("GET", "/api/companies/"+compID+"/transactions", nil)
+	req3 := httptest.NewRequest("GET", "/api/v1/companies/"+compID+"/transactions", nil)
 	req3 = req3.WithContext(users.WithUser(req3.Context(), forbiddenUser))
 	rr3 := httptest.NewRecorder()
 	mux.ServeHTTP(rr3, req3)
@@ -162,7 +172,7 @@ func TestHandleGetFiles(t *testing.T) {
 	}
 
 	// 4. Test handleGetTransactionsFile (Not Found)
-	req4 := httptest.NewRequest("GET", "/api/companies/nonexistent/transactions", nil)
+	req4 := httptest.NewRequest("GET", "/api/v1/companies/nonexistent/transactions", nil)
 	req4 = req4.WithContext(users.WithUser(req4.Context(), ctxUser))
 	rr4 := httptest.NewRecorder()
 	mux.ServeHTTP(rr4, req4)

@@ -60,7 +60,6 @@ func (c *Company) ReadFromProto(data []byte) error {
 	return nil
 }
 
-
 // GetCompany returns a Company instance for the given ID.
 // It does not load the data from storage immediately; call UpdateFromStorage() if needed.
 func GetCompany(id string) *Company {
@@ -95,12 +94,34 @@ func CreateCompany(ctx context.Context, name string, legalId string, companyType
 		return "", err
 	}
 
-	_, err = storageClient.WriteObjectIfRevisionMatch(ctx, bucketName, companyObjectName(newID), marshaled, "")
+	companyFileName := companyObjectName(newID)
+
+	_, err = storageClient.WriteObjectIfRevisionMatch(ctx, bucketName, companyFileName, marshaled, "")
 	if err != nil {
 		return "", err
 	}
 
 	return newID, nil
+}
+
+// DeleteCompany deletes a company and all its related data from the storage bucket.
+func DeleteCompany(ctx context.Context, id string) error {
+	// Delete the company object
+	err := storageClient.DeleteObject(ctx, bucketName, companyObjectName(id))
+	if err != nil {
+		return err
+	}
+	// Delete the accounts object
+	err = storageClient.DeleteObject(ctx, bucketName, AccountsObjectName(id))
+	if err != nil {
+		return err
+	}
+	// Delete the transactions object
+	err = storageClient.DeleteObject(ctx, bucketName, TransactionsObjectName(id))
+	if err != nil {
+		return err
+	}
+	return nil
 }
 
 // ListCompanies discovers all companies in the storage bucket.
@@ -140,4 +161,10 @@ func UpdateCompany(ctx context.Context, id, name, legalId, vatId string) error {
 		data.UpdatedAtUnixMs = time.Now().UnixMilli()
 		return nil
 	})
+}
+
+// SetStorageClientForTest overrides the storage client and bucket name for testing purposes.
+func SetStorageClientForTest(client storage.StorageClient, bucket string) {
+	storageClient = client
+	bucketName = bucket
 }

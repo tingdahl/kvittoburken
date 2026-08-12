@@ -1,5 +1,6 @@
 import { transactions } from "./compiled_proto.js";
 import { PanelHandler } from "./pagemanager.js";
+import { fetchSignedUrlData } from "./utils.js";
 
 export class TransactionManager {
     private cache: transactions.ITransactionRowProto[] | null = null;
@@ -34,11 +35,7 @@ export class TransactionManager {
     async fetchTransactions() {
         this.cache = [];
 
-        const response = await fetch(`/api/companies/${this.companyId}/transactions/file`);
-        if (!response.ok) {
-            throw new Error(`Failed to fetch transactions: ${response.statusText}`);
-        }
-        const buffer = await response.arrayBuffer();
+        const buffer = await fetchSignedUrlData(`/api/v1/companies/${this.companyId}/transactions`);
         const payload = new Uint8Array(buffer);
 
         const decoded = transactions.TransactionTableProto.decode(payload);

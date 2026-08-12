@@ -25,7 +25,7 @@ func (a *Accounts) ReadFromProto(data []byte) error {
 }
 
 // CreateAccounts initializes Accounts for a given company ID.
-func CreateAccounts(ctx context.Context, companyId string) *Accounts {
+func CreateAccounts(ctx context.Context, companyId string) (*Accounts, error) {
 	var accounts Accounts
 	client, err := storage.NewStorageClient()
 	if err != nil {
@@ -38,7 +38,7 @@ func CreateAccounts(ctx context.Context, companyId string) *Accounts {
 	accounts.ProtoMsg = &accounts.AccountsProto
 	_ = accounts.UpdateFromStorage()
 
-	return &accounts
+	return &accounts, nil
 }
 
 // ResetToDefault clears existing accounts and populates the default Swedish BAS kontoplan.

@@ -92,6 +92,18 @@ type User struct {
 	CompanyRights []CompanyRight
 }
 
+// GetUserProtoRowByID returns a deep copy of the UserProtoRow for the given ID.
+func (u *Users) GetUserProtoRowByID(id string) *UserProtoRow {
+	u.Rwlock.RLock()
+	defer u.Rwlock.RUnlock()
+	for _, user := range u.users.Users {
+		if user.Id == id {
+			return proto.Clone(user).(*UserProtoRow)
+		}
+	}
+	return nil
+}
+
 func (u *Users) GetUserByID(id string) *User {
 	u.Rwlock.RLock()
 	defer u.Rwlock.RUnlock()

@@ -13,7 +13,7 @@ export class CompanyManager {
     public readonly companySummaryPanelId = 'company-summary-panel';
     public readonly settingsPanelId = 'company-settings-panel';
     public readonly selectCompanyPanelId = 'select-company-panel';
-    private getToken: () => Promise<string | null>;
+    public getToken: () => Promise<string | null>;
     private cachedCompanies: companies.ICompanyProtoRow[] | null = null;
     public selectionPage: PanelHandler;
     public settingsPage: CompanySettingsPage;
@@ -61,18 +61,16 @@ export class CompanyManager {
         return this.cachedCompanies;
     }
 
-    async createNewCompany(companyName: string): Promise<void> {
-        const token = await this.getToken();
-        const headers: Record<string, string> = {};
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
 
-        const msg = companies.CompanyProtoRow.create({ name: companyName });
+
+    async createNewCompany(companyName: string, companyType: companies.CompanyProtoRow.CompanyType): Promise<void> {
+        const headers = await this.setAuthorizationHeaders({});
+
+        const msg = companies.CompanyProtoRow.create({ name: companyName, companyType: companyType });
         const encoded = companies.CompanyProtoRow.encode(msg).finish();
 
         headers['Content-Type'] = 'application/x-protobuf';
-        const response = await fetch('/api/companies', {
+        const response = await fetch('/api/v1/companies', {
             method: 'POST',
             headers,
             body: encoded.slice().buffer as ArrayBuffer,
@@ -94,11 +92,7 @@ export class CompanyManager {
             throw new Error(I18n.t('ERROR_SAVE_FAILED'));
         }
 
-        const token = await this.getToken();
-        const headers: Record<string, string> = {};
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
+        const headers = await this.setAuthorizationHeaders({});
 
         const msg = companies.CompanyProtoRow.create({ id: companyId, name: companyName, legalId, vatId });
         const encoded = companies.CompanyProtoRow.encode(msg).finish();
@@ -107,7 +101,7 @@ export class CompanyManager {
 
         let response: Response;
         try {
-            response = await fetch(`/api/companies/${companyId}`, {
+            response = await fetch(`/api/v1/companies/${companyId}`, {
                 method: 'PUT',
                 headers,
                 body: encoded.slice().buffer as ArrayBuffer,
@@ -159,13 +153,9 @@ export class CompanyManager {
     }
 
     private async fetchCompaniesFromApi(): Promise<companies.ICompanyProtoRow[]> {
-        const token = await this.getToken();
-        const headers: Record<string, string> = {};
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
+        const headers = await this.setAuthorizationHeaders({});
 
-        const response = await fetch('/api/companies', { headers });
+        const response = await fetch('/api/v1/companies', { headers });
         if (!response.ok) {
             throw new Error(`Failed to fetch companies: ${response.statusText}`);
         }
@@ -174,5 +164,13 @@ export class CompanyManager {
 
         const decoded = companies.CompaniesProto.decode(payload);
         return decoded.companies || [];
+    }
+
+    async setAuthorizationHeaders(headers: Record<string, string>): Promise<Record<string, string>> {
+        const token = await this.getToken();
+        if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+        }
+        return headers;
     }
 }

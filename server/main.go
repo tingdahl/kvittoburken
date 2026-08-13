@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 
+	"bokforing/common"
 	"bokforing/companies"
 	"bokforing/observability"
 	"bokforing/publicclouds/gcp"
@@ -53,6 +54,11 @@ func main() {
 		}
 
 		os.Exit(0)
+	}
+
+	if err := common.Init(); err != nil {
+		slog.Error("Common initialization failed", "error", err)
+		os.Exit(1)
 	}
 
 	if err := storage.Init(); err != nil {

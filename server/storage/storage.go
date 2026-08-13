@@ -1,9 +1,9 @@
 package storage
 
 import (
+	"bokforing/common"
 	"context"
 	"errors"
-	"os"
 )
 
 type StorageClient interface {
@@ -37,13 +37,9 @@ func SetStorageConstructor(c func() (StorageClient, error)) {
 	constructor = c
 }
 
-const EnvEnvironment = "ENVIRONMENT"
-
 func DetermineBucketName() string {
-	Environment = os.Getenv(EnvEnvironment)
-	if Environment == "" {
-		Environment = "dev"
-	}
+	Environment = common.Environment
+
 	return Environment + "-kvittoburken"
 }
 

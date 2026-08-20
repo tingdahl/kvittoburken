@@ -16,4 +16,12 @@ Do not pollute the code with hardcoded strings that act as keys, identifiers, or
 - Ensure all environment variables used by the application are properly documented in `.env-template`.
 - Read them centrally or in the specific cloud `Init()` packages, avoiding `os.Getenv` scattered deeply within business logic.
 
+## 4. Translations
+- Ensure all user visible text is extracted to a translation file (we use json files under client/locales).
+- The key for the translation is the text in uppercase.
+- Use I18n.t('KEY') to get the translation.
+
+## 5. File rename / move
+- Use git to rename or move files to preserve history
+
 *Thank you for keeping the codebase clean, modular, and free of magic strings!*

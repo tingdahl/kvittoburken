@@ -12,7 +12,7 @@ export async function fetchSignedUrlData(apiUrl: string, init?: RequestInit): Pr
     if (!response.ok) {
         throw new Error(`Failed to fetch signed URL from API: ${response.statusText}`);
     }
-    
+
     const { url } = await response.json();
     if (!url) {
         throw new Error("API response did not contain a valid signed URL");
@@ -25,3 +25,126 @@ export async function fetchSignedUrlData(apiUrl: string, init?: RequestInit): Pr
 
     return await fileResponse.arrayBuffer();
 }
+
+export function dateStringFromDateNumber(date: number): string {
+    return `${getYearFromDateNumber(date)}-${getMonthNumberFromDateNumber(date).toString().padStart(2, '0')}-${getDayOfMonthFromDateNumber(date).toString().padStart(2, '0')}`;
+}
+
+export function getMonthNumberFromDateNumber(date: number): number {
+    return Math.floor((date % 10000) / 100);
+}
+
+export function getYearFromDateNumber(date: number): number {
+    return Math.floor(date / 10000);
+}
+
+export function getDayOfMonthFromDateNumber(date: number): number {
+    return date % 100;
+}
+
+export function getDateNumber(date: Date): number {
+    return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+}
+
+export function getCurrencyString(amount: number): string {
+    const amountInCurrency = amount / 100;
+    return new Intl.NumberFormat('sv-SE', { style: 'currency', currency: 'SEK' }).format(amountInCurrency);
+}
+
+export interface ConfirmationOptions {
+    title: string;
+    message: string;
+    confirmText?: string;
+    cancelText?: string;
+    requiredPhrase?: string;
+    requiredPhraseLabel?: string;
+}
+
+export function showConfirmationDialog(options: ConfirmationOptions): Promise<boolean> {
+    return new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'confirm-modal-overlay';
+
+        const card = document.createElement('div');
+        card.className = 'confirm-modal-card';
+
+        const title = document.createElement('h3');
+        title.textContent = options.title;
+        card.appendChild(title);
+
+        const msg = document.createElement('p');
+        msg.textContent = options.message;
+        card.appendChild(msg);
+
+        let inputField: HTMLInputElement | null = null;
+        if (options.requiredPhrase) {
+            const label = document.createElement('label');
+            label.textContent = options.requiredPhraseLabel || `Skriv "${options.requiredPhrase}" för att bekräfta:`;
+            card.appendChild(label);
+
+            inputField = document.createElement('input');
+            inputField.type = 'text';
+            inputField.placeholder = options.requiredPhrase;
+            card.appendChild(inputField);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'confirm-modal-actions';
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn-secondary';
+        cancelBtn.textContent = options.cancelText || 'Avbryt';
+        actions.appendChild(cancelBtn);
+
+        const confirmBtn = document.createElement('button');
+        confirmBtn.type = 'button';
+        confirmBtn.className = 'btn-danger';
+        confirmBtn.textContent = options.confirmText || 'OK';
+        
+        if (options.requiredPhrase) {
+            confirmBtn.disabled = true;
+            inputField?.addEventListener('input', () => {
+                confirmBtn.disabled = inputField.value !== options.requiredPhrase;
+            });
+        }
+        
+        actions.appendChild(confirmBtn);
+        card.appendChild(actions);
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+
+        if (inputField) {
+            inputField.focus();
+        } else {
+            confirmBtn.focus();
+        }
+
+        const cleanup = () => {
+            overlay.classList.add('fade-out');
+            setTimeout(() => {
+                overlay.remove();
+            }, 200);
+        };
+
+        cancelBtn.addEventListener('click', () => {
+            cleanup();
+            resolve(false);
+        });
+
+        confirmBtn.addEventListener('click', () => {
+            cleanup();
+            resolve(true);
+        });
+
+        const escListener = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                document.removeEventListener('keydown', escListener);
+                cleanup();
+                resolve(false);
+            }
+        };
+        document.addEventListener('keydown', escListener);
+    });
+}
+

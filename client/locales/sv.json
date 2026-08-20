@@ -65,5 +65,12 @@
     "ACCOUNT_DESCRIPTION": "Beskrivning",
     "CHART_OF_ACCOUNTS": "Kontoplan",
     "SOLE_PROPRIETORSHIP": "Enskild firma",
-    "CORPORATION": "Aktiebolag"
+    "CORPORATION": "Aktiebolag",
+    "DELETE_COMANY": "Ta bort företag",
+    "DELETE_COMPANY_CONFIRM_TITLE": "Ta bort företag",
+    "DELETE_COMPANY_CONFIRM_MESSAGE": "Är du säker på att du vill ta bort företaget \"{name}\"? Detta går inte att ångra och all data kommer att förloras permanent.",
+    "DELETE_COMPANY_CONFIRM_BUTTON": "Ja, ta bort",
+    "DELETE_COMPANY_CANCEL_BUTTON": "Avbryt",
+    "DELETE_COMPANY_PHRASE": "TA BORT",
+    "DELETE_COMPANY_INPUT_LABEL": "Skriv \"{phrase}\" för att bekräfta:"
 }

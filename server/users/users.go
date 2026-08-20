@@ -76,7 +76,7 @@ func (r Role) MayAddUsers() bool {
 	return r == RoleAdmin
 }
 
-func (r Role) MayExpense() bool {
+func (r Role) MayAddExpenses() bool {
 	return r == RoleEmployee || r == RoleAdmin || r == RoleContributor
 }
 
@@ -90,6 +90,51 @@ type User struct {
 	Email string
 
 	CompanyRights []CompanyRight
+}
+
+func (u *User) MayReadCompany(companyID string) bool {
+	for _, right := range u.CompanyRights {
+		if right.CompanyID == companyID && right.Role.MayRead() {
+			return true
+		}
+	}
+	return false
+}
+
+func (u *User) MayWriteCompany(companyID string) bool {
+	for _, right := range u.CompanyRights {
+		if right.CompanyID == companyID && right.Role.MayWrite() {
+			return true
+		}
+	}
+	return false
+}
+
+func (u *User) MayDeleteCompany(companyID string) bool {
+	for _, right := range u.CompanyRights {
+		if right.CompanyID == companyID && right.Role.MayDelete() {
+			return true
+		}
+	}
+	return false
+}
+
+func (u *User) MayAddUsersToCompany(companyID string) bool {
+	for _, right := range u.CompanyRights {
+		if right.CompanyID == companyID && right.Role.MayAddUsers() {
+			return true
+		}
+	}
+	return false
+}
+
+func (u *User) MayAddExpensesToCompany(companyID string) bool {
+	for _, right := range u.CompanyRights {
+		if right.CompanyID == companyID && right.Role.MayAddExpenses() {
+			return true
+		}
+	}
+	return false
 }
 
 // GetUserProtoRowByID returns a deep copy of the UserProtoRow for the given ID.
@@ -210,5 +255,3 @@ func (u *Users) ReadFromProto(data []byte) error {
 	}
 	return nil
 }
-
-

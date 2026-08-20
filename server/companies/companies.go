@@ -104,6 +104,15 @@ func CreateCompany(ctx context.Context, name string, legalId string, companyType
 	return newID, nil
 }
 
+func SoftDeleteCompany(ctx context.Context, id string) error {
+	comp := GetCompany(id)
+	return comp.Update(ctx, func(msg proto.Message) error {
+		data := msg.(*CompanyProtoRow)
+		data.DeletedAtUnixMs = time.Now().UnixMilli()
+		return nil
+	})
+}
+
 // DeleteCompany deletes a company and all its related data from the storage bucket.
 func DeleteCompany(ctx context.Context, id string) error {
 	// Delete the company object
@@ -125,7 +134,7 @@ func DeleteCompany(ctx context.Context, id string) error {
 }
 
 // ListCompanies discovers all companies in the storage bucket.
-func ListCompanies(ctx context.Context) ([]*CompanyProtoRow, error) {
+func ListCompanies(ctx context.Context, includeSoftDeleted bool) ([]*CompanyProtoRow, error) {
 	// List prefixes (directories) in the bucket under 'companies/'
 	prefixes, err := storageClient.ListPrefixes(ctx, bucketName, companiesPrefix+"/", "/")
 	if err != nil {
@@ -143,6 +152,9 @@ func ListCompanies(ctx context.Context) ([]*CompanyProtoRow, error) {
 
 		comp := GetCompany(id)
 		if err := comp.UpdateFromStorage(); err == nil {
+			if !includeSoftDeleted && comp.Data.DeletedAtUnixMs != 0 {
+				continue
+			}
 			result = append(result, &comp.Data)
 		}
 	}

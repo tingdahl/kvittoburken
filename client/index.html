@@ -77,6 +77,20 @@
         </div>
         <div id="transactions-panel" style="display: none;">
             <h1 data-i18n="TRANSACTIONS">Transactions</h1>
+            <select id="transactions-year-select-dropdown"></select>
+            <input id="transaction-filter-text-input" type="text" placeholder="Filter">
+            <table>
+                <thead>
+                    <tr>
+                        <th data-i18n="DATE">Date</th>
+                        <th data-i18n="DESCRIPTION">Description</th>
+                        <th data-i18n="AMOUNT">Amount</th>
+                        <th data-i18n="ACCOUNT">Account</th>
+                    </tr>
+                </thead>
+                <tbody id="transactions-table">
+                </tbody>
+            </table>
         </div>
         <div id="select-company-panel">
             <div id="load-company-section">
@@ -105,7 +119,7 @@
             <span data-i18n="VAT">VAT Number:</span>
             <input type="text" value="" id="vat-number-input">
             <button id="save-company-button" data-i18n="SAVE">Save</button>
-            <button id="delete-company-button" data-i18n="DELETE">Delete</button>
+            <button id="delete-company-button" data-i18n="DELETE_COMANY">Delete Company</button>
             <p id="company-settings-status" class="settings-status"></p>
             <h2 data-i18n="USERS">Users</h2>
             <table id="company-users-table">

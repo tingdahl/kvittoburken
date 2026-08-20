@@ -3,7 +3,7 @@ import { companies, common } from "./compiled_proto.js";
 import { I18n } from "./i18n.js";
 import { CompanySelectionPage } from "./companyselectionpage.js";
 import { CompanySettingsPage } from "./companysettingspage.js";
-import { TransactionManager } from "./transactions.js";
+import { TransactionManager, TransactionPage } from "./transactions.js";
 import { ChartOfAccounts, ChartOfAccountsPage } from "./accounts.js";
 
 export { CompanySelectionPage } from "./companyselectionpage.js";
@@ -18,6 +18,7 @@ export class CompanyManager {
     public selectionPage: PanelHandler;
     public settingsPage: CompanySettingsPage;
     public chartOfAccountsPage: ChartOfAccountsPage;
+    public transactionsPage: TransactionPage;
     private onCompanyChangedCallback: (companyId: string) => void;
     private companyDetails: companies.ICompanyProtoRow | null = null;
     private transactions: TransactionManager | null = null;
@@ -32,6 +33,7 @@ export class CompanyManager {
         this.selectionPage = new CompanySelectionPage(this);
         this.settingsPage = new CompanySettingsPage(this);
         this.chartOfAccountsPage = new ChartOfAccountsPage(this);
+        this.transactionsPage = new TransactionPage(this.getTransactionsManager());
     }
 
     public selectCompany(companyId: string): void {
@@ -41,11 +43,42 @@ export class CompanyManager {
         this.onCompanyChangedCallback(companyId);
     }
 
+    async deleteCompany(companyId: string): Promise<void> {
+        const headers = await this.setAuthorizationHeaders({});
+
+        const response = await fetch(`/api/v1/companies/${companyId}`, {
+            method: 'DELETE',
+            headers,
+        });
+
+        if (!response.ok) {
+            throw new Error(I18n.t('ERROR_DELETE_FAILED'));
+        }
+
+        if (this.companyDetails?.id === companyId) {
+            this.companyDetails = null;
+        }
+
+        if (this.cachedCompanies) {
+            const idx = this.cachedCompanies.findIndex(c => c.id === companyId);
+            if (idx >= 0) {
+                this.cachedCompanies.splice(idx, 1);
+            }
+        }
+    }
+
     public getChartOfAccounts(): ChartOfAccounts {
         if (!this.chartOfAccounts) {
             this.chartOfAccounts = new ChartOfAccounts(this);
         }
         return this.chartOfAccounts;
+    }
+
+    public getTransactionsManager(): TransactionManager {
+        if (!this.transactions) {
+            this.transactions = new TransactionManager(this);
+        }
+        return this.transactions;
     }
 
     async getCompanies(forceRefresh: boolean = false): Promise<companies.ICompanyProtoRow[]> {

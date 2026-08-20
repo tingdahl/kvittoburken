@@ -1,6 +1,7 @@
 import { PanelHandler } from "./pagemanager.js";
 import { I18n } from "./i18n.js";
 import { CompanyManager } from "./company.js";
+import { showConfirmationDialog } from "./utils.js";
 
 export class CompanySettingsPage extends PanelHandler {
     private companyNameInputId = 'company-name-input';
@@ -28,8 +29,42 @@ export class CompanySettingsPage extends PanelHandler {
         addUserBtn.addEventListener('click', () => this.addUserClicked());
     }
 
-    deleteCompanyClicked(): void {
-        // TO-DO: Implement delete company functionality.
+    async deleteCompanyClicked(): Promise<void> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) return;
+
+        const companyDetails = this.companyManager.getCompanyDetails();
+        const companyName = companyDetails?.name || "";
+
+        const statusEl = document.getElementById(this.statusId) as HTMLParagraphElement;
+        if (statusEl) {
+            statusEl.textContent = '';
+            statusEl.className = 'settings-status';
+        }
+
+        const phrase = I18n.t('DELETE_COMPANY_PHRASE');
+        const inputLabel = I18n.t('DELETE_COMPANY_INPUT_LABEL').replace('{phrase}', phrase);
+        const confirmed = await showConfirmationDialog({
+            title: I18n.t('DELETE_COMPANY_CONFIRM_TITLE'),
+            message: I18n.t('DELETE_COMPANY_CONFIRM_MESSAGE').replace('{name}', companyName),
+            confirmText: I18n.t('DELETE_COMPANY_CONFIRM_BUTTON'),
+            cancelText: I18n.t('DELETE_COMPANY_CANCEL_BUTTON'),
+            requiredPhrase: phrase,
+            requiredPhraseLabel: inputLabel
+        });
+
+        if (!confirmed) return;
+
+        try {
+            await this.companyManager.deleteCompany(companyId);
+            this.companyManager.selectCompany("");
+        } catch (error: any) {
+            console.error("Error deleting company:", error);
+            if (statusEl) {
+                statusEl.textContent = error.message || I18n.t('ERROR_SAVE_FAILED');
+                statusEl.className = 'settings-status status-error';
+            }
+        }
     }
 
     async saveCompanyClicked(): Promise<void> {

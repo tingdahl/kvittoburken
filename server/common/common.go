@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"time"
 )
 
 const (
@@ -42,4 +43,12 @@ func IsProd() bool {
 
 func IsStage() bool {
 	return Environment == envStage
+}
+
+func GetDateNumber(year int32, month int32, day int32) int32 {
+	return year*10000 + month*100 + day
+}
+
+func GetDateNumberFromTime(date time.Time) int32 {
+	return GetDateNumber(int32(date.Year()), int32(date.Month()), int32(date.Day()))
 }

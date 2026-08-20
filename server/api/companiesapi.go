@@ -36,11 +36,7 @@ func HandleCompanyRoutes(mux *http.ServeMux, middleware func(http.Handler) http.
 	mux.Handle("PUT /api/v1/companies/{id}", middleware(http.HandlerFunc(h.handleUpdateCompany)))
 
 	// Delete company by ID
-	mux.Handle("DELETE /api/v1/companies/{id}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotImplemented)
-		w.Write([]byte(`{"error": "Not implemented"}`))
-	})))
+	mux.Handle("DELETE /api/v1/companies/{id}", middleware(http.HandlerFunc(h.handleDeleteCompany)))
 }
 
 // validateCompanyName checks common name constraints and writes a validation error if invalid.
@@ -156,15 +152,7 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Check if user has write access to this company
-	hasWriteAccess := false
-	for _, right := range user.CompanyRights {
-		if right.CompanyID == id && right.Role.MayWrite() {
-			hasWriteAccess = true
-			break
-		}
-	}
-	if !hasWriteAccess {
+	if !user.MayWriteCompany(id) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -219,6 +207,39 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 	w.Write(data)
 }
 
+func (h *Handler) handleDeleteCompany(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+	user := users.GetUser(ctx)
+	if user == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "Missing ID", http.StatusBadRequest)
+		return
+	}
+
+	if !user.MayDeleteCompany(id) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
+	if err := companies.SoftDeleteCompany(r.Context(), id); err != nil {
+		slog.Error("Failed to delete company", "id", id, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	if h.auditLog != nil {
+		h.auditLog.InfoContext(r.Context(), "Deleted company",
+			"companyId", id,
+			"userId", user.ID)
+	}
+}
+
 func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 	user := users.GetUser(r.Context())
 	if user == nil {
@@ -232,7 +253,7 @@ func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	comps, err := companies.ListCompanies(r.Context())
+	comps, err := companies.ListCompanies(r.Context(), false)
 	if err != nil {
 		slog.Error("Failed to list companies", "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -281,19 +302,11 @@ func (h *Handler) handleGetCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Check if user has rights to this company
-	hasRights := false
-	for _, right := range user.CompanyRights {
-		if right.CompanyID == id {
-			hasRights = true
-			break
-		}
-	}
-
-	if !hasRights {
+	if !user.MayReadCompany(id) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
+
 	comp := companies.GetCompany(id)
 	if err := comp.UpdateFromStorage(); err != nil {
 		slog.Error("Failed to load company", "id", id, "error", err)

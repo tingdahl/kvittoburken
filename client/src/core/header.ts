@@ -1,5 +1,5 @@
 import { User } from "oidc-client-ts";
-import { CompanyManager } from "./company.js";
+import { CompanyManager } from "../features/company/company_manager.js";
 import { PanelHandler, PageManager } from "./pagemanager.js";
 import { AuthManager, roleToString, Role } from "./auth.js";
 

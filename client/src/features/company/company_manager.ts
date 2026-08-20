@@ -1,7 +1,7 @@
-import { companies, common } from "./compiled_proto.js";
-import { I18n } from "./i18n.js";
-import { TransactionManager } from "./transactions.js";
-import { ChartOfAccounts } from "./accounts.js";
+import { companies, common } from "../../proto/compiled_proto.js";
+import { I18n } from "../../core/i18n.js";
+import { TransactionManager } from "../accounting/transactions_manager.js";
+import { ChartOfAccounts } from "../accounting/accounts_manager.js";
 
 export class CompanyManager {
     public readonly companySummaryPanelId = 'company-summary-panel';

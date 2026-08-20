@@ -1,11 +1,11 @@
 import { UserManager, User } from "oidc-client-ts";
-import { I18n } from "./i18n.js";
-import { MenuManager } from "./menu.js";
-import { PageManager } from "./pagemanager.js";
-import { HeaderHandler } from "./header.js";
-import { AuthManager } from "./auth.js";
-import { CompanyManager } from "./company.js";
-import { setupProtoLogging } from "./proto_logger.js";
+import { I18n } from "./core/i18n.js";
+import { MenuManager } from "./core/menu.js";
+import { PageManager } from "./core/pagemanager.js";
+import { HeaderHandler } from "./core/header.js";
+import { AuthManager } from "./core/auth.js";
+import { CompanyManager } from "./features/company/company_manager.js";
+import { setupProtoLogging } from "./proto/proto_logger.js";
 
 // Initialize protobuf debug logging
 setupProtoLogging();
@@ -25,27 +25,27 @@ const headerHandler = new HeaderHandler(authManager, companyManager, pageManager
 
 // Register pages with lazy loading
 pageManager.registerPage('select-company-panel', async () => {
-    const { CompanySelectionPage } = await import('./companyselectionpage.js');
+    const { CompanySelectionPage } = await import('./features/company/company_selection_page.js');
     return new CompanySelectionPage(companyManager);
 });
 
 pageManager.registerPage('company-settings-panel', async () => {
-    const { CompanySettingsPage } = await import('./companysettingspage.js');
+    const { CompanySettingsPage } = await import('./features/company/company_settings_page.js');
     return new CompanySettingsPage(companyManager);
 });
 
 pageManager.registerPage('chart-of-accounts-panel', async () => {
-    const { ChartOfAccountsPage } = await import('./accounts.js');
+    const { ChartOfAccountsPage } = await import('./features/accounting/accounts_page.js');
     return new ChartOfAccountsPage(companyManager);
 });
 
 pageManager.registerPage('transactions-panel', async () => {
-    const { TransactionPage } = await import('./transactions.js');
+    const { TransactionPage } = await import('./features/accounting/transactions_page.js');
     return new TransactionPage(companyManager.getTransactionsManager());
 });
 
 pageManager.registerPage(signInPanelId, async () => {
-    const { SignInPanelHandler } = await import('./auth.js');
+    const { SignInPanelHandler } = await import('./core/auth.js');
     return new SignInPanelHandler();
 });
 

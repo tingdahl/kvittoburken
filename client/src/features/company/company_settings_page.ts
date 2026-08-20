@@ -1,7 +1,7 @@
-import { PanelHandler } from "./pagemanager.js";
-import { I18n } from "./i18n.js";
-import { CompanyManager } from "./company.js";
-import { showConfirmationDialog } from "./utils.js";
+import { PanelHandler } from "../../core/pagemanager.js";
+import { I18n } from "../../core/i18n.js";
+import { CompanyManager } from "./company_manager.js";
+import { showConfirmationDialog } from "../../core/utils.js";
 
 export class CompanySettingsPage extends PanelHandler {
     private companyNameInputId = 'company-name-input';

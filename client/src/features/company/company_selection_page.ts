@@ -1,6 +1,6 @@
-import { PanelHandler } from "./pagemanager.js";
-import { companies } from "./compiled_proto.js";
-import { CompanyManager } from "./company.js";
+import { PanelHandler } from "../../core/pagemanager.js";
+import { companies } from "../../proto/compiled_proto.js";
+import { CompanyManager } from "./company_manager.js";
 
 export class CompanySelectionPage extends PanelHandler {
     private companyManager: CompanyManager;

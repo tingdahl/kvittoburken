@@ -10,6 +10,7 @@ build-proto-go:
 	@echo "Compiling Go protobufs..."
 	cd server && PATH=$(shell go env GOPATH)/bin:$(PATH) protoc --go_out=. --go_opt=paths=source_relative \
 		companies/companies.proto users/users.proto common/common.proto transactions/transactions.proto
+
 build-proto-js:
 	@echo "Compiling JS protobufs..."
 	cd client && npm run build-proto
@@ -17,6 +18,9 @@ build-proto-js:
 build-assets: build-proto
 	@echo "Compiling frontend assets..."
 	cd client && npm run build
+	@echo "Copying static assets..."
+	mkdir -p client/public
+	cp -r client/assets/* client/public/
 	@echo "Copying translation files..."
 	mkdir -p client/public/locales
 	cp client/locales/*.json client/public/locales/
@@ -25,16 +29,9 @@ build-assets: build-proto
 
 clean:
 	@echo "Cleaning up generated artifacts..."
-	rm -f server/companies/*.pb.go server/users/*.pb.go server/common/*.pb.go
-	rm -f client/src/compiled_proto.js client/src/compiled_proto.d.ts
-	rm -f client/public/compiled_proto.js client/public/compiled_proto.d.ts
-	rm -f client/public/*.html
-	rm -f client/public/*.map.js
-	# Remove hashed assets (JS and CSS)
-	find client/public -type f -name "*-*" -exec rm {} +
-	# Remove JS files in public that were generated from src
-	rm -f client/public/index.js client/public/companies.js client/public/company.js client/public/i18n.js client/public/protobuf.js client/public/proto_test.js
-	rm -rf client/public/locales/
+	rm -f server/companies/*.pb.go server/users/*.pb.go server/common/*.pb.go server/transactions/*.pb.go
+	rm -f client/src/proto/compiled_proto.js client/src/proto/compiled_proto.d.ts
+	rm -rf client/public/*
 
 run-debug:
 	@echo "Starting Delve headless debug server via Docker Compose on port 40000..."

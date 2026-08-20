@@ -1,49 +1,7 @@
-import { transactions } from "./compiled_proto.js";
-import { PanelHandler } from "./pagemanager.js";
-import { dateStringFromDateNumber, fetchSignedUrlData, getYearFromDateNumber, getCurrencyString } from "./utils.js";
-import type { CompanyManager } from "./company.js";
-
-export class TransactionManager {
-    private cache: transactions.ITransactionRowProto[] | null = null;
-    public companyManager: CompanyManager;
-
-    constructor(companyManager: CompanyManager) {
-        this.cache = [];
-        this.companyManager = companyManager;
-    }
-
-    async getTransactions(forceRefresh: boolean = false): Promise<transactions.ITransactionRowProto[]> {
-        if (this.cache && !forceRefresh) {
-            return this.cache;
-        }
-
-        await this.fetchTransactions();
-        return this.cache || [];
-    }
-
-    removeLastTransation() {
-        //TODO
-    }
-
-    async fetchTransactions() {
-        this.cache = [];
-        const companyId = this.companyManager.getCompanyId();
-        if (!companyId) return;
-
-        try {
-            const headers = await this.companyManager.setAuthorizationHeaders({});
-            const buffer = await fetchSignedUrlData(`/api/v1/companies/${companyId}/transactions`, { headers });
-            const payload = new Uint8Array(buffer);
-
-            const decoded = transactions.TransactionTableProto.decode(payload);
-            this.cache = decoded.rows || [];
-        } catch (error) {
-            console.error("Failed to fetch transactions:", error);
-            this.cache = [];
-        }
-    }
-
-}
+import { transactions } from "../../proto/compiled_proto.js";
+import { PanelHandler } from "../../core/pagemanager.js";
+import { dateStringFromDateNumber, getYearFromDateNumber, getCurrencyString } from "../../core/utils.js";
+import { TransactionManager } from "./transactions_manager.js";
 
 export class TransactionPage extends PanelHandler {
     private transactionManager: TransactionManager;

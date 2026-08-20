@@ -2,8 +2,10 @@ package tests
 
 import (
 	"io/ioutil"
+	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -27,10 +29,19 @@ func TestDOMReferences(t *testing.T) {
 		}
 	}
 
-	// Read all TS files in client/src/
-	files, err := filepath.Glob("../../client/src/*.ts")
+	// Read all TS files in client/src/ recursively
+	var files []string
+	err = filepath.Walk("../../client/src", func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() && strings.HasSuffix(path, ".ts") {
+			files = append(files, path)
+		}
+		return nil
+	})
 	if err != nil {
-		t.Fatalf("Failed to glob client/src/*.ts: %v", err)
+		t.Fatalf("Failed to walk client/src: %v", err)
 	}
 
 	// Regex for document.getElementById('...') or getElementById("...")

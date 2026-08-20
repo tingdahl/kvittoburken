@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "oidc-client-ts": "https://cdn.jsdelivr.net/npm/oidc-client-ts@3.0.1/+esm",
+    "protobufjs/minimal": "/proto/protobuf_shim.js"
+  }
+}

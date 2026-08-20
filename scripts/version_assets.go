@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io/ioutil"
 	"log"
@@ -15,93 +16,102 @@ import (
 func main() {
 	sourceDir := "client"
 	publicDir := "client/public"
+	importMapPath := filepath.Join(sourceDir, "importmap.json")
 
 	// 0. Cleanup: remove ONLY existing hashed files to avoid accumulation
-	// Hashed files follow the pattern: name-hash.ext or name.hash.ext
-	existingFiles, _ := ioutil.ReadDir(publicDir)
 	hashedRegex := regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|css|js\.map)$`)
-	for _, f := range existingFiles {
-		if hashedRegex.MatchString(f.Name()) {
-			os.Remove(filepath.Join(publicDir, f.Name()))
+	err := filepath.Walk(publicDir, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return nil
 		}
-	}
-
-	// 1. Identify all JS/CSS assets in publicDir and compute hashes
-	assets, err := ioutil.ReadDir(publicDir)
+		if !info.IsDir() && hashedRegex.MatchString(info.Name()) {
+			os.Remove(path)
+		}
+		return nil
+	})
 	if err != nil {
-		log.Fatalf("Failed to read public dir: %v", err)
+		log.Printf("Warning during hashed cleanup: %v", err)
 	}
 
+	// 1. Identify all JS/CSS assets in publicDir recursively and compute hashes
 	type AssetInfo struct {
 		OriginalName string
 		HashedName   string
 		OriginalPath string
 		HashedPath   string
+		RelDir       string
 		SRI          string
 	}
 
 	assetMap := make(map[string]AssetInfo)
 
-	for _, f := range assets {
-		ext := filepath.Ext(f.Name())
-		if ext != ".js" && ext != ".css" && !strings.HasSuffix(f.Name(), ".js.map") {
-			continue
-		}
-		// Skip if it's already a hashed file (though we cleaned them up, safety first)
-		if hashedRegex.MatchString(f.Name()) {
-			continue
+	err = filepath.Walk(publicDir, func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
 		}
 
-		originalPath := filepath.Join(publicDir, f.Name())
-		data, err := ioutil.ReadFile(originalPath)
+		ext := filepath.Ext(info.Name())
+		if ext != ".js" && ext != ".css" && !strings.HasSuffix(info.Name(), ".js.map") {
+			return nil
+		}
+		if hashedRegex.MatchString(info.Name()) {
+			return nil
+		}
+
+		relPath, _ := filepath.Rel(publicDir, path)
+		relDir := filepath.Dir(relPath)
+
+		data, err := ioutil.ReadFile(path)
 		if err != nil {
-			log.Fatalf("Failed to read asset %s: %v", f.Name(), err)
+			log.Fatalf("Failed to read asset %s: %v", path, err)
 		}
 
 		sum := sha256.Sum256(data)
-		hashHex := fmt.Sprintf("%x", sum[:12]) // 12-char hex hash (24 chars)
-		
-		nameWithoutExt := strings.TrimSuffix(f.Name(), ext)
-		if strings.HasSuffix(f.Name(), ".js.map") {
-			nameWithoutExt = strings.TrimSuffix(f.Name(), ".js.map")
+		hashHex := fmt.Sprintf("%x", sum[:12]) // 12-byte hex hash (24 chars)
+
+		nameWithoutExt := strings.TrimSuffix(info.Name(), ext)
+		if strings.HasSuffix(info.Name(), ".js.map") {
+			nameWithoutExt = strings.TrimSuffix(info.Name(), ".js.map")
 			ext = ".js.map"
 		}
-		
-		hashedName := fmt.Sprintf("%s-%s%s", nameWithoutExt, hashHex, ext)
 
-		assetMap[f.Name()] = AssetInfo{
-			OriginalName: f.Name(),
+		hashedName := fmt.Sprintf("%s-%s%s", nameWithoutExt, hashHex, ext)
+		hashedPath := filepath.Join(publicDir, relDir, hashedName)
+
+		assetMap[relPath] = AssetInfo{
+			OriginalName: info.Name(),
 			HashedName:   hashedName,
-			OriginalPath: originalPath,
-			HashedPath:   filepath.Join(publicDir, hashedName),
+			OriginalPath: path,
+			HashedPath:   hashedPath,
+			RelDir:       relDir,
 		}
+		return nil
+	})
+	if err != nil {
+		log.Fatalf("Failed to walk public dir: %v", err)
 	}
 
 	// 2. Process JS/CSS files to update internal references
-	for _, info := range assetMap {
+	for relPath, info := range assetMap {
 		data, err := ioutil.ReadFile(info.OriginalPath)
 		if err != nil {
-			log.Fatalf("Failed to read %s: %v", info.OriginalName, err)
+			log.Fatalf("Failed to read %s: %v", info.OriginalPath, err)
 		}
 
 		content := string(data)
 		isMapFile := strings.HasSuffix(info.OriginalName, ".js.map")
 
-		for original, target := range assetMap {
+		for _, targetInfo := range assetMap {
 			if !isMapFile {
-				if !strings.HasSuffix(original, ".map") {
-					// Replace "./file.js" or "/file.js" or "file.js" in imports
-					content = strings.ReplaceAll(content, "./"+original, "./"+target.HashedName)
-					content = strings.ReplaceAll(content, "/"+original, "/"+target.HashedName)
+				if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
+					// Direct filename replacement
+					content = strings.ReplaceAll(content, targetInfo.OriginalName, targetInfo.HashedName)
 				} else {
-					// Replace sourceMappingURL=file.js.map
-					content = strings.ReplaceAll(content, "sourceMappingURL="+original, "sourceMappingURL="+target.HashedName)
+					content = strings.ReplaceAll(content, "sourceMappingURL="+targetInfo.OriginalName, "sourceMappingURL="+targetInfo.HashedName)
 				}
-			}
-			// Replace "file":"filename" in map files safely
-			if isMapFile {
-				if !strings.HasSuffix(original, ".map") {
-					content = strings.ReplaceAll(content, "\"file\":\""+original+"\"", "\"file\":\""+target.HashedName+"\"")
+			} else {
+				if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
+					content = strings.ReplaceAll(content, "\"file\":\""+targetInfo.OriginalName+"\"", "\"file\":\""+targetInfo.HashedName+"\"")
 				}
 			}
 		}
@@ -112,33 +122,58 @@ func main() {
 			log.Fatalf("Failed to write hashed asset %s: %v", info.HashedName, err)
 		}
 
-		// Update SRI with the final content (including hashed imports)
+		// Update SRI with final content
 		finalData := []byte(content)
 		sum := sha256.Sum256(finalData)
 		sri := base64.StdEncoding.EncodeToString(sum[:])
-		
-		// Update map with final SRI
-		updatedInfo := assetMap[info.OriginalName]
-		updatedInfo.SRI = sri
-		assetMap[info.OriginalName] = updatedInfo
+
+		info.SRI = sri
+		assetMap[relPath] = info
 	}
 
-	// 3. Process HTML files (and remove unhashed originals to avoid duplicate maps confusing the debugger)
+	// 3. Remove unhashed original JS and map files
 	for _, info := range assetMap {
 		if strings.HasSuffix(info.OriginalName, ".js") || strings.HasSuffix(info.OriginalName, ".js.map") {
 			os.Remove(info.OriginalPath)
 		}
 	}
 
+	// 4. Build versioned import map content if importmap.json exists
+	var versionedImportMapJSON string
+	if importMapBytes, err := ioutil.ReadFile(importMapPath); err == nil {
+		var rawMap map[string]interface{}
+		if err := json.Unmarshal(importMapBytes, &rawMap); err == nil {
+			if imports, ok := rawMap["imports"].(map[string]interface{}); ok {
+				for modName, target := range imports {
+					if targetStr, ok := target.(string); ok && strings.HasPrefix(targetStr, "/") {
+						cleanUrl := strings.TrimPrefix(targetStr, "/")
+						for relPath, info := range assetMap {
+							if relPath == cleanUrl || filepath.Base(cleanUrl) == info.OriginalName {
+								dir := filepath.Dir(cleanUrl)
+								newUrl := "/" + info.HashedName
+								if dir != "." {
+									newUrl = "/" + filepath.Join(dir, info.HashedName)
+								}
+								imports[modName] = newUrl
+								break
+							}
+						}
+					}
+				}
+			}
+			prettyJSON, _ := json.MarshalIndent(rawMap, "      ", "  ")
+			versionedImportMapJSON = fmt.Sprintf("    <script type=\"importmap\">\n      %s\n    </script>", string(prettyJSON))
+		}
+	}
+
+	// 5. Process HTML files in sourceDir
 	sourceFiles, err := ioutil.ReadDir(sourceDir)
 	if err != nil {
 		log.Fatalf("Failed to read source dir: %v", err)
 	}
 
-	// Regex to find internal JS and CSS references in HTML with attributes (for SRI)
 	reAttr := regexp.MustCompile(`(src|href)="(\/[^"]+\.(js|css))"`)
-	// Regex for other quoted internal URLs (e.g. in importmap)
-	reQuote := regexp.MustCompile(`"(\/[^"]+\.(js|css))"`)
+	reImportMapTag := regexp.MustCompile(`(?s)<script\s+type="importmap".*?</script>`)
 
 	for _, f := range sourceFiles {
 		if filepath.Ext(f.Name()) != ".html" {
@@ -146,40 +181,35 @@ func main() {
 		}
 
 		sourcePath := filepath.Join(sourceDir, f.Name())
-		content, err := ioutil.ReadFile(sourcePath)
+		contentBytes, err := ioutil.ReadFile(sourcePath)
 		if err != nil {
 			log.Fatalf("Failed to read source HTML %s: %v", f.Name(), err)
 		}
 
-		// First pass: replace src/href with SRI
-		newContent := reAttr.ReplaceAllStringFunc(string(content), func(match string) string {
+		content := string(contentBytes)
+
+		// Inject versioned import map
+		if versionedImportMapJSON != "" {
+			content = reImportMapTag.ReplaceAllString(content, versionedImportMapJSON)
+		}
+
+		// Replace src/href with SRI
+		newContent := reAttr.ReplaceAllStringFunc(content, func(match string) string {
 			parts := reAttr.FindStringSubmatch(match)
 			attr := parts[1]
 			url := parts[2]
-			
-			basename := filepath.Base(url)
-			if info, ok := assetMap[basename]; ok {
-				newUrl := strings.Replace(url, basename, info.HashedName, 1)
-				return fmt.Sprintf(`%s="%s" integrity="sha256-%s"`, attr, newUrl, info.SRI)
-			}
-			
-			return match
-		})
 
-		// Second pass: replace other quoted URLs (like in importmap)
-		newContent = reQuote.ReplaceAllStringFunc(newContent, func(match string) string {
-			parts := reQuote.FindStringSubmatch(match)
-			url := parts[1]
-
-			// Avoid double-replacing if it was already handled by reAttr
-			if strings.Contains(match, "integrity=") {
-				return match
-			}
-
-			basename := filepath.Base(url)
-			if info, ok := assetMap[basename]; ok {
-				newUrl := strings.Replace(url, basename, info.HashedName, 1)
-				return fmt.Sprintf(`"%s"`, newUrl)
+			// Look up by matching rel path
+			cleanUrl := strings.TrimPrefix(url, "/")
+			for relPath, info := range assetMap {
+				if relPath == cleanUrl || filepath.Base(cleanUrl) == info.OriginalName {
+					dir := filepath.Dir(cleanUrl)
+					newUrl := "/" + info.HashedName
+					if dir != "." {
+						newUrl = "/" + filepath.Join(dir, info.HashedName)
+					}
+					return fmt.Sprintf(`%s="%s" integrity="sha256-%s"`, attr, newUrl, info.SRI)
+				}
 			}
 
 			return match

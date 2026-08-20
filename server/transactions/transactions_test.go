@@ -1,8 +1,10 @@
 package transactions
 
 import (
+	"context"
 	"testing"
 )
+
 
 func TestGetTransactionYear(t *testing.T) {
 	tests := []struct {
@@ -77,3 +79,70 @@ func TestGetTransactionID(t *testing.T) {
 		})
 	}
 }
+
+func TestAddTransactionRow(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	ctx := context.Background()
+	compID := "company-unit-test"
+	txs := CreateTransactions(ctx, compID)
+
+	// 1. Add first transaction for 2026
+	row1 := &TransactionRowProto{
+		DateId:      20260115,
+		Description: "First Entry",
+		Columns:     map[int32]int64{1930: 1000, 2440: -1000},
+	}
+	res1, err := txs.AddTransactionRow(ctx, row1, "user-1")
+	if err != nil {
+		t.Fatalf("Failed to add first transaction: %v", err)
+	}
+	if res1.TransactionId != 20260001 {
+		t.Errorf("Expected TransactionId 20260001, got %d", res1.TransactionId)
+	}
+	if string(res1.CreatedBy) != "user-1" {
+		t.Errorf("Expected CreatedBy 'user-1', got '%s'", string(res1.CreatedBy))
+	}
+	if res1.CreatedAtUnixMs == 0 {
+		t.Errorf("Expected non-zero CreatedAtUnixMs")
+	}
+
+	// 2. Add second transaction for 2026
+	row2 := &TransactionRowProto{
+		DateId:      20260220,
+		Description: "Second Entry",
+		Columns:     map[int32]int64{1930: -500, 5010: 500},
+	}
+	res2, err := txs.AddTransactionRow(ctx, row2, "user-2")
+	if err != nil {
+		t.Fatalf("Failed to add second transaction: %v", err)
+	}
+	if res2.TransactionId != 20260002 {
+		t.Errorf("Expected TransactionId 20260002, got %d", res2.TransactionId)
+	}
+
+	// 3. Add transaction for 2025 (should start at 20250001)
+	row3 := &TransactionRowProto{
+		DateId:      20251210,
+		Description: "Previous Year Entry",
+		Columns:     map[int32]int64{1930: 200, 2440: -200},
+	}
+	res3, err := txs.AddTransactionRow(ctx, row3, "user-1")
+	if err != nil {
+		t.Fatalf("Failed to add previous year transaction: %v", err)
+	}
+	if res3.TransactionId != 20250001 {
+		t.Errorf("Expected TransactionId 20250001, got %d", res3.TransactionId)
+	}
+
+	// Verify all rows stored in order
+	all := txs.GetAll()
+	if len(all) != 3 {
+		t.Fatalf("Expected 3 transactions in table, got %d", len(all))
+	}
+	if all[0].TransactionId != 20260001 || all[1].TransactionId != 20260002 || all[2].TransactionId != 20250001 {
+		t.Errorf("Unexpected transaction order: %v, %v, %v", all[0].TransactionId, all[1].TransactionId, all[2].TransactionId)
+	}
+}
+

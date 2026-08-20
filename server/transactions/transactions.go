@@ -50,13 +50,13 @@ func (t *Transactions) GetAll() []*TransactionRowProto {
 	return t.transactionsProto.Rows
 }
 
-func (t *Transactions) AddTransactionRow(ctx context.Context, newTransaction *Transaction) (int32, error) {
-	var transactionId int32
+func (t *Transactions) AddTransactionRow(ctx context.Context, rowProto *TransactionRowProto, userId string) (*TransactionRowProto, error) {
+	var createdRow *TransactionRowProto
 	err := t.Update(ctx, func(msg proto.Message) error {
 		txProto := msg.(*TransactionTableProto)
 
 		// Figure out transactionID
-		date, err := dateIntToTime(newTransaction.rowProto.DateId)
+		date, err := DateIntToTime(rowProto.DateId)
 		if err != nil {
 			return err
 		}
@@ -65,7 +65,7 @@ func (t *Transactions) AddTransactionRow(ctx context.Context, newTransaction *Tr
 
 		highestNum := int16(0)
 		for _, existingTransaction := range txProto.Rows {
-			transactionDate, err := dateIntToTime(existingTransaction.DateId)
+			transactionDate, err := DateIntToTime(existingTransaction.DateId)
 			if err != nil {
 				continue
 			}
@@ -79,19 +79,24 @@ func (t *Transactions) AddTransactionRow(ctx context.Context, newTransaction *Tr
 			}
 		}
 
-		newTransaction.rowProto.TransactionId = getTransactionID(int16(year), highestNum+1)
-		newTransaction.rowProto.CreatedAtUnixMs = time.Now().UnixMilli()
-		newTransaction.rowProto.UpdatedAtUnixMs = newTransaction.rowProto.CreatedAtUnixMs
-		transactionId = newTransaction.rowProto.TransactionId
+		now := time.Now().UnixMilli()
+		rowProto.TransactionId = getTransactionID(int16(year), highestNum+1)
+		rowProto.CreatedAtUnixMs = now
+		rowProto.UpdatedAtUnixMs = now
+		if userId != "" {
+			rowProto.CreatedBy = []byte(userId)
+			rowProto.ModifiedBy = []byte(userId)
+		}
 
-		txProto.Rows = append(txProto.Rows, newTransaction.rowProto)
+		createdRow = rowProto
+		txProto.Rows = append(txProto.Rows, rowProto)
 		return nil
 	})
 	if err != nil {
-		return -1, err
+		return nil, err
 	}
 
-	return transactionId, nil
+	return createdRow, nil
 }
 
 // A Transaction ID is structured as: [Year][Number]
@@ -134,17 +139,18 @@ func getTransactionID(year int16, number int16) int32 {
 	return int32(year)*multiplier + num
 }
 
-// Integer (YYYYMMDD) -> Date
-func dateIntToTime(dateInt int32) (time.Time, error) {
+// DateIntToTime parses an integer date (YYYYMMDD) into time.Time
+func DateIntToTime(dateInt int32) (time.Time, error) {
 	dateStr := strconv.Itoa(int(dateInt))
 	// Parses into UTC by default, zeroing out the time
 	return time.Parse("20060102", dateStr)
 }
 
-func timeToDateInt(t time.Time) int {
+func TimeToDateInt(t time.Time) int {
 	dateStr := t.Format("20060102") // Go's reference date format
 	dateInt, _ := strconv.Atoi(dateStr)
 	return dateInt
 }
+
 
 

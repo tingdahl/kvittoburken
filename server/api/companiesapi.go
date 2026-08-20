@@ -30,14 +30,15 @@ func HandleCompanyRoutes(mux *http.ServeMux, middleware func(http.Handler) http.
 	mux.Handle("POST /api/v1/companies", middleware(http.HandlerFunc(h.handleCreateCompany)))
 
 	// Get company by ID
-	mux.Handle("GET /api/v1/companies/{id}", middleware(http.HandlerFunc(h.handleGetCompany)))
+	mux.Handle("GET /api/v1/companies/{compid}", middleware(http.HandlerFunc(h.handleGetCompany)))
 
 	// Update company by ID
-	mux.Handle("PUT /api/v1/companies/{id}", middleware(http.HandlerFunc(h.handleUpdateCompany)))
+	mux.Handle("PUT /api/v1/companies/{compid}", middleware(http.HandlerFunc(h.handleUpdateCompany)))
 
 	// Delete company by ID
-	mux.Handle("DELETE /api/v1/companies/{id}", middleware(http.HandlerFunc(h.handleDeleteCompany)))
+	mux.Handle("DELETE /api/v1/companies/{compid}", middleware(http.HandlerFunc(h.handleDeleteCompany)))
 }
+
 
 // validateCompanyName checks common name constraints and writes a validation error if invalid.
 // Returns true if validation passed, false if an error was written to the response.
@@ -146,9 +147,8 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id := r.PathValue("id")
-	if id == "" {
-		http.Error(w, "Missing ID", http.StatusBadRequest)
+	id, ok := GetCompanyID(w, r)
+	if !ok {
 		return
 	}
 
@@ -216,9 +216,8 @@ func (h *Handler) handleDeleteCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id := r.PathValue("id")
-	if id == "" {
-		http.Error(w, "Missing ID", http.StatusBadRequest)
+	id, ok := GetCompanyID(w, r)
+	if !ok {
 		return
 	}
 
@@ -296,9 +295,8 @@ func (h *Handler) handleGetCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id := r.PathValue("id")
-	if id == "" {
-		http.Error(w, "Missing ID", http.StatusBadRequest)
+	id, ok := GetCompanyID(w, r)
+	if !ok {
 		return
 	}
 
@@ -306,6 +304,7 @@ func (h *Handler) handleGetCompany(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
+
 
 	comp := companies.GetCompany(id)
 	if err := comp.UpdateFromStorage(); err != nil {

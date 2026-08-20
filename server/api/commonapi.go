@@ -23,3 +23,16 @@ func WriteValidationError(w http.ResponseWriter, errorKey, fallbackMessage strin
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	w.Write(data)
 }
+
+// GetCompanyID extracts the company ID from the request path parameter {compid}.
+// If missing, it writes an HTTP 400 Bad Request error response to w and returns ("", false).
+func GetCompanyID(w http.ResponseWriter, r *http.Request) (string, bool) {
+	compID := r.PathValue("compid")
+	if compID == "" {
+		http.Error(w, "Missing company ID", http.StatusBadRequest)
+		return "", false
+	}
+	return compID, true
+}
+
+

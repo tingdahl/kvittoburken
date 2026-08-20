@@ -10,8 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 )
+
 
 func main() {
 	sourceDir := "client"
@@ -92,6 +94,17 @@ func main() {
 	}
 
 	// 2. Process JS/CSS files to update internal references
+	var targetList []AssetInfo
+	for _, targetInfo := range assetMap {
+		targetList = append(targetList, targetInfo)
+	}
+
+	// Sort targets by descending length so longer filenames (e.g. manual_workflow.js)
+	// are matched before shorter substrings (e.g. workflow.js).
+	sort.Slice(targetList, func(i, j int) bool {
+		return len(targetList[i].OriginalName) > len(targetList[j].OriginalName)
+	})
+
 	for relPath, info := range assetMap {
 		data, err := ioutil.ReadFile(info.OriginalPath)
 		if err != nil {
@@ -101,17 +114,20 @@ func main() {
 		content := string(data)
 		isMapFile := strings.HasSuffix(info.OriginalName, ".js.map")
 
-		for _, targetInfo := range assetMap {
+		for _, targetInfo := range targetList {
 			if !isMapFile {
 				if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
-					// Direct filename replacement
-					content = strings.ReplaceAll(content, targetInfo.OriginalName, targetInfo.HashedName)
+					// Boundary-aware filename replacement (preceded by / ' " = ( or whitespace, followed by ' " ) whitespace ? # or end of line)
+					re := regexp.MustCompile(`([/'"=\(\s])` + regexp.QuoteMeta(targetInfo.OriginalName) + `(['"\)\s\?#]|$)`)
+					content = re.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
 				} else {
-					content = strings.ReplaceAll(content, "sourceMappingURL="+targetInfo.OriginalName, "sourceMappingURL="+targetInfo.HashedName)
+					reSourceMap := regexp.MustCompile(`(sourceMappingURL=)` + regexp.QuoteMeta(targetInfo.OriginalName) + `(\s|$)`)
+					content = reSourceMap.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
 				}
 			} else {
 				if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
-					content = strings.ReplaceAll(content, "\"file\":\""+targetInfo.OriginalName+"\"", "\"file\":\""+targetInfo.HashedName+"\"")
+					reMap := regexp.MustCompile(`("file"\s*:\s*")` + regexp.QuoteMeta(targetInfo.OriginalName) + `(")`)
+					content = reMap.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
 				}
 			}
 		}
@@ -130,6 +146,7 @@ func main() {
 		info.SRI = sri
 		assetMap[relPath] = info
 	}
+
 
 	// 3. Remove unhashed original JS and map files
 	for _, info := range assetMap {

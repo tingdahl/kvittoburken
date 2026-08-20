@@ -41,8 +41,15 @@ pageManager.registerPage('chart-of-accounts-panel', async () => {
 
 pageManager.registerPage('transactions-panel', async () => {
     const { TransactionPage } = await import('./features/accounting/transactions_page.js');
-    return new TransactionPage(companyManager.getTransactionsManager());
+    return new TransactionPage(companyManager.getTransactionsManager(), pageManager);
 });
+
+
+pageManager.registerPage('add-transaction-panel', async () => {
+    const { AddTransactionPage } = await import('./features/accounting/add_transaction/add_transaction_page.js');
+    return new AddTransactionPage(companyManager, pageManager);
+});
+
 
 pageManager.registerPage(signInPanelId, async () => {
     const { SignInPanelHandler } = await import('./core/auth.js');

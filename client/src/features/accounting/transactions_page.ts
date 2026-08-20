@@ -1,17 +1,19 @@
 import { transactions } from "../../proto/compiled_proto.js";
-import { PanelHandler } from "../../core/pagemanager.js";
+import { PanelHandler, PageManager } from "../../core/pagemanager.js";
 import { dateStringFromDateNumber, getYearFromDateNumber, getCurrencyString } from "../../core/utils.js";
 import { TransactionManager } from "./transactions_manager.js";
 
 export class TransactionPage extends PanelHandler {
     private transactionManager: TransactionManager;
+    private pageManager?: PageManager;
     private yearSelect: HTMLSelectElement;
     private filterTextInput: HTMLInputElement;
     private transactionsTableBody: HTMLTableElement;
 
-    constructor(transactionManager: TransactionManager) {
+    constructor(transactionManager: TransactionManager, pageManager?: PageManager) {
         super('transactions-panel');
         this.transactionManager = transactionManager;
+        this.pageManager = pageManager;
         this.yearSelect = document.getElementById('transactions-year-select-dropdown') as HTMLSelectElement;
         this.filterTextInput = document.getElementById('transaction-filter-text-input') as HTMLInputElement;
         this.transactionsTableBody = document.getElementById('transactions-table') as HTMLTableElement;
@@ -22,7 +24,17 @@ export class TransactionPage extends PanelHandler {
 
         this.yearSelect.addEventListener('change', () => this.updateTransactionsTable());
         this.filterTextInput.addEventListener('input', () => this.updateTransactionsTable());
+
+        const createBtn = document.getElementById('create-transaction-button');
+        if (createBtn) {
+            createBtn.addEventListener('click', () => {
+                if (this.pageManager) {
+                    this.pageManager.showPanel('add-transaction-panel');
+                }
+            });
+        }
     }
+
 
     async updateTransactionsTable() {
         const year = Number.parseInt(this.yearSelect.value);
@@ -54,9 +66,13 @@ export class TransactionPage extends PanelHandler {
 
             let amount: number = 0;
             const columns = transaction.columns || {};
+            const accountNums: number[] = [];
 
-            for (const value of Object.values(columns)) {
+            for (const [accountNumStr, value] of Object.entries(columns)) {
                 const valNum = typeof value === 'number' ? value : (value as any).toNumber();
+                if (valNum !== 0) {
+                    accountNums.push(Number.parseInt(accountNumStr));
+                }
                 if (valNum > 0) {
                     amount += valNum;
                 }
@@ -65,9 +81,17 @@ export class TransactionPage extends PanelHandler {
             const amountCell = row.insertCell();
             amountCell.textContent = getCurrencyString(amount);
 
-            // Add empty cell for Account column or let it display the main account if any
+            // Display account numbers: <Account 1>, <Account 2> or <Account 1>, <Account 2>... if more than 2
+            accountNums.sort((a, b) => a - b);
+            let accountsSummary = '';
+            if (accountNums.length <= 2) {
+                accountsSummary = accountNums.join(', ');
+            } else {
+                accountsSummary = `${accountNums.slice(0, 2).join(', ')}...`;
+            }
+
             const accountCell = row.insertCell();
-            accountCell.textContent = ''; // Filled in detail foldout, or left blank in table summary
+            accountCell.textContent = accountsSummary;
 
             // Add click listener to toggle detail foldout
             row.addEventListener('click', () => this.toggleDetailRow(row, transaction));
@@ -136,11 +160,12 @@ export class TransactionPage extends PanelHandler {
                 splitRowsHtml += `
                     <tr>
                         <td><strong>${accountNum}</strong> - ${accountName}</td>
-                        <td>${debitText}</td>
-                        <td>${creditText}</td>
+                        <td style="text-align: right;">${debitText}</td>
+                        <td style="text-align: right;">${creditText}</td>
                     </tr>
                 `;
             }
+
 
             detailCell.innerHTML = `
                 <div class="transaction-detail-container">

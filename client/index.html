@@ -31,6 +31,9 @@
                         <li class="sidebar-item">
                             <a href="#" page="transactions-panel" data-i18n="TRANSACTIONS">Transactions</a>
                         </li>
+                        <li class="sidebar-item">
+                            <a href="#" page="add-transaction-panel" data-i18n="ADD_TRANSACTION">Add Transaction</a>
+                        </li>
                     </ul>
                 </li>
                 <li class="sidebar-category" role="treeitem" id="settings-category">
@@ -68,18 +71,30 @@
         <div id="company-summary-panel" style="display: none;">
             <h1 data-i18n="COMPANY_SUMMARY">Company Summary</h1>
         </div>
+        <div id="add-transaction-panel" style="display: none;">
+            <h1 data-i18n="ADD_TRANSACTION">Add Transaction</h1>
+        </div>
         <div id="transactions-panel" style="display: none;">
-            <h1 data-i18n="TRANSACTIONS">Transactions</h1>
-            <select id="transactions-year-select-dropdown"></select>
-            <input id="transaction-filter-text-input" type="text" placeholder="Filter">
+            <div class="panel-header-row">
+                <h1 data-i18n="TRANSACTIONS">Transactions</h1>
+                <button type="button" id="create-transaction-button" class="btn btn-primary">
+                    <span class="btn-icon">+</span> <span data-i18n="ADD_TRANSACTION">Add Transaction</span>
+                </button>
+            </div>
+            <div class="transactions-controls">
+                <select id="transactions-year-select-dropdown"></select>
+                <input id="transaction-filter-text-input" type="text" placeholder="Filter">
+            </div>
             <table>
+
                 <thead>
                     <tr>
                         <th data-i18n="DATE">Date</th>
                         <th data-i18n="DESCRIPTION">Description</th>
                         <th data-i18n="AMOUNT">Amount</th>
-                        <th data-i18n="ACCOUNT">Account</th>
+                        <th data-i18n="ACCOUNTS">Accounts</th>
                     </tr>
+
                 </thead>
                 <tbody id="transactions-table">
                 </tbody>

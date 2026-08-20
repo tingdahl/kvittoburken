@@ -1,13 +1,7 @@
-import { PanelHandler } from "./pagemanager.js";
 import { companies, common } from "./compiled_proto.js";
 import { I18n } from "./i18n.js";
-import { CompanySelectionPage } from "./companyselectionpage.js";
-import { CompanySettingsPage } from "./companysettingspage.js";
-import { TransactionManager, TransactionPage } from "./transactions.js";
-import { ChartOfAccounts, ChartOfAccountsPage } from "./accounts.js";
-
-export { CompanySelectionPage } from "./companyselectionpage.js";
-export { CompanySettingsPage } from "./companysettingspage.js";
+import { TransactionManager } from "./transactions.js";
+import { ChartOfAccounts } from "./accounts.js";
 
 export class CompanyManager {
     public readonly companySummaryPanelId = 'company-summary-panel';
@@ -15,10 +9,6 @@ export class CompanyManager {
     public readonly selectCompanyPanelId = 'select-company-panel';
     public getToken: () => Promise<string | null>;
     private cachedCompanies: companies.ICompanyProtoRow[] | null = null;
-    public selectionPage: PanelHandler;
-    public settingsPage: CompanySettingsPage;
-    public chartOfAccountsPage: ChartOfAccountsPage;
-    public transactionsPage: TransactionPage;
     private onCompanyChangedCallback: (companyId: string) => void;
     private companyDetails: companies.ICompanyProtoRow | null = null;
     private transactions: TransactionManager | null = null;
@@ -30,10 +20,6 @@ export class CompanyManager {
     ) {
         this.getToken = getToken;
         this.onCompanyChangedCallback = onCompanySelected;
-        this.selectionPage = new CompanySelectionPage(this);
-        this.settingsPage = new CompanySettingsPage(this);
-        this.chartOfAccountsPage = new ChartOfAccountsPage(this);
-        this.transactionsPage = new TransactionPage(this.getTransactionsManager());
     }
 
     public selectCompany(companyId: string): void {

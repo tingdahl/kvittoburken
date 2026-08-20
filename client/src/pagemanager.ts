@@ -13,32 +13,111 @@ export class PanelHandler {
     }
 }
 
+export type PanelLoader = () => Promise<PanelHandler>;
+
+interface PanelEntry {
+    loader?: PanelLoader;
+    instance?: PanelHandler;
+    isInitialized: boolean;
+    loadPromise?: Promise<PanelHandler>;
+}
+
 export class PageManager {
     parentElementId: string;
-    panels: PanelHandler[];
+    private panels: Map<string, PanelEntry>;
+    private activePanelId: string | null = null;
     public onPanelShown?: (id: string) => void;
 
     constructor(parentElementId: string) {
         this.parentElementId = parentElementId;
-        this.panels = [];
+        this.panels = new Map();
     }
 
-    async init(): Promise<void[]> {
-        const initPromise = this.panels.map(item => item.init())
-        return Promise.all(initPromise);
-    }
-
+    /**
+     * Registers a pre-instantiated panel handler.
+     */
     addPanel(panel: PanelHandler): void {
-        this.panels.push(panel);
+        this.panels.set(panel.id, {
+            instance: panel,
+            isInitialized: false,
+        });
     }
 
-    showPanel(id: string): void {
-        this.panels.forEach((panel) => {
-            if (panel.id === id) {
-                panel.refresh();
-            }
+    /**
+     * Registers a lazily loaded panel with a loader function that imports and instantiates the panel.
+     */
+    registerPage(id: string, loader: PanelLoader): void {
+        this.panels.set(id, {
+            loader,
+            isInitialized: false,
         });
+    }
 
+    /**
+     * Initializes any pre-instantiated panels that have been added via addPanel.
+     * Lazy panels will be initialized on first demand in showPanel.
+     */
+    async init(): Promise<void> {
+        const initPromises: Promise<void>[] = [];
+        for (const entry of this.panels.values()) {
+            if (entry.instance && !entry.isInitialized) {
+                entry.isInitialized = true;
+                initPromises.push(entry.instance.init());
+            }
+        }
+        await Promise.all(initPromises);
+    }
+
+    /**
+     * Shows the specified panel by ID, loading and initializing its module if needed.
+     */
+    async showPanel(id: string): Promise<void> {
+        this.activePanelId = id;
+        const entry = this.panels.get(id);
+
+        if (!entry) {
+            console.warn(`PageManager: No panel registered with ID "${id}"`);
+            this.updateDomVisibility(id);
+            if (this.onPanelShown) {
+                this.onPanelShown(id);
+            }
+            return;
+        }
+
+        try {
+            // Load instance if not yet instantiated
+            if (!entry.instance) {
+                if (!entry.loader) {
+                    throw new Error(`PageManager: Panel "${id}" has neither an instance nor a loader`);
+                }
+                if (!entry.loadPromise) {
+                    entry.loadPromise = entry.loader();
+                }
+                entry.instance = await entry.loadPromise;
+            }
+
+            // Initialize once if not already initialized
+            if (!entry.isInitialized) {
+                entry.isInitialized = true;
+                await entry.instance.init();
+            }
+
+            // Refresh panel data/UI
+            await entry.instance.refresh();
+
+            // Guard against race conditions (user clicked another tab while loading)
+            if (this.activePanelId === id) {
+                this.updateDomVisibility(id);
+                if (this.onPanelShown) {
+                    this.onPanelShown(id);
+                }
+            }
+        } catch (error) {
+            console.error(`PageManager: Failed to show panel "${id}":`, error);
+        }
+    }
+
+    private updateDomVisibility(id: string): void {
         const parentElement = document.getElementById(this.parentElementId);
         if (parentElement) {
             for (const child of parentElement.children) {
@@ -51,10 +130,6 @@ export class PageManager {
             }
         } else {
             console.error(`PageManager: Could not find parent element with ID ${this.parentElementId}`);
-        }
-
-        if (this.onPanelShown) {
-            this.onPanelShown(id);
         }
     }
 }

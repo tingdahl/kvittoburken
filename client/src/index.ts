@@ -3,7 +3,7 @@ import { I18n } from "./i18n.js";
 import { MenuManager } from "./menu.js";
 import { PageManager } from "./pagemanager.js";
 import { HeaderHandler } from "./header.js";
-import { AuthManager, SignInPanelHandler } from "./auth.js";
+import { AuthManager } from "./auth.js";
 import { CompanyManager } from "./company.js";
 import { setupProtoLogging } from "./proto_logger.js";
 
@@ -23,13 +23,35 @@ const pageManager = new PageManager('main-content');
 const menuManager = new MenuManager();
 const headerHandler = new HeaderHandler(authManager, companyManager, pageManager);
 
+// Register pages with lazy loading
+pageManager.registerPage('select-company-panel', async () => {
+    const { CompanySelectionPage } = await import('./companyselectionpage.js');
+    return new CompanySelectionPage(companyManager);
+});
 
-const signInPanelHandler = new SignInPanelHandler();
-pageManager.addPanel(signInPanelHandler);
+pageManager.registerPage('company-settings-panel', async () => {
+    const { CompanySettingsPage } = await import('./companysettingspage.js');
+    return new CompanySettingsPage(companyManager);
+});
+
+pageManager.registerPage('chart-of-accounts-panel', async () => {
+    const { ChartOfAccountsPage } = await import('./accounts.js');
+    return new ChartOfAccountsPage(companyManager);
+});
+
+pageManager.registerPage('transactions-panel', async () => {
+    const { TransactionPage } = await import('./transactions.js');
+    return new TransactionPage(companyManager.getTransactionsManager());
+});
+
+pageManager.registerPage(signInPanelId, async () => {
+    const { SignInPanelHandler } = await import('./auth.js');
+    return new SignInPanelHandler();
+});
 
 function showError(msg?: string): void {
     document.getElementById('loading-state')!.style.display = 'none';
-    const el = document.getElementById('error-state')!
+    const el = document.getElementById('error-state')!;
     if (msg) {
         const p = el.querySelector('p');
         if (p) p.textContent = msg;
@@ -96,15 +118,6 @@ function companySelectionChanged(companyId: string): void {
     headerHandler.refresh();
 }
 
-
 async function getToken(): Promise<string | null> {
     return await authManager.getIdToken();
 }
-
-
-
-
-pageManager.addPanel(companyManager.selectionPage);
-pageManager.addPanel(companyManager.settingsPage);
-pageManager.addPanel(companyManager.chartOfAccountsPage);
-pageManager.addPanel(companyManager.transactionsPage);

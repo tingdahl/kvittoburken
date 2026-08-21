@@ -105,5 +105,14 @@
     "ERROR_AMOUNT_REQUIRED": "Antingen debet eller kredit måste anges (större än 0).",
     "ERROR_NOT_BALANCED": "Verifikationen är inte i balans. Debet och kredit måste vara lika stora.",
     "SEARCH_ACCOUNT_PLACEHOLDER": "Sök konto (nr, namn, beskrivning)...",
-    "NO_MATCHING_ACCOUNTS": "Inga matchande konton"
+    "NO_MATCHING_ACCOUNTS": "Inga matchande konton",
+
+    "INITIAL_BALANCE": "Ingående balans",
+    "INITIAL_BALANCE_SUBTITLE": "Ange eller redigera företagets ingående kontosaldon.",
+    "INITIAL_BALANCE_WARNING_TITLE": "Viktig information om ingående balans",
+    "INITIAL_BALANCE_WARNING_TEXT": "Ingående balans representerar företagets startvärden. Ändringar här påverkar alla balans- och resultatrapporter genomgående.",
+    "INITIAL_BALANCE_SAVE_CONFIRM": "Vill du spara denna ingående balans?",
+    "INITIAL_BALANCE_MODIFY_CONFIRM": "Varning: Att ändra den ingående balansen ändrar startvärdena för hela bokföringen. Vill du fortsätta och spara ändringarna?",
+    "SAVE_INITIAL_BALANCE": "Spara ingående balans",
+    "INITIAL_BALANCE_SAVED_SUCCESS": "Ingående balans har sparats framgångsrikt!"
 }

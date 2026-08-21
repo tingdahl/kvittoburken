@@ -1034,6 +1034,46 @@ tr:hover td {
     text-align: center;
 }
 
+/* Warning Banner for Transaction Editor */
+.editor-warning-banner {
+    background: rgba(234, 179, 8, 0.12);
+    border: 1px solid rgba(234, 179, 8, 0.35);
+    border-radius: 0.5rem;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+    color: #fef08a;
+}
+
+.warning-banner-content {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+}
+
+.warning-banner-content .warning-icon {
+    font-size: 1.35rem;
+    line-height: 1;
+}
+
+.warning-banner-content strong {
+    display: block;
+    font-size: 0.95rem;
+    color: #fde047;
+    margin-bottom: 0.25rem;
+}
+
+.warning-banner-content p {
+    font-size: 0.85rem;
+    color: #fef9c3;
+    line-height: 1.4;
+    margin: 0;
+}
+
+.initial-balance-editor-container {
+    margin-top: 1rem;
+}
+
+
 
 
 

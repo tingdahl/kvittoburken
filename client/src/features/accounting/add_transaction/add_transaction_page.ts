@@ -200,10 +200,11 @@ export class AddTransactionPage extends PanelHandler {
 
         try {
             const txManager = this.companyManager.getTransactionsManager();
-            await txManager.createTransaction(this.draft);
+            await txManager.createTransactions([this.draft]);
 
             this.showStatus(I18n.t('TRANSACTION_SAVED_SUCCESS'), false);
             this.draft.reset();
+
 
             // Redirect back to transactions panel after short delay
             setTimeout(() => {

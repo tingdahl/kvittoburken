@@ -65,4 +65,58 @@ export class TransactionDraft {
         }
         return cols;
     }
+
+    clone(): TransactionDraft {
+        const copy = new TransactionDraft();
+        copy.date = this.date;
+        copy.description = this.description;
+        copy.mutations = this.mutations.map(m => ({ ...m }));
+        return copy;
+    }
+
+    static fromProto(row: import("../../../proto/compiled_proto.js").transactions.ITransactionRowProto): TransactionDraft {
+        const draft = new TransactionDraft();
+        draft.description = row.description || '';
+
+        if (row.dateId && row.dateId > 0) {
+            const dateStr = String(row.dateId);
+            if (dateStr.length === 8) {
+                const year = dateStr.substring(0, 4);
+                const month = dateStr.substring(4, 6);
+                const day = dateStr.substring(6, 8);
+                draft.date = `${year}-${month}-${day}`;
+            }
+        } else {
+            draft.date = '';
+        }
+
+        draft.mutations = [];
+        if (row.columns) {
+            for (const [accountStr, val] of Object.entries(row.columns)) {
+                const accNum = parseInt(accountStr, 10);
+                if (!isNaN(accNum)) {
+                    const amount = Number(val);
+                    draft.mutations.push({
+                        id: crypto.randomUUID(),
+                        accountNumber: accNum,
+                        debit: amount > 0 ? amount : 0,
+                        credit: amount < 0 ? -amount : 0
+                    });
+                }
+            }
+        }
+
+        // Ensure at least 2 rows
+        while (draft.mutations.length < 2) {
+            draft.mutations.push({
+                id: crypto.randomUUID(),
+                accountNumber: null,
+                debit: 0,
+                credit: 0
+            });
+        }
+
+        return draft;
+    }
 }
+

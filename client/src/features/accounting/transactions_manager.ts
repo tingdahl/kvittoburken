@@ -4,15 +4,17 @@ import type { CompanyManager } from "../company/company_manager.js";
 
 export class TransactionManager {
     private cache: transactions.ITransactionRowProto[] | null = null;
+    private initialBalanceCache: transactions.ITransactionRowProto | null = null;
     public companyManager: CompanyManager;
 
     constructor(companyManager: CompanyManager) {
-        this.cache = [];
+        this.cache = null;
+        this.initialBalanceCache = null;
         this.companyManager = companyManager;
     }
 
     async getTransactions(forceRefresh: boolean = false): Promise<transactions.ITransactionRowProto[]> {
-        if (this.cache && !forceRefresh) {
+        if (this.cache !== null && !forceRefresh) {
             return this.cache;
         }
 
@@ -20,7 +22,16 @@ export class TransactionManager {
         return this.cache || [];
     }
 
-    async createTransaction(draft: import("./add_transaction/transaction_draft.js").TransactionDraft): Promise<void> {
+    async getInitialBalance(forceRefresh: boolean = false): Promise<transactions.ITransactionRowProto | null> {
+        if (this.cache !== null && !forceRefresh) {
+            return this.initialBalanceCache;
+        }
+
+        await this.fetchTransactions();
+        return this.initialBalanceCache;
+    }
+
+    async createTransactions(drafts: import("./add_transaction/transaction_draft.js").TransactionDraft[]): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
             throw new Error("No company selected");
@@ -29,15 +40,16 @@ export class TransactionManager {
         const headers = await this.companyManager.setAuthorizationHeaders({});
         headers['Content-Type'] = 'application/x-protobuf';
 
-        const rowMsg = transactions.TransactionRowProto.create({
+        const rows = drafts.map(draft => transactions.TransactionRowProto.create({
             dateId: draft.getDateId(),
             description: draft.description,
             columns: draft.toColumnsMap()
-        });
+        }));
 
-        const encoded = transactions.TransactionRowProto.encode(rowMsg).finish();
+        const tableMsg = transactions.TransactionTableProto.create({ rows });
+        const encoded = transactions.TransactionTableProto.encode(tableMsg).finish();
 
-        const response = await fetch(`/api/v1/companies/${companyId}/transaction`, {
+        const response = await fetch(`/api/v1/companies/${companyId}/transactions`, {
             method: 'POST',
             headers,
             body: encoded.slice().buffer as ArrayBuffer
@@ -55,11 +67,52 @@ export class TransactionManager {
             throw new Error(errorMsg);
         }
 
-        await this.getTransactions(true);
+        await this.fetchTransactions();
+    }
+
+
+    async saveInitialBalance(draft: import("./add_transaction/transaction_draft.js").TransactionDraft): Promise<void> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) {
+            throw new Error("No company selected");
+        }
+
+        const headers = await this.companyManager.setAuthorizationHeaders({});
+        headers['Content-Type'] = 'application/x-protobuf';
+
+        const rowMsg = transactions.TransactionRowProto.create({
+            transactionId: 0,
+            dateId: 0,
+            description: draft.description || "Ingående balans",
+            columns: draft.toColumnsMap()
+        });
+
+        const encoded = transactions.TransactionRowProto.encode(rowMsg).finish();
+
+        const response = await fetch(`/api/v1/companies/${companyId}/transaction/0`, {
+            method: 'PUT',
+            headers,
+            body: encoded.slice().buffer as ArrayBuffer
+        });
+
+        if (!response.ok) {
+            let errorMsg = `Server error: ${response.status} ${response.statusText}`;
+            try {
+                const text = await response.text();
+                if (text) {
+                    const parsed = JSON.parse(text);
+                    if (parsed.error) errorMsg = parsed.error;
+                }
+            } catch (_) {}
+            throw new Error(errorMsg);
+        }
+
+        await this.fetchTransactions();
     }
 
     async fetchTransactions() {
         this.cache = [];
+        this.initialBalanceCache = null;
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) return;
 
@@ -70,11 +123,14 @@ export class TransactionManager {
 
             const decoded = transactions.TransactionTableProto.decode(payload);
             this.cache = decoded.rows || [];
+            this.initialBalanceCache = decoded.initialBalance || null;
         } catch (error) {
             console.error("Failed to fetch transactions:", error);
             this.cache = [];
+            this.initialBalanceCache = null;
         }
     }
 }
+
 
 

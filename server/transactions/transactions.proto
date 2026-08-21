@@ -20,7 +20,10 @@ message TransactionRowProto {
 
 message TransactionTableProto {
   repeated TransactionRowProto rows = 1;
+  TransactionRowProto initial_balance = 2;
 }
+
+
 
 message AccountProto {
     int64 created_at_unix_ms = 1;

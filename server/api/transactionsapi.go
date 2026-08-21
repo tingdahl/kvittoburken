@@ -5,7 +5,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"bokforing/companies"
 	"bokforing/storage"
@@ -16,21 +15,13 @@ import (
 )
 
 func HandleTransactionRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler) {
-	// Create transaction
-	mux.Handle("POST /api/v1/companies/{compid}/transaction", middleware(http.HandlerFunc(handleCreateTransaction)))
+	// Create transactions (batch)
+	mux.Handle("POST /api/v1/companies/{compid}/transactions", middleware(http.HandlerFunc(handleCreateTransactions)))
+	mux.Handle("PUT /api/v1/companies/{compid}/transaction/{transactionid}", middleware(http.HandlerFunc(handleUpdateTransaction)))
 
-	mux.Handle("DELETE /api/v1/companies/{compid}/transaction/{transactionid}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotImplemented)
-		w.Write([]byte(`{"error": "Not implemented"}`))
-	})))
-	mux.Handle("PUT /api/v1/companies/{compid}/transaction/{transactionid}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotImplemented)
-		w.Write([]byte(`{"error": "Not implemented"}`))
-	})))
 
 	mux.Handle("POST /api/v1/companies/{compid}/account", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotImplemented)
 		w.Write([]byte(`{"error": "Not implemented"}`))
@@ -105,7 +96,7 @@ func handleGetAccountsFile(w http.ResponseWriter, r *http.Request) {
 	handleGetFile(companies.AccountsObjectName, w, r)
 }
 
-func handleCreateTransaction(w http.ResponseWriter, r *http.Request) {
+func handleCreateTransactions(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user := users.GetUser(ctx)
 	if user == nil {
@@ -129,69 +120,100 @@ func handleCreateTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var req transactions.TransactionTableProto
+	if err := proto.Unmarshal(body, &req); err != nil {
+		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
+		return
+	}
+
+	txDoc := transactions.CreateTransactionsClient(ctx, compid)
+	createdRows, err := txDoc.AddTransactionRows(ctx, req.Rows, user.ID)
+	if err != nil {
+		if WriteDomainValidationError(w, err) {
+			return
+		}
+		slog.Error("Failed to add transaction rows", "company_id", compid, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	resp := &transactions.TransactionTableProto{
+		Rows: createdRows,
+	}
+
+	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.WriteHeader(http.StatusCreated)
+	data, err := proto.Marshal(resp)
+	if err != nil {
+		slog.Error("Failed to marshal created transactions response", "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	w.Write(data)
+}
+
+
+func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+	user := users.GetUser(ctx)
+	if user == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	compid, ok := GetCompanyID(w, r)
+	if !ok {
+		return
+	}
+
+	if !user.MayWriteCompany(compid) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
+	txID, ok := GetTransactionID(w, r)
+	if !ok {
+		return
+	}
+
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "Failed to read request body", http.StatusInternalServerError)
+		return
+	}
+
 	var req transactions.TransactionRowProto
 	if err := proto.Unmarshal(body, &req); err != nil {
 		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
 		return
 	}
 
-	// Validate date
-	if req.DateId <= 0 {
-		WriteValidationError(w, "ERROR_DATE_REQUIRED", "Transaction date is required")
-		return
-	}
-	if _, err := transactions.DateIntToTime(req.DateId); err != nil {
-		WriteValidationError(w, "ERROR_INVALID_DATE", "Invalid transaction date")
-		return
-	}
-
-	// Validate description
-	desc := strings.TrimSpace(req.Description)
-	if desc == "" {
-		WriteValidationError(w, "ERROR_DESCRIPTION_REQUIRED", "Description is required")
-		return
-	}
-
-	// Validate columns
-	if len(req.Columns) < 2 {
-		WriteValidationError(w, "ERROR_MIN_ROWS_REQUIRED", "Transaction requires at least two account splits")
-		return
-	}
-
-	var sum int64 = 0
-	nonZeroCount := 0
-	for _, val := range req.Columns {
-		if val != 0 {
-			nonZeroCount++
-			sum += val
+	if txID == transactions.InitialBalanceTransactionID {
+		txDoc := transactions.CreateTransactionsClient(ctx, compid)
+		savedRow, err := txDoc.SetInitialBalance(ctx, &req, user.ID)
+		if err != nil {
+			if WriteDomainValidationError(w, err) {
+				return
+			}
+			slog.Error("Failed to update initial balance", "company_id", compid, "error", err)
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			return
 		}
-	}
 
-	if nonZeroCount < 2 {
-		WriteValidationError(w, "ERROR_MIN_ROWS_REQUIRED", "Transaction requires at least two non-zero account splits")
+		w.Header().Set("Content-Type", "application/x-protobuf")
+		data, err := proto.Marshal(savedRow)
+		if err != nil {
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			return
+		}
+		w.Write(data)
 		return
 	}
 
-	if sum != 0 {
-		WriteValidationError(w, "ERROR_NOT_BALANCED", "Transaction debits and credits must be balanced")
-		return
-	}
-
-	txDoc := transactions.CreateTransactions(ctx, compid)
-	createdRow, err := txDoc.AddTransactionRow(ctx, &req, user.ID)
-	if err != nil {
-		slog.Error("Failed to add transaction row", "company_id", compid, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/x-protobuf")
-	w.WriteHeader(http.StatusCreated)
-	data, err := proto.Marshal(createdRow)
-	if err != nil {
-		slog.Error("Failed to marshal created transaction", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-	w.Write(data)
+	// Not the initial balance transaction - will not be implemented (yet). Transactions are normally write once
+	// only.
+	w.WriteHeader(http.StatusNotImplemented)
+	w.Write([]byte(`{"error": "Not implemented"}`))
 }
+

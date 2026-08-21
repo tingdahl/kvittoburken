@@ -50,8 +50,14 @@ pageManager.registerPage('add-transaction-panel', async () => {
     return new AddTransactionPage(companyManager, pageManager);
 });
 
+pageManager.registerPage('initial-balance-panel', async () => {
+    const { InitialBalancePage } = await import('./features/accounting/initial_balance/initial_balance_page.js');
+    return new InitialBalancePage(companyManager, pageManager);
+});
+
 
 pageManager.registerPage(signInPanelId, async () => {
+
     const { SignInPanelHandler } = await import('./core/auth.js');
     return new SignInPanelHandler();
 });

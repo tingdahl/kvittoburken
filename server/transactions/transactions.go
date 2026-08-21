@@ -13,7 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func CreateTransactions(ctx context.Context, companyId string) *Transactions {
+func CreateTransactionsClient(ctx context.Context, companyId string) *Transactions {
 	var transactions Transactions
 	client, err := storage.NewStorageClient()
 	if err != nil {
@@ -42,62 +42,145 @@ func (t *Transactions) ReadFromProto(data []byte) error {
 	return proto.Unmarshal(data, &t.transactionsProto)
 }
 
+const InitialBalanceTransactionID int32 = 0
 
-// Stubs for fetching/adding etc.
-func (t *Transactions) GetAll() []*TransactionRowProto {
+// GetInitialBalance returns the company's initial account balance snapshot if set.
+func (t *Transactions) GetInitialBalance() *TransactionRowProto {
 	t.Rwlock.RLock()
 	defer t.Rwlock.RUnlock()
-	return t.transactionsProto.Rows
+	if t.transactionsProto.InitialBalance == nil {
+		return nil
+	}
+	return proto.Clone(t.transactionsProto.InitialBalance).(*TransactionRowProto)
 }
 
-func (t *Transactions) AddTransactionRow(ctx context.Context, rowProto *TransactionRowProto, userId string) (*TransactionRowProto, error) {
-	var createdRow *TransactionRowProto
+// GetTransactionByID retrieves a transaction by ID. If ID is 0, it retrieves the initial balance.
+func (t *Transactions) GetTransactionByID(transactionID int32) *TransactionRowProto {
+	t.Rwlock.RLock()
+	defer t.Rwlock.RUnlock()
+	if transactionID == InitialBalanceTransactionID {
+		if t.transactionsProto.InitialBalance == nil {
+			return nil
+		}
+		return proto.Clone(t.transactionsProto.InitialBalance).(*TransactionRowProto)
+	}
+	for _, row := range t.transactionsProto.Rows {
+		if row.TransactionId == transactionID {
+			return proto.Clone(row).(*TransactionRowProto)
+		}
+	}
+	return nil
+}
+
+// SetInitialBalance sets or updates the company's initial account balance (ID = 0, Date = 0).
+func (t *Transactions) SetInitialBalance(ctx context.Context, initialBalance *TransactionRowProto, userId string) (*TransactionRowProto, error) {
+	if err := ValidateTransaction(initialBalance, true); err != nil {
+		return nil, err
+	}
+
+	var savedRow *TransactionRowProto
 	err := t.Update(ctx, func(msg proto.Message) error {
 		txProto := msg.(*TransactionTableProto)
 
-		// Figure out transactionID
-		date, err := DateIntToTime(rowProto.DateId)
-		if err != nil {
-			return err
-		}
-
-		year := date.Year()
-
-		highestNum := int16(0)
-		for _, existingTransaction := range txProto.Rows {
-			transactionDate, err := DateIntToTime(existingTransaction.DateId)
-			if err != nil {
-				continue
-			}
-
-			if transactionDate.Year() != year {
-				continue
-			}
-			transactionNumber := getTransactionNumber(existingTransaction.TransactionId)
-			if transactionNumber > highestNum {
-				highestNum = transactionNumber
-			}
-		}
-
 		now := time.Now().UnixMilli()
-		rowProto.TransactionId = getTransactionID(int16(year), highestNum+1)
-		rowProto.CreatedAtUnixMs = now
-		rowProto.UpdatedAtUnixMs = now
-		if userId != "" {
-			rowProto.CreatedBy = []byte(userId)
-			rowProto.ModifiedBy = []byte(userId)
+		initialBalance.TransactionId = InitialBalanceTransactionID
+		initialBalance.DateId = 0
+
+		if txProto.InitialBalance != nil && txProto.InitialBalance.CreatedAtUnixMs > 0 {
+			initialBalance.CreatedAtUnixMs = txProto.InitialBalance.CreatedAtUnixMs
+			initialBalance.CreatedBy = txProto.InitialBalance.CreatedBy
+		} else {
+			initialBalance.CreatedAtUnixMs = now
+			if userId != "" {
+				initialBalance.CreatedBy = []byte(userId)
+			}
 		}
 
-		createdRow = rowProto
-		txProto.Rows = append(txProto.Rows, rowProto)
+		initialBalance.UpdatedAtUnixMs = now
+		if userId != "" {
+			initialBalance.ModifiedBy = []byte(userId)
+		}
+
+		txProto.InitialBalance = initialBalance
+		savedRow = initialBalance
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	return createdRow, nil
+	return savedRow, nil
 }
+
+// GetAll returns all dated transactions (excluding the initial balance snapshot).
+func (t *Transactions) GetAll() []*TransactionRowProto {
+	t.Rwlock.RLock()
+	defer t.Rwlock.RUnlock()
+	return t.transactionsProto.Rows
+}
+
+// AddTransactionRows atomically validates and appends multiple dated transactions in a single storage commit.
+func (t *Transactions) AddTransactionRows(ctx context.Context, rowsProto []*TransactionRowProto, userId string) ([]*TransactionRowProto, error) {
+	if len(rowsProto) == 0 {
+		return nil, ErrNoTransactions
+	}
+
+	// 1. Validate ALL rows upfront before applying any changes
+	for _, row := range rowsProto {
+		if err := ValidateTransaction(row, false); err != nil {
+			return nil, err
+		}
+	}
+
+	var createdRows []*TransactionRowProto
+	err := t.Update(ctx, func(msg proto.Message) error {
+		txProto := msg.(*TransactionTableProto)
+		now := time.Now().UnixMilli()
+
+		for _, rowProto := range rowsProto {
+			date, err := DateIntToTime(rowProto.DateId)
+			if err != nil {
+				return err
+			}
+
+			year := date.Year()
+
+			highestNum := int16(0)
+			for _, existingTransaction := range txProto.Rows {
+				transactionDate, err := DateIntToTime(existingTransaction.DateId)
+				if err != nil {
+					continue
+				}
+
+				if transactionDate.Year() != year {
+					continue
+				}
+				transactionNumber := getTransactionNumber(existingTransaction.TransactionId)
+				if transactionNumber > highestNum {
+					highestNum = transactionNumber
+				}
+			}
+
+			rowProto.TransactionId = getTransactionID(int16(year), highestNum+1)
+			rowProto.CreatedAtUnixMs = now
+			rowProto.UpdatedAtUnixMs = now
+			if userId != "" {
+				rowProto.CreatedBy = []byte(userId)
+				rowProto.ModifiedBy = []byte(userId)
+			}
+
+			txProto.Rows = append(txProto.Rows, rowProto)
+			createdRows = append(createdRows, rowProto)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return createdRows, nil
+}
+
 
 // A Transaction ID is structured as: [Year][Number]
 // E.g., for year 2026 and number 1234, the ID is 20261234.
@@ -151,6 +234,3 @@ func TimeToDateInt(t time.Time) int {
 	dateInt, _ := strconv.Atoi(dateStr)
 	return dateInt
 }
-
-
-

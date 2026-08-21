@@ -1,0 +1,533 @@
+import { ChartOfAccounts } from "../accounts_manager.js";
+import { I18n } from "../../../core/i18n.js";
+import { TransactionDraft, AccountMutation } from "../add_transaction/transaction_draft.js";
+import { AccountCombobox, AccountItem } from "../add_transaction/account_combobox.js";
+
+export interface TransactionEditorOptions {
+    mode?: 'create' | 'initial_balance' | 'correction';
+    showDate?: boolean;               // default true
+    showDescription?: boolean;        // default true
+    defaultDescription?: string;       // e.g. "Ingående balans"
+    warningBannerHtml?: string;        // Optional alert HTML
+    renderFooter?: boolean;            // default true
+    saveButtonTextKey?: string;        // default 'BOOK_TRANSACTION'
+    cancelButtonTextKey?: string;      // default 'CANCEL'
+    allowCancel?: boolean;             // default true
+    beforeCommit?: (draft: TransactionDraft) => Promise<boolean>;
+    onSave?: (draft: TransactionDraft) => Promise<void>;
+    onCancel?: () => void;
+    onChange?: () => void;
+}
+
+export class TransactionEditor {
+    private chartOfAccounts: ChartOfAccounts;
+    private options: TransactionEditorOptions;
+    private container: HTMLElement | null = null;
+    private draft: TransactionDraft;
+    private accounts: AccountItem[] = [];
+    private accountsLoaded: boolean = false;
+    private comboboxes: AccountCombobox[] = [];
+
+    private dateInput: HTMLInputElement | null = null;
+    private descInput: HTMLInputElement | null = null;
+    private tbody: HTMLTableSectionElement | null = null;
+    private totalDebitEl: HTMLElement | null = null;
+    private totalCreditEl: HTMLElement | null = null;
+    private balanceBadgeEl: HTMLElement | null = null;
+    private saveButton: HTMLButtonElement | null = null;
+    private cancelButton: HTMLButtonElement | null = null;
+    private statusMessageEl: HTMLElement | null = null;
+
+    constructor(chartOfAccounts: ChartOfAccounts, draft: TransactionDraft, options: TransactionEditorOptions) {
+        this.chartOfAccounts = chartOfAccounts;
+        this.draft = draft;
+        this.options = {
+            showDate: true,
+            showDescription: true,
+            renderFooter: true,
+            allowCancel: true,
+            saveButtonTextKey: 'BOOK_TRANSACTION',
+            cancelButtonTextKey: 'CANCEL',
+            ...options
+        };
+
+        if (this.options.defaultDescription && !this.draft.description) {
+            this.draft.description = this.options.defaultDescription;
+        }
+    }
+
+
+    setDraft(draft: TransactionDraft): void {
+        this.draft = draft;
+        if (this.options.defaultDescription && !this.draft.description) {
+            this.draft.description = this.options.defaultDescription;
+        }
+        if (this.container) {
+            this.render();
+        }
+    }
+
+    getDraft(): TransactionDraft {
+        return this.draft;
+    }
+
+    async mount(container: HTMLElement): Promise<void> {
+        this.container = container;
+        if (!this.accountsLoaded) {
+            await this.loadAccounts();
+        }
+        this.render();
+    }
+
+    unmount(): void {
+        this.destroyComboboxes();
+        if (this.container) {
+            this.container.innerHTML = '';
+        }
+        this.container = null;
+    }
+
+    private destroyComboboxes(): void {
+        this.comboboxes.forEach(cb => cb.destroy());
+        this.comboboxes = [];
+    }
+
+    validate(): { valid: boolean; error?: string } {
+        if (!this.draft) {
+            return { valid: false, error: I18n.t('ERROR_INVALID_TRANSACTION') };
+        }
+
+        if (this.options.showDate) {
+            if (!this.draft.date || this.draft.getDateId() === 0) {
+                return { valid: false, error: I18n.t('ERROR_DATE_REQUIRED') };
+            }
+        }
+
+        if (this.options.showDescription) {
+            if (!this.draft.description || this.draft.description.trim() === '') {
+                return { valid: false, error: I18n.t('ERROR_DESCRIPTION_REQUIRED') };
+            }
+        }
+
+        const nonZeroMutations = this.draft.mutations.filter(m => (m.debit > 0 || m.credit > 0) && m.accountNumber);
+        if (nonZeroMutations.length < 2) {
+            return { valid: false, error: I18n.t('ERROR_MIN_ROWS_REQUIRED') };
+        }
+
+        for (let i = 0; i < this.draft.mutations.length; i++) {
+            const m = this.draft.mutations[i];
+            const rowNumber = i + 1;
+
+            if (m.debit > 0 || m.credit > 0 || m.accountNumber) {
+                if (!m.accountNumber) {
+                    return { valid: false, error: `${I18n.t('ROW')} ${rowNumber}: ${I18n.t('ERROR_ACCOUNT_REQUIRED')}` };
+                }
+
+                if ((m.debit <= 0 && m.credit <= 0) || (m.debit > 0 && m.credit > 0)) {
+                    return { valid: false, error: `${I18n.t('ROW')} ${rowNumber}: ${I18n.t('ERROR_AMOUNT_REQUIRED')}` };
+                }
+            }
+        }
+
+        if (!this.draft.isBalanced) {
+            return { valid: false, error: I18n.t('ERROR_NOT_BALANCED') };
+        }
+
+        return { valid: true };
+    }
+
+    private async loadAccounts(): Promise<void> {
+        try {
+            const accountsProto = await this.chartOfAccounts.getAccounts();
+            const list = accountsProto.accounts || [];
+            this.accounts = list
+                .filter(a => a.number !== null && a.number !== undefined && !a.disabled)
+                .map(a => ({
+                    number: a.number!,
+                    name: a.name || `Konto ${a.number}`,
+                    description: a.description || ''
+                }))
+                .sort((a, b) => a.number - b.number);
+            this.accountsLoaded = true;
+        } catch (e) {
+            console.error("Failed to load chart of accounts:", e);
+            this.accounts = [];
+        }
+    }
+
+    private render(): void {
+        if (!this.container) return;
+
+        this.destroyComboboxes();
+
+        const warningHtml = this.options.warningBannerHtml
+            ? `<div class="editor-warning-banner">${this.options.warningBannerHtml}</div>`
+            : '';
+
+        let metaGridHtml = '';
+        if (this.options.showDate || this.options.showDescription) {
+            metaGridHtml = `
+                <div class="transaction-meta-grid">
+                    ${this.options.showDate ? `
+                        <div class="form-group">
+                            <label for="tx-editor-date" data-i18n="TRANSACTION_DATE">${I18n.t('TRANSACTION_DATE')}</label>
+                            <input type="date" id="tx-editor-date" class="form-input" value="${this.draft.date}" />
+                        </div>
+                    ` : ''}
+                    ${this.options.showDescription ? `
+                        <div class="form-group flex-grow">
+                            <label for="tx-editor-desc" data-i18n="TRANSACTION_DESCRIPTION">${I18n.t('TRANSACTION_DESCRIPTION')}</label>
+                            <input type="text" id="tx-editor-desc" class="form-input" placeholder="${I18n.t('TRANSACTION_DESCRIPTION_PLACEHOLDER')}" value="${this.draft.description}" />
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+
+        this.container.innerHTML = `
+            <div class="transaction-editor-wrapper">
+                ${warningHtml}
+                ${metaGridHtml}
+
+                <div class="transaction-mutations-section">
+                    <table class="transaction-mutations-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 45%;" data-i18n="ACCOUNT">${I18n.t('ACCOUNT')}</th>
+                                <th style="width: 25%; text-align: right;" data-i18n="DEBIT">${I18n.t('DEBIT')}</th>
+                                <th style="width: 25%; text-align: right;" data-i18n="CREDIT">${I18n.t('CREDIT')}</th>
+                                <th style="width: 5%; text-align: center;"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="tx-editor-mutations-body"></tbody>
+                    </table>
+
+                    <div class="mutations-action-bar">
+                        <button type="button" id="tx-editor-add-row-btn" class="btn btn-secondary btn-sm">
+                            <span class="btn-icon">+</span> <span data-i18n="ADD_ROW">${I18n.t('ADD_ROW')}</span>
+                        </button>
+                    </div>
+                </div>
+
+                ${this.options.renderFooter ? `
+                    <div id="tx-editor-status-message" class="tx-status-message" style="display: none;"></div>
+
+                    <div class="transaction-footer-bar">
+                        <div class="transaction-totals-group">
+                            <div class="total-item">
+                                <span class="total-label" data-i18n="SUM_DEBIT">${I18n.t('SUM_DEBIT')}:</span>
+                                <span id="tx-editor-total-debit" class="total-value">0,00 kr</span>
+                            </div>
+                            <div class="total-item">
+                                <span class="total-label" data-i18n="SUM_CREDIT">${I18n.t('SUM_CREDIT')}:</span>
+                                <span id="tx-editor-total-credit" class="total-value">0,00 kr</span>
+                            </div>
+                            <div id="tx-editor-balance-badge" class="balance-badge unbalanced">
+                                <span class="badge-icon">●</span> <span class="badge-text">${I18n.t('UNBALANCED')}</span>
+                            </div>
+                        </div>
+
+                        <div class="transaction-actions-group">
+                            ${this.options.allowCancel ? `
+                                <button type="button" id="tx-editor-cancel-btn" class="btn btn-secondary">
+                                    ${I18n.t(this.options.cancelButtonTextKey || 'CANCEL')}
+                                </button>
+                            ` : ''}
+                            <button type="button" id="tx-editor-save-btn" class="btn btn-primary" disabled>
+                                ${I18n.t(this.options.saveButtonTextKey || 'BOOK_TRANSACTION')}
+                            </button>
+                        </div>
+                    </div>
+                ` : ''}
+            </div>
+        `;
+
+
+        this.bindElements();
+        this.attachEventListeners();
+        this.renderMutationRows();
+        this.updateSummary();
+    }
+
+    private bindElements(): void {
+        if (!this.container) return;
+
+        this.dateInput = this.container.querySelector('#tx-editor-date');
+        this.descInput = this.container.querySelector('#tx-editor-desc');
+        this.tbody = this.container.querySelector('#tx-editor-mutations-body');
+        this.totalDebitEl = this.container.querySelector('#tx-editor-total-debit');
+        this.totalCreditEl = this.container.querySelector('#tx-editor-total-credit');
+        this.balanceBadgeEl = this.container.querySelector('#tx-editor-balance-badge');
+        this.saveButton = this.container.querySelector('#tx-editor-save-btn');
+        this.cancelButton = this.container.querySelector('#tx-editor-cancel-btn');
+        this.statusMessageEl = this.container.querySelector('#tx-editor-status-message');
+    }
+
+    private attachEventListeners(): void {
+        if (!this.container) return;
+
+        if (this.dateInput) {
+            this.dateInput.addEventListener('change', () => {
+                this.draft.date = this.dateInput?.value || '';
+                this.notifyChange();
+            });
+        }
+
+        if (this.descInput) {
+            this.descInput.addEventListener('input', () => {
+                this.draft.description = this.descInput?.value || '';
+                this.notifyChange();
+            });
+        }
+
+        const addRowBtn = this.container.querySelector('#tx-editor-add-row-btn');
+        if (addRowBtn) {
+            addRowBtn.addEventListener('click', () => this.addNewRowWithAutoBalance());
+        }
+
+        if (this.cancelButton && this.options.onCancel) {
+            this.cancelButton.addEventListener('click', () => this.options.onCancel!());
+        }
+
+        if (this.saveButton) {
+            this.saveButton.addEventListener('click', () => this.handleSave());
+        }
+    }
+
+    private addNewRowWithAutoBalance(): void {
+        let suggestedDebit = 0;
+        let suggestedCredit = 0;
+
+        const diff = this.draft.balanceDiff;
+        if (diff > 0) {
+            suggestedCredit = diff;
+        } else if (diff < 0) {
+            suggestedDebit = -diff;
+        }
+
+        const newMutation: AccountMutation = {
+            id: crypto.randomUUID(),
+            accountNumber: null,
+            debit: suggestedDebit,
+            credit: suggestedCredit
+        };
+
+        this.draft.mutations.push(newMutation);
+        this.renderMutationRows();
+        this.notifyChange();
+    }
+
+    private renderMutationRows(): void {
+        if (!this.tbody) return;
+
+        this.destroyComboboxes();
+        this.tbody.innerHTML = '';
+
+        this.draft.mutations.forEach((mutation, index) => {
+            const row = document.createElement('tr');
+            row.className = 'mutation-row';
+            row.dataset.mutationId = mutation.id;
+
+            // 1. Account combobox selection cell
+            const accountCell = document.createElement('td');
+            const combobox = new AccountCombobox(
+                accountCell,
+                this.accounts,
+                mutation.accountNumber,
+                (accountNumber) => {
+                    mutation.accountNumber = accountNumber;
+                    this.notifyChange();
+                }
+            );
+            this.comboboxes.push(combobox);
+            row.appendChild(accountCell);
+
+            // 2. Debit input cell
+            const debitCell = document.createElement('td');
+            const debitInput = document.createElement('input');
+            debitInput.type = 'text';
+            debitInput.className = 'form-input mutation-amount-input text-right';
+            debitInput.placeholder = '0,00';
+            debitInput.value = mutation.debit > 0 ? this.formatOren(mutation.debit) : '';
+
+            debitInput.addEventListener('focus', () => {
+                if (mutation.debit === 0 && mutation.credit === 0) {
+                    const diff = this.draft.balanceDiff;
+                    if (diff < 0) {
+                        debitInput.value = this.formatOren(-diff);
+                        mutation.debit = -diff;
+                        this.notifyChange();
+                    }
+                }
+            });
+
+            debitInput.addEventListener('input', () => {
+                const parsed = this.parseOren(debitInput.value);
+                mutation.debit = parsed;
+                if (parsed > 0) {
+                    mutation.credit = 0;
+                    creditInput.value = '';
+                }
+                this.notifyChange();
+            });
+            debitCell.appendChild(debitInput);
+            row.appendChild(debitCell);
+
+            // 3. Credit input cell
+            const creditCell = document.createElement('td');
+            const creditInput = document.createElement('input');
+            creditInput.type = 'text';
+            creditInput.className = 'form-input mutation-amount-input text-right';
+            creditInput.placeholder = '0,00';
+            creditInput.value = mutation.credit > 0 ? this.formatOren(mutation.credit) : '';
+
+            creditInput.addEventListener('focus', () => {
+                if (mutation.credit === 0 && mutation.debit === 0) {
+                    const diff = this.draft.balanceDiff;
+                    if (diff > 0) {
+                        creditInput.value = this.formatOren(diff);
+                        mutation.credit = diff;
+                        this.notifyChange();
+                    }
+                }
+            });
+
+            creditInput.addEventListener('input', () => {
+                const parsed = this.parseOren(creditInput.value);
+                mutation.credit = parsed;
+                if (parsed > 0) {
+                    mutation.debit = 0;
+                    debitInput.value = '';
+                }
+                this.notifyChange();
+            });
+            creditCell.appendChild(creditInput);
+            row.appendChild(creditCell);
+
+            // 4. Action delete cell
+            const actionCell = document.createElement('td');
+            actionCell.className = 'text-center';
+            const deleteBtn = document.createElement('button');
+            deleteBtn.type = 'button';
+            deleteBtn.className = 'btn-icon-danger';
+            deleteBtn.innerHTML = '&times;';
+            deleteBtn.title = I18n.t('DELETE_ROW');
+            deleteBtn.disabled = this.draft.mutations.length <= 2;
+
+            deleteBtn.addEventListener('click', () => {
+                if (this.draft.mutations.length <= 2) return;
+                this.draft.mutations.splice(index, 1);
+                this.renderMutationRows();
+                this.notifyChange();
+            });
+            actionCell.appendChild(deleteBtn);
+            row.appendChild(actionCell);
+
+            this.tbody!.appendChild(row);
+        });
+    }
+
+    private updateSummary(): void {
+        const totalDebitKr = (this.draft.totalDebit / 100).toFixed(2).replace('.', ',');
+        const totalCreditKr = (this.draft.totalCredit / 100).toFixed(2).replace('.', ',');
+
+        if (this.totalDebitEl) {
+            this.totalDebitEl.textContent = `${totalDebitKr} kr`;
+        }
+
+        if (this.totalCreditEl) {
+            this.totalCreditEl.textContent = `${totalCreditKr} kr`;
+        }
+
+        const validation = this.validate();
+        const isBalanced = this.draft.isBalanced;
+
+        if (this.balanceBadgeEl) {
+            if (isBalanced) {
+                this.balanceBadgeEl.className = 'balance-badge balanced';
+                this.balanceBadgeEl.innerHTML = `<span class="badge-icon">✓</span> <span class="badge-text">${I18n.t('BALANCED')}</span>`;
+            } else {
+                const diffKr = Math.abs(this.draft.balanceDiff / 100).toFixed(2).replace('.', ',');
+                this.balanceBadgeEl.className = 'balance-badge unbalanced';
+                this.balanceBadgeEl.innerHTML = `<span class="badge-icon">!</span> <span class="badge-text">${I18n.t('DIFF')}: ${diffKr} kr</span>`;
+            }
+        }
+
+        if (this.saveButton) {
+            this.saveButton.disabled = !validation.valid;
+        }
+    }
+
+    private async handleSave(): Promise<void> {
+        const validation = this.validate();
+        if (!validation.valid) {
+            this.showStatus(validation.error || I18n.t('ERROR_INVALID_TRANSACTION'), true);
+            return;
+        }
+
+        if (this.options.beforeCommit) {
+            const proceed = await this.options.beforeCommit(this.draft);
+            if (!proceed) {
+                return;
+            }
+        }
+
+        if (this.saveButton) {
+            this.saveButton.disabled = true;
+            this.saveButton.textContent = I18n.t('SAVING');
+        }
+
+        try {
+            this.clearStatus();
+            if (this.options.onSave) {
+                await this.options.onSave(this.draft);
+            }
+            if (this.saveButton) {
+                this.saveButton.disabled = false;
+                this.saveButton.textContent = I18n.t(this.options.saveButtonTextKey || 'BOOK_TRANSACTION');
+            }
+        } catch (error: any) {
+            console.error("Failed to save transaction in editor:", error);
+            this.showStatus(error?.message || I18n.t('ERROR_SAVE_FAILED'), true);
+            if (this.saveButton) {
+                this.saveButton.disabled = false;
+                this.saveButton.textContent = I18n.t(this.options.saveButtonTextKey || 'BOOK_TRANSACTION');
+            }
+        }
+    }
+
+
+    showStatus(message: string, isError: boolean): void {
+        if (!this.statusMessageEl) return;
+        this.statusMessageEl.textContent = message;
+        this.statusMessageEl.className = `tx-status-message ${isError ? 'error' : 'success'}`;
+        this.statusMessageEl.style.display = 'block';
+    }
+
+    clearStatus(): void {
+        if (!this.statusMessageEl) return;
+        this.statusMessageEl.textContent = '';
+        this.statusMessageEl.style.display = 'none';
+    }
+
+    private notifyChange(): void {
+        this.updateSummary();
+        if (this.options.onChange) {
+            this.options.onChange();
+        }
+    }
+
+    private formatOren(oren: number): string {
+        if (!oren || isNaN(oren)) return '';
+        const kronor = (oren / 100).toFixed(2);
+        return kronor.replace('.', ',');
+    }
+
+    private parseOren(valStr: string): number {
+        if (!valStr) return 0;
+        const normalized = valStr.replace(/\s/g, '').replace(',', '.');
+        const num = parseFloat(normalized);
+        if (isNaN(num) || num <= 0) return 0;
+        return Math.round(num * 100);
+    }
+}

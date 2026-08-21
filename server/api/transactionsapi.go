@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,7 +19,7 @@ func HandleTransactionRoutes(mux *http.ServeMux, middleware func(http.Handler) h
 	// Create transactions (batch)
 	mux.Handle("POST /api/v1/companies/{compid}/transactions", middleware(http.HandlerFunc(handleCreateTransactions)))
 	mux.Handle("PUT /api/v1/companies/{compid}/transaction/{transactionid}", middleware(http.HandlerFunc(handleUpdateTransaction)))
-
+	mux.Handle("DELETE /api/v1/companies/{compid}/transaction/{transactionid}", middleware(http.HandlerFunc(handleDeleteTransaction)))
 
 	mux.Handle("POST /api/v1/companies/{compid}/account", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 
@@ -97,22 +98,11 @@ func handleGetAccountsFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleCreateTransactions(w http.ResponseWriter, r *http.Request) {
+	permitted, compid, userid := hasCompanyWritePermission(w, r)
+	if !permitted {
+		return
+	}
 	ctx := r.Context()
-	user := users.GetUser(ctx)
-	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
-
-	compid, ok := GetCompanyID(w, r)
-	if !ok {
-		return
-	}
-
-	if !user.MayWriteCompany(compid) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
-	}
 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -127,7 +117,7 @@ func handleCreateTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	txDoc := transactions.CreateTransactionsClient(ctx, compid)
-	createdRows, err := txDoc.AddTransactionRows(ctx, req.Rows, user.ID)
+	createdRows, err := txDoc.AddTransactionRows(ctx, req.Rows, userid)
 	if err != nil {
 		if WriteDomainValidationError(w, err) {
 			return
@@ -152,23 +142,9 @@ func handleCreateTransactions(w http.ResponseWriter, r *http.Request) {
 	w.Write(data)
 }
 
-
 func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
-
-	ctx := r.Context()
-	user := users.GetUser(ctx)
-	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
-
-	compid, ok := GetCompanyID(w, r)
-	if !ok {
-		return
-	}
-
-	if !user.MayWriteCompany(compid) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	permitted, compid, userid := hasCompanyWritePermission(w, r)
+	if !permitted {
 		return
 	}
 
@@ -189,9 +165,12 @@ func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx := r.Context()
+	req.TransactionId = txID
+	txDoc := transactions.CreateTransactionsClient(ctx, compid)
+
 	if txID == transactions.InitialBalanceTransactionID {
-		txDoc := transactions.CreateTransactionsClient(ctx, compid)
-		savedRow, err := txDoc.SetInitialBalance(ctx, &req, user.ID)
+		savedRow, err := txDoc.SetInitialBalance(ctx, &req, userid)
 		if err != nil {
 			if WriteDomainValidationError(w, err) {
 				return
@@ -211,9 +190,56 @@ func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Not the initial balance transaction - will not be implemented (yet). Transactions are normally write once
-	// only.
-	w.WriteHeader(http.StatusNotImplemented)
-	w.Write([]byte(`{"error": "Not implemented"}`))
+	savedRow, err := txDoc.UpdateTransaction(ctx, &req, userid)
+	if err != nil {
+		if errors.Is(err, transactions.ErrTransactionNotFound) {
+			http.Error(w, "Transaction not found", http.StatusNotFound)
+			return
+		}
+		if WriteDomainValidationError(w, err) {
+			return
+		}
+		slog.Error("Failed to update transaction", "company_id", compid, "transaction_id", txID, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/x-protobuf")
+	data, err := proto.Marshal(savedRow)
+	if err != nil {
+		slog.Error("Failed to marshal update transaction response", "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	w.Write(data)
 }
 
+func handleDeleteTransaction(w http.ResponseWriter, r *http.Request) {
+	permitted, compid, userid := hasCompanyWritePermission(w, r)
+	if !permitted {
+		return
+	}
+
+	ctx := r.Context()
+	txID, ok := GetTransactionID(w, r)
+	if !ok {
+		return
+	}
+
+	txDoc := transactions.CreateTransactionsClient(ctx, compid)
+	err := txDoc.DeleteTransaction(ctx, txID, userid)
+	if err != nil {
+		if errors.Is(err, transactions.ErrTransactionNotFound) {
+			http.Error(w, "Transaction not found", http.StatusNotFound)
+			return
+		}
+		if WriteDomainValidationError(w, err) {
+			return
+		}
+		slog.Error("Failed to delete transaction", "company_id", compid, "transaction_id", txID, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}

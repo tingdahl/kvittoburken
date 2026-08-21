@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"bokforing/i18n"
 )
 
 // ValidationError represents a domain-level validation error with an i18n error key.
@@ -23,6 +25,8 @@ var (
 	ErrMinRowsRequired     = &ValidationError{Key: "ERROR_MIN_ROWS_REQUIRED", Message: "Transaction requires at least two non-zero account splits"}
 	ErrNotBalanced         = &ValidationError{Key: "ERROR_NOT_BALANCED", Message: "Transaction debits and credits must be balanced"}
 	ErrNoTransactions      = &ValidationError{Key: "ERROR_MIN_ROWS_REQUIRED", Message: "At least one transaction must be provided"}
+	ErrTransactionNotFound = &ValidationError{Key: "ERROR_TRANSACTION_NOT_FOUND", Message: "Transaction not found"}
+	ErrDateLocked          = &ValidationError{Key: "ERROR_DATE_LOCKED", Message: "Transaction date is locked"}
 )
 
 
@@ -44,7 +48,7 @@ func ValidateTransaction(row *TransactionRowProto, isInitialBalance bool) error 
 		}
 	} else {
 		if strings.TrimSpace(row.Description) == "" {
-			row.Description = "Ingående balans"
+			row.Description = i18n.T(i18n.MsgInitialBalance)
 		}
 	}
 

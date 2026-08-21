@@ -286,3 +286,260 @@ func TestValidateTransaction(t *testing.T) {
 		t.Errorf("Expected default description 'Ingående balans', got '%s'", validIB.Description)
 	}
 }
+
+func TestUpdateTransaction_MetadataOnly(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	ctx := context.Background()
+	compID := "company-update-meta-test"
+	txs := CreateTransactionsClient(ctx, compID)
+
+	row1 := &TransactionRowProto{
+		DateId:      20260115,
+		Title:       "Original Title",
+		Description: "Original Desc",
+		Columns:     map[int32]int64{1930: 1000, 2440: -1000},
+	}
+	res, err := txs.AddTransactionRows(ctx, []*TransactionRowProto{row1}, "user-creator")
+	if err != nil {
+		t.Fatalf("Failed to add transaction: %v", err)
+	}
+	originalTx := res[0]
+
+	// Update metadata only
+	draft := &TransactionRowProto{
+		TransactionId: originalTx.TransactionId,
+		DateId:        20260115,
+		Title:         "New Title",
+		Description:   "New Desc",
+		Columns:       map[int32]int64{1930: 1000, 2440: -1000},
+	}
+
+	updated, err := txs.UpdateTransaction(ctx, draft, "user-editor")
+	if err != nil {
+		t.Fatalf("UpdateTransaction failed: %v", err)
+	}
+
+	if updated.TransactionId != originalTx.TransactionId {
+		t.Errorf("Expected ID %d, got %d", originalTx.TransactionId, updated.TransactionId)
+	}
+	if updated.Title != "New Title" {
+		t.Errorf("Expected title 'New Title', got '%s'", updated.Title)
+	}
+	if updated.Description != "New Desc" {
+		t.Errorf("Expected description 'New Desc', got '%s'", updated.Description)
+	}
+	if string(updated.CreatedBy) != "user-creator" {
+		t.Errorf("Expected CreatedBy user-creator, got '%s'", string(updated.CreatedBy))
+	}
+	if string(updated.ModifiedBy) != "user-editor" {
+		t.Errorf("Expected ModifiedBy user-editor, got '%s'", string(updated.ModifiedBy))
+	}
+
+	all := txs.GetAll()
+	if len(all) != 1 {
+		t.Fatalf("Expected exactly 1 row in storage, got %d", len(all))
+	}
+	if all[0].Title != "New Title" {
+		t.Errorf("Expected stored row title 'New Title', got '%s'", all[0].Title)
+	}
+}
+
+func TestUpdateTransaction_FinancialChange(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	ctx := context.Background()
+	compID := "company-update-financial-test"
+	txs := CreateTransactionsClient(ctx, compID)
+
+	row1 := &TransactionRowProto{
+		DateId:      20260115,
+		Title:       "Original Title",
+		Description: "Original Desc",
+		Columns:     map[int32]int64{1930: 1000, 2440: -1000},
+	}
+	res, err := txs.AddTransactionRows(ctx, []*TransactionRowProto{row1}, "user-1")
+	if err != nil {
+		t.Fatalf("Failed to add transaction: %v", err)
+	}
+	origID := res[0].TransactionId
+
+	// Update columns (amounts)
+	draft := &TransactionRowProto{
+		TransactionId: origID,
+		DateId:        20260115,
+		Title:         "Updated Title",
+		Description:   "Updated Desc",
+		Columns:       map[int32]int64{1930: 2500, 2440: -2500},
+	}
+
+	newTx, err := txs.UpdateTransaction(ctx, draft, "user-2")
+	if err != nil {
+		t.Fatalf("UpdateTransaction failed: %v", err)
+	}
+
+	// Should have created cancellation row (20260002) and new row (20260003)
+	if newTx.TransactionId != 20260003 {
+		t.Errorf("Expected new transaction ID 20260003, got %d", newTx.TransactionId)
+	}
+	if newTx.Columns[1930] != 2500 || newTx.Columns[2440] != -2500 {
+		t.Errorf("Unexpected columns on new transaction: %v", newTx.Columns)
+	}
+	if string(newTx.CreatedBy) != "user-2" || string(newTx.ModifiedBy) != "user-2" {
+		t.Errorf("Unexpected user tracking on new transaction: created=%s, modified=%s", string(newTx.CreatedBy), string(newTx.ModifiedBy))
+	}
+
+	all := txs.GetAll()
+	if len(all) != 3 {
+		t.Fatalf("Expected 3 rows in storage, got %d", len(all))
+	}
+
+	// Check cancellation row
+	cancelRow := all[1]
+	if cancelRow.TransactionId != 20260002 {
+		t.Errorf("Expected cancel row ID 20260002, got %d", cancelRow.TransactionId)
+	}
+	if cancelRow.DateId != 20260115 {
+		t.Errorf("Expected cancel row date 20260115, got %d", cancelRow.DateId)
+	}
+	if cancelRow.Columns[1930] != -1000 || cancelRow.Columns[2440] != 1000 {
+		t.Errorf("Expected reversed columns in cancel row, got %v", cancelRow.Columns)
+	}
+	if cancelRow.Description != "Makulering av verifikation 20260001" {
+		t.Errorf("Expected cancel description 'Makulering av verifikation 20260001', got '%s'", cancelRow.Description)
+	}
+}
+
+func TestUpdateTransaction_DateChange_AcrossYears(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	ctx := context.Background()
+	compID := "company-update-year-test"
+	txs := CreateTransactionsClient(ctx, compID)
+
+	row1 := &TransactionRowProto{
+		DateId:      20251231,
+		Description: "2025 Expense",
+		Columns:     map[int32]int64{1930: 500, 2440: -500},
+	}
+	res, err := txs.AddTransactionRows(ctx, []*TransactionRowProto{row1}, "user-1")
+	if err != nil {
+		t.Fatalf("Failed to add transaction: %v", err)
+	}
+	origID := res[0].TransactionId // 20250001
+
+	// Update to 2026
+	draft := &TransactionRowProto{
+		TransactionId: origID,
+		DateId:        20260101,
+		Description:   "Moved to 2026",
+		Columns:       map[int32]int64{1930: 500, 2440: -500},
+	}
+
+	newTx, err := txs.UpdateTransaction(ctx, draft, "user-2")
+	if err != nil {
+		t.Fatalf("UpdateTransaction failed: %v", err)
+	}
+
+	// Cancel row is in 2025 -> 20250002
+	// New row is in 2026 -> 20260001
+	if newTx.TransactionId != 20260001 {
+		t.Errorf("Expected new transaction ID 20260001, got %d", newTx.TransactionId)
+	}
+
+	all := txs.GetAll()
+	if len(all) != 3 {
+		t.Fatalf("Expected 3 rows in storage, got %d", len(all))
+	}
+	if all[1].TransactionId != 20250002 {
+		t.Errorf("Expected cancellation row in 2025 (20250002), got %d", all[1].TransactionId)
+	}
+}
+
+func TestUpdateTransaction_Errors(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	ctx := context.Background()
+	compID := "company-update-errors-test"
+	txs := CreateTransactionsClient(ctx, compID)
+
+	// 1. Not found
+	draft := &TransactionRowProto{
+		TransactionId: 20269999,
+		DateId:        20260115,
+		Description:   "Non existent",
+		Columns:       map[int32]int64{1930: 100, 2440: -100},
+	}
+	_, err := txs.UpdateTransaction(ctx, draft, "user-1")
+	if err != ErrTransactionNotFound {
+		t.Errorf("Expected ErrTransactionNotFound, got %v", err)
+	}
+
+	// 2. Unbalanced
+	draftUnbal := &TransactionRowProto{
+		TransactionId: 20260001,
+		DateId:        20260115,
+		Description:   "Unbalanced",
+		Columns:       map[int32]int64{1930: 100, 2440: -50},
+	}
+	_, err = txs.UpdateTransaction(ctx, draftUnbal, "user-1")
+	if err != ErrNotBalanced {
+		t.Errorf("Expected ErrNotBalanced, got %v", err)
+	}
+}
+
+func TestDeleteTransaction(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	ctx := context.Background()
+	compID := "company-delete-test"
+	txs := CreateTransactionsClient(ctx, compID)
+
+	row1 := &TransactionRowProto{
+		DateId:      20260115,
+		Title:       "Original Title",
+		Description: "Original Desc",
+		Columns:     map[int32]int64{1930: 1000, 2440: -1000},
+	}
+	res, err := txs.AddTransactionRows(ctx, []*TransactionRowProto{row1}, "user-1")
+	if err != nil {
+		t.Fatalf("Failed to add transaction: %v", err)
+	}
+	origID := res[0].TransactionId
+
+	// Delete transaction
+	err = txs.DeleteTransaction(ctx, origID, "user-deleter")
+	if err != nil {
+		t.Fatalf("DeleteTransaction failed: %v", err)
+	}
+
+	all := txs.GetAll()
+	if len(all) != 2 {
+		t.Fatalf("Expected 2 rows in storage after delete, got %d", len(all))
+	}
+
+	cancelRow := all[1]
+	if cancelRow.TransactionId != 20260002 {
+		t.Errorf("Expected cancel row ID 20260002, got %d", cancelRow.TransactionId)
+	}
+	if cancelRow.CancelsTransactionId != origID {
+		t.Errorf("Expected CancelsTransactionId %d, got %d", origID, cancelRow.CancelsTransactionId)
+	}
+	if cancelRow.Columns[1930] != -1000 || cancelRow.Columns[2440] != 1000 {
+		t.Errorf("Expected reversed columns in cancellation row, got %v", cancelRow.Columns)
+	}
+	if string(cancelRow.CreatedBy) != "user-deleter" {
+		t.Errorf("Expected CreatedBy user-deleter, got %s", string(cancelRow.CreatedBy))
+	}
+
+	// Try to delete non-existent transaction
+	err = txs.DeleteTransaction(ctx, 20269999, "user-deleter")
+	if err != ErrTransactionNotFound {
+		t.Errorf("Expected ErrTransactionNotFound, got %v", err)
+	}
+}

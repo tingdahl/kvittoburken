@@ -13,6 +13,7 @@ message TransactionRowProto {
   string description = 6;
   bytes created_by = 7;
   bytes modified_by = 8;
+  int32 cancels_transaction_id = 10; // if < 1, the row is not cancelling any previous transaction
 
   // Key is the column index (1-9999), Value is your integer data. Debit is positive, credit is negative.
   map<int32, int64> columns = 9;

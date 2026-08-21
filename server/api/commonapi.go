@@ -7,10 +7,10 @@ import (
 
 	"bokforing/common"
 	"bokforing/transactions"
+	"bokforing/users"
 
 	"google.golang.org/protobuf/proto"
 )
-
 
 // WriteValidationError writes a protobuf-encoded ApiError response with HTTP 422.
 func WriteValidationError(w http.ResponseWriter, errorKey, fallbackMessage string) {
@@ -66,6 +66,26 @@ func WriteDomainValidationError(w http.ResponseWriter, err error) bool {
 	return false
 }
 
+// hasCompanyWritePermission checks if the user has write permission to the company.
+// Returns true, company ID and user ID if permission is granted, otherwise returns false and writes an error to the response.
+func hasCompanyWritePermission(w http.ResponseWriter, r *http.Request) (ok bool, compid string, userid string) {
+	ctx := r.Context()
+	user := users.GetUser(ctx)
+	if user == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return false, "", ""
+	}
 
+	compid, ok = GetCompanyID(w, r)
+	if !ok {
+		http.Error(w, "Invalid company ID", http.StatusBadRequest)
+		return false, "", ""
+	}
 
+	if !user.MayWriteCompany(compid) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return false, "", ""
+	}
 
+	return true, compid, user.ID
+}

@@ -1,6 +1,31 @@
-import { transactions } from "../../proto/compiled_proto.js";
+import { transactions, common } from "../../proto/compiled_proto.js";
 import { fetchSignedUrlData } from "../../core/utils.js";
+import { I18n } from "../../core/i18n.js";
 import type { CompanyManager } from "../company/company_manager.js";
+
+async function parseResponseError(response: Response): Promise<string> {
+    if (response.status === 422) {
+        try {
+            const buffer = await response.arrayBuffer();
+            const apiError = common.ApiError.decode(new Uint8Array(buffer));
+            if (apiError.errorKey) {
+                return I18n.t(apiError.errorKey);
+            }
+            if (apiError.error) {
+                return apiError.error;
+            }
+        } catch (_) {}
+    }
+    let errorMsg = `Server error: ${response.status} ${response.statusText}`;
+    try {
+        const text = await response.text();
+        if (text) {
+            const parsed = JSON.parse(text);
+            if (parsed.error) errorMsg = parsed.error;
+        }
+    } catch (_) {}
+    return errorMsg;
+}
 
 export class TransactionManager {
     private cache: transactions.ITransactionRowProto[] | null = null;
@@ -56,14 +81,7 @@ export class TransactionManager {
         });
 
         if (!response.ok) {
-            let errorMsg = `Server error: ${response.status} ${response.statusText}`;
-            try {
-                const text = await response.text();
-                if (text) {
-                    const parsed = JSON.parse(text);
-                    if (parsed.error) errorMsg = parsed.error;
-                }
-            } catch (_) {}
+            const errorMsg = await parseResponseError(response);
             throw new Error(errorMsg);
         }
 
@@ -96,14 +114,7 @@ export class TransactionManager {
         });
 
         if (!response.ok) {
-            let errorMsg = `Server error: ${response.status} ${response.statusText}`;
-            try {
-                const text = await response.text();
-                if (text) {
-                    const parsed = JSON.parse(text);
-                    if (parsed.error) errorMsg = parsed.error;
-                }
-            } catch (_) {}
+            const errorMsg = await parseResponseError(response);
             throw new Error(errorMsg);
         }
 

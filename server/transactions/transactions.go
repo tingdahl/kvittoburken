@@ -8,6 +8,7 @@ import (
 
 	"bokforing/companies"
 	"bokforing/docstore"
+	"bokforing/i18n"
 	"bokforing/storage"
 
 	"google.golang.org/protobuf/proto"
@@ -70,6 +71,231 @@ func (t *Transactions) GetTransactionByID(transactionID int32) *TransactionRowPr
 		}
 	}
 	return nil
+}
+
+// Stub to more advanced functionality
+func (t *Transactions) IsDateLocked(date time.Time) bool {
+	return false
+}
+
+// areColumnsEqual compares two column maps ignoring zero-value entries.
+func areColumnsEqual(a, b map[int32]int64) bool {
+	keys := make(map[int32]bool)
+	for k, v := range a {
+		if v != 0 {
+			keys[k] = true
+		}
+	}
+	for k, v := range b {
+		if v != 0 {
+			keys[k] = true
+		}
+	}
+	for k := range keys {
+		if a[k] != b[k] {
+			return false
+		}
+	}
+	return true
+}
+
+func (t *Transactions) UpdateTransaction(ctx context.Context, draft *TransactionRowProto, userId string) (*TransactionRowProto, error) {
+	if err := ValidateTransaction(draft, false); err != nil {
+		return nil, err
+	}
+
+	draftDate, err := DateIntToTime(draft.DateId)
+	if err != nil {
+		return nil, ErrInvalidDate
+	}
+	if t.IsDateLocked(draftDate) {
+		return nil, ErrDateLocked
+	}
+
+	var savedRow *TransactionRowProto
+	err = t.Update(ctx, func(msg proto.Message) error {
+		txProto := msg.(*TransactionTableProto)
+		now := time.Now().UnixMilli()
+
+		var existingRow *TransactionRowProto
+		for _, row := range txProto.Rows {
+			if row.TransactionId == draft.TransactionId {
+				existingRow = row
+				break
+			}
+		}
+
+		if existingRow == nil {
+			return ErrTransactionNotFound
+		}
+
+		existingDate, err := DateIntToTime(existingRow.DateId)
+		if err != nil {
+			return ErrInvalidDate
+		}
+		if t.IsDateLocked(existingDate) {
+			return ErrDateLocked
+		}
+
+		// Check if this is a metadata-only update (Title/Description) or financial update
+		if existingRow.DateId == draft.DateId && areColumnsEqual(existingRow.Columns, draft.Columns) {
+			// Rule 1 & 2: Metadata change in place
+			existingRow.Title = draft.Title
+			existingRow.Description = draft.Description
+			existingRow.UpdatedAtUnixMs = now
+			if userId != "" {
+				existingRow.ModifiedBy = []byte(userId)
+			}
+			savedRow = existingRow
+			return nil
+		}
+
+		// Rule 4: Financial change -> atomically cancel old verification and create new verification
+
+		// 1. Cancellation verification (reversal)
+		cancelYear := int16(existingDate.Year())
+		cancelHighest := getHighestNumForYear(txProto.Rows, cancelYear)
+		cancelID := getTransactionID(cancelYear, cancelHighest+1)
+
+		cancelColumns := make(map[int32]int64)
+		for k, v := range existingRow.Columns {
+			if v != 0 {
+				cancelColumns[k] = -v
+			}
+		}
+
+		cancelRow := &TransactionRowProto{
+			TransactionId:        cancelID,
+			DateId:               existingRow.DateId,
+			Title:                existingRow.Title,
+			Description:          i18n.T(i18n.MsgCancelTransaction, existingRow.TransactionId),
+			CancelsTransactionId: existingRow.TransactionId,
+			Columns:              cancelColumns,
+			CreatedAtUnixMs:      now,
+			UpdatedAtUnixMs:      now,
+		}
+		if userId != "" {
+			cancelRow.CreatedBy = []byte(userId)
+			cancelRow.ModifiedBy = []byte(userId)
+		}
+		txProto.Rows = append(txProto.Rows, cancelRow)
+
+		// 2. New verification with updated data
+		newYear := int16(draftDate.Year())
+		newHighest := getHighestNumForYear(txProto.Rows, newYear)
+		newID := getTransactionID(newYear, newHighest+1)
+
+		newColumns := make(map[int32]int64)
+		for k, v := range draft.Columns {
+			if v != 0 {
+				newColumns[k] = v
+			}
+		}
+
+		newRow := &TransactionRowProto{
+			TransactionId:   newID,
+			DateId:          draft.DateId,
+			Title:           draft.Title,
+			Description:     draft.Description,
+			Columns:         newColumns,
+			CreatedAtUnixMs: now,
+			UpdatedAtUnixMs: now,
+		}
+		if userId != "" {
+			newRow.CreatedBy = []byte(userId)
+			newRow.ModifiedBy = []byte(userId)
+		}
+		txProto.Rows = append(txProto.Rows, newRow)
+
+		savedRow = newRow
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return savedRow, nil
+}
+
+func (t *Transactions) DeleteTransaction(ctx context.Context, transactionID int32, userId string) error {
+
+	err := t.Update(ctx, func(msg proto.Message) error {
+		txProto := msg.(*TransactionTableProto)
+
+		var existingRow *TransactionRowProto
+		for _, row := range txProto.Rows {
+			if row.TransactionId == transactionID {
+				existingRow = row
+				break
+			}
+		}
+
+		if existingRow == nil {
+			return ErrTransactionNotFound
+		}
+
+		existingDate, err := DateIntToTime(existingRow.DateId)
+		if err != nil {
+			return ErrInvalidDate
+		}
+		if t.IsDateLocked(existingDate) {
+			return ErrDateLocked
+		}
+
+		// We don't delete the transaction - we mark it as cancelled.
+		// The new transaction will have a 'ReplacesTransactionId' field.
+		// We use a dedicated cancellation transaction with reversed columns.
+
+		// 1. Create cancellation transaction
+		now := time.Now().UnixMilli()
+		cancelYear := getTransactionYear(existingRow.TransactionId)
+		cancelHighest := getHighestNumForYear(txProto.Rows, cancelYear)
+		cancelID := getTransactionID(cancelYear, cancelHighest+1)
+
+		cancelColumns := make(map[int32]int64)
+		for k, v := range existingRow.Columns {
+			if v != 0 {
+				cancelColumns[k] = -v
+			}
+		}
+
+		cancelRow := &TransactionRowProto{
+			TransactionId:        cancelID,
+			DateId:               existingRow.DateId,
+			Title:                existingRow.Title,
+			Description:          i18n.T(i18n.MsgCancelTransaction, existingRow.TransactionId),
+			CancelsTransactionId: existingRow.TransactionId,
+			Columns:              cancelColumns,
+			CreatedAtUnixMs:      now,
+			UpdatedAtUnixMs:      now,
+		}
+		if userId != "" {
+			cancelRow.CreatedBy = []byte(userId)
+			cancelRow.ModifiedBy = []byte(userId)
+		}
+		txProto.Rows = append(txProto.Rows, cancelRow)
+
+		return nil
+	})
+
+	return err
+}
+
+func getHighestNumForYear(rows []*TransactionRowProto, year int16) int16 {
+	highest := int16(0)
+	for _, r := range rows {
+		rDate, err := DateIntToTime(r.DateId)
+		if err != nil {
+			continue
+		}
+		if int16(rDate.Year()) == year {
+			num := getTransactionNumber(r.TransactionId)
+			if num > highest {
+				highest = num
+			}
+		}
+	}
+	return highest
 }
 
 // SetInitialBalance sets or updates the company's initial account balance (ID = 0, Date = 0).
@@ -180,7 +406,6 @@ func (t *Transactions) AddTransactionRows(ctx context.Context, rowsProto []*Tran
 
 	return createdRows, nil
 }
-
 
 // A Transaction ID is structured as: [Year][Number]
 // E.g., for year 2026 and number 1234, the ID is 20261234.

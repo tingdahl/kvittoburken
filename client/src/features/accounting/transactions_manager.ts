@@ -89,6 +89,59 @@ export class TransactionManager {
     }
 
 
+    async updateTransaction(transactionId: number, draft: import("./add_transaction/transaction_draft.js").TransactionDraft): Promise<void> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) {
+            throw new Error("No company selected");
+        }
+
+        const headers = await this.companyManager.setAuthorizationHeaders({});
+        headers['Content-Type'] = 'application/x-protobuf';
+
+        const rowMsg = transactions.TransactionRowProto.create({
+            transactionId,
+            dateId: draft.getDateId(),
+            description: draft.description,
+            columns: draft.toColumnsMap()
+        });
+
+        const encoded = transactions.TransactionRowProto.encode(rowMsg).finish();
+
+        const response = await fetch(`/api/v1/companies/${companyId}/transaction/${transactionId}`, {
+            method: 'PUT',
+            headers,
+            body: encoded.slice().buffer as ArrayBuffer
+        });
+
+        if (!response.ok) {
+            const errorMsg = await parseResponseError(response);
+            throw new Error(errorMsg);
+        }
+
+        await this.fetchTransactions();
+    }
+
+    async deleteTransaction(transactionId: number): Promise<void> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) {
+            throw new Error("No company selected");
+        }
+
+        const headers = await this.companyManager.setAuthorizationHeaders({});
+
+        const response = await fetch(`/api/v1/companies/${companyId}/transaction/${transactionId}`, {
+            method: 'DELETE',
+            headers
+        });
+
+        if (!response.ok) {
+            const errorMsg = await parseResponseError(response);
+            throw new Error(errorMsg);
+        }
+
+        await this.fetchTransactions();
+    }
+
     async saveInitialBalance(draft: import("./add_transaction/transaction_draft.js").TransactionDraft): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {

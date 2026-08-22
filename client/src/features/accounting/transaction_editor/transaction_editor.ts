@@ -5,6 +5,7 @@ import { AccountCombobox, AccountItem } from "../add_transaction/account_combobo
 
 export interface TransactionEditorOptions {
     mode?: 'create' | 'initial_balance' | 'correction';
+    requireChangesToSave?: boolean;
     showDate?: boolean;               // default true
     showDescription?: boolean;        // default true
     defaultDescription?: string;       // e.g. "Ingående balans"
@@ -24,6 +25,7 @@ export class TransactionEditor {
     private options: TransactionEditorOptions;
     private container: HTMLElement | null = null;
     private draft: TransactionDraft;
+    private initialDraft: TransactionDraft;
     private accounts: AccountItem[] = [];
     private accountsLoaded: boolean = false;
     private comboboxes: AccountCombobox[] = [];
@@ -41,6 +43,7 @@ export class TransactionEditor {
     constructor(chartOfAccounts: ChartOfAccounts, draft: TransactionDraft, options: TransactionEditorOptions) {
         this.chartOfAccounts = chartOfAccounts;
         this.draft = draft;
+        this.initialDraft = draft.clone();
         this.options = {
             showDate: true,
             showDescription: true,
@@ -53,14 +56,17 @@ export class TransactionEditor {
 
         if (this.options.defaultDescription && !this.draft.description) {
             this.draft.description = this.options.defaultDescription;
+            this.initialDraft.description = this.options.defaultDescription;
         }
     }
 
 
     setDraft(draft: TransactionDraft): void {
         this.draft = draft;
+        this.initialDraft = draft.clone();
         if (this.options.defaultDescription && !this.draft.description) {
             this.draft.description = this.options.defaultDescription;
+            this.initialDraft.description = this.options.defaultDescription;
         }
         if (this.container) {
             this.render();
@@ -427,6 +433,36 @@ export class TransactionEditor {
         });
     }
 
+    public hasChanges(): boolean {
+        if (!this.initialDraft) return true;
+
+        if (this.options.showDate && this.draft.date !== this.initialDraft.date) {
+            return true;
+        }
+
+        if (this.options.showDescription && (this.draft.description || '').trim() !== (this.initialDraft.description || '').trim()) {
+            return true;
+        }
+
+        const currentCols = this.draft.toColumnsMap();
+        const initialCols = this.initialDraft.toColumnsMap();
+
+        const currentKeys = Object.keys(currentCols);
+        const initialKeys = Object.keys(initialCols);
+
+        if (currentKeys.length !== initialKeys.length) {
+            return true;
+        }
+
+        for (const k of currentKeys) {
+            if (currentCols[Number(k)] !== initialCols[Number(k)]) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private updateSummary(): void {
         const totalDebitKr = (this.draft.totalDebit / 100).toFixed(2).replace('.', ',');
         const totalCreditKr = (this.draft.totalCredit / 100).toFixed(2).replace('.', ',');
@@ -441,6 +477,8 @@ export class TransactionEditor {
 
         const validation = this.validate();
         const isBalanced = this.draft.isBalanced;
+        const requireChanges = this.options.requireChangesToSave ?? (this.options.mode === 'correction' || this.options.mode === 'initial_balance');
+        const canSave = validation.valid && (!requireChanges || this.hasChanges());
 
         if (this.balanceBadgeEl) {
             if (isBalanced) {
@@ -454,7 +492,7 @@ export class TransactionEditor {
         }
 
         if (this.saveButton) {
-            this.saveButton.disabled = !validation.valid;
+            this.saveButton.disabled = !canSave;
         }
     }
 

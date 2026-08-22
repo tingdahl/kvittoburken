@@ -1,14 +1,19 @@
 import { transactions } from "../../proto/compiled_proto.js";
 import { PanelHandler, PageManager } from "../../core/pagemanager.js";
-import { dateStringFromDateNumber, getYearFromDateNumber, getCurrencyString } from "../../core/utils.js";
+import { dateStringFromDateNumber, getYearFromDateNumber, getCurrencyString, showConfirmationDialog } from "../../core/utils.js";
 import { TransactionManager } from "./transactions_manager.js";
+import { I18n } from "../../core/i18n.js";
+import { TransactionDraft } from "./add_transaction/transaction_draft.js";
+import { TransactionEditor } from "./transaction_editor/transaction_editor.js";
 
 export class TransactionPage extends PanelHandler {
     private transactionManager: TransactionManager;
     private pageManager?: PageManager;
     private yearSelect: HTMLSelectElement;
     private filterTextInput: HTMLInputElement;
+    private showDeletedToggle: HTMLInputElement;
     private transactionsTableBody: HTMLTableElement;
+    private activeEditor: TransactionEditor | null = null;
 
     constructor(transactionManager: TransactionManager, pageManager?: PageManager) {
         super('transactions-panel');
@@ -16,6 +21,7 @@ export class TransactionPage extends PanelHandler {
         this.pageManager = pageManager;
         this.yearSelect = document.getElementById('transactions-year-select-dropdown') as HTMLSelectElement;
         this.filterTextInput = document.getElementById('transaction-filter-text-input') as HTMLInputElement;
+        this.showDeletedToggle = document.getElementById('show-deleted-transactions-toggle') as HTMLInputElement;
         this.transactionsTableBody = document.getElementById('transactions-table') as HTMLTableElement;
     }
 
@@ -24,6 +30,10 @@ export class TransactionPage extends PanelHandler {
 
         this.yearSelect.addEventListener('change', () => this.updateTransactionsTable());
         this.filterTextInput.addEventListener('input', () => this.updateTransactionsTable());
+        if (this.showDeletedToggle) {
+            this.showDeletedToggle.checked = false;
+            this.showDeletedToggle.addEventListener('change', () => this.updateTransactionsTable());
+        }
 
         const createBtn = document.getElementById('create-transaction-button');
         if (createBtn) {
@@ -37,16 +47,37 @@ export class TransactionPage extends PanelHandler {
 
 
     async updateTransactionsTable() {
-        const year = Number.parseInt(this.yearSelect.value);
         const transactions = await this.transactionManager.getTransactions(false);
-
+        if (this.yearSelect.options.length === 0) {
+            this.updateYearDropdown(transactions);
+        }
+        const year = Number.parseInt(this.yearSelect.value);
         const textFilter = this.filterTextInput.value.toLowerCase();
+        const showDeleted = this.showDeletedToggle ? this.showDeletedToggle.checked : false;
+
+        // Build set of all cancelled transaction IDs
+        const cancelledTransactionIds = new Set<number>();
+        for (const tx of transactions) {
+            const cancelsId = tx.cancelsTransactionId ?? 0;
+            if (cancelsId > 0) {
+                cancelledTransactionIds.add(cancelsId);
+            }
+        }
 
         //Clear table
         this.transactionsTableBody.innerHTML = '';
 
         //Add transactions
         for (const transaction of transactions) {
+            const cancelsId = transaction.cancelsTransactionId ?? 0;
+            const isCancelling = cancelsId > 0;
+            const isCancelled = transaction.transactionId != null && cancelledTransactionIds.has(transaction.transactionId);
+            const isDeleted = isCancelling || isCancelled;
+
+            if (!showDeleted && isDeleted) {
+                continue;
+            }
+
             const transactionYear = getYearFromDateNumber(transaction.dateId ?? 0);
             if (year > 0 && transactionYear !== year) {
                 continue;
@@ -58,11 +89,21 @@ export class TransactionPage extends PanelHandler {
 
             const row = this.transactionsTableBody.insertRow();
             row.classList.add('transaction-row');
+            if (isDeleted) {
+                row.classList.add('cancelled');
+            }
 
             const dateCell = row.insertCell();
             dateCell.textContent = dateStringFromDateNumber(transaction.dateId ?? 0);
             const descriptionCell = row.insertCell();
+            descriptionCell.classList.add('description-cell');
             descriptionCell.textContent = transaction.description ?? '';
+            if (isCancelled) {
+                const badge = document.createElement('span');
+                badge.className = 'badge-cancelled';
+                badge.textContent = I18n.t('DELETED');
+                descriptionCell.appendChild(badge);
+            }
 
             let amount: number = 0;
             const columns = transaction.columns || {};
@@ -94,20 +135,28 @@ export class TransactionPage extends PanelHandler {
             accountCell.textContent = accountsSummary;
 
             // Add click listener to toggle detail foldout
-            row.addEventListener('click', () => this.toggleDetailRow(row, transaction));
+            row.addEventListener('click', () => this.toggleDetailRow(row, transaction, isDeleted));
         }
     }
 
-    private async toggleDetailRow(row: HTMLTableRowElement, transaction: transactions.ITransactionRowProto) {
+    private async toggleDetailRow(row: HTMLTableRowElement, transaction: transactions.ITransactionRowProto, isDeleted: boolean) {
         const nextRow = row.nextElementSibling as HTMLTableRowElement | null;
         if (nextRow && nextRow.classList.contains('transaction-detail-row')) {
             // Already expanded, collapse it
+            if (this.activeEditor) {
+                this.activeEditor.unmount();
+                this.activeEditor = null;
+            }
             nextRow.remove();
             row.classList.remove('expanded');
             return;
         }
 
         // Collapse any other expanded rows to keep it clean
+        if (this.activeEditor) {
+            this.activeEditor.unmount();
+            this.activeEditor = null;
+        }
         const expandedRows = this.transactionsTableBody.querySelectorAll('.transaction-detail-row');
         expandedRows.forEach(r => r.remove());
         const mainRows = this.transactionsTableBody.querySelectorAll('.transaction-row');
@@ -120,9 +169,27 @@ export class TransactionPage extends PanelHandler {
 
         const detailCell = detailRow.insertCell();
         detailCell.colSpan = 4; // date, description, amount, account columns
+        await this.renderDetailContent(detailCell, transaction, isDeleted);
+    }
+
+    private async renderDetailContent(
+        detailCell: HTMLTableCellElement,
+        transaction: transactions.ITransactionRowProto,
+        _isDeleted?: boolean
+    ): Promise<void> {
+        if (this.activeEditor) {
+            this.activeEditor.unmount();
+            this.activeEditor = null;
+        }
+
         detailCell.innerHTML = `<div class="transaction-detail-container loading"><p>Laddar detaljer...</p></div>`;
 
         try {
+            const allTransactions = await this.transactionManager.getTransactions(false);
+            const isCancelling = (transaction.cancelsTransactionId ?? 0) > 0;
+            const isCancelled = allTransactions.some(t => (t.cancelsTransactionId ?? 0) === transaction.transactionId);
+            const isDeleted = isCancelling || isCancelled;
+
             const chartOfAccounts = this.transactionManager.companyManager.getChartOfAccounts();
             const accountsData = await chartOfAccounts.getAccounts();
             const accountsList = accountsData.accounts || [];
@@ -166,11 +233,11 @@ export class TransactionPage extends PanelHandler {
                 `;
             }
 
-
             detailCell.innerHTML = `
                 <div class="transaction-detail-container">
                     <div class="transaction-detail-meta">
                         <div><strong>ID:</strong> ${transaction.transactionId ?? 'Okänt'}</div>
+                        ${transaction.cancelsTransactionId && transaction.cancelsTransactionId > 0 ? `<div><strong>${I18n.t('CANCELS_TRANSACTION')}</strong> #${transaction.cancelsTransactionId}</div>` : ''}
                         <div><strong>Skapad:</strong> ${createdAtStr}</div>
                         <div><strong>Senast uppdaterad:</strong> ${updatedAtStr}</div>
                     </div>
@@ -186,16 +253,145 @@ export class TransactionPage extends PanelHandler {
                             ${splitRowsHtml || '<tr><td colspan="3">Inga transaktionsrader hittades.</td></tr>'}
                         </tbody>
                     </table>
+                    ${!isDeleted ? `
+                        <div class="transaction-detail-actions">
+                            <button type="button" class="btn btn-secondary btn-sm tx-edit-btn">
+                                <span class="btn-icon">✏️</span> <span>${I18n.t('EDIT')}</span>
+                            </button>
+                            <button type="button" class="btn btn-danger btn-sm tx-delete-btn">
+                                <span class="btn-icon">🗑️</span> <span>${I18n.t('DELETE')}</span>
+                            </button>
+                        </div>
+                    ` : ''}
                 </div>
             `;
+
+            if (!isDeleted) {
+                const editBtn = detailCell.querySelector('.tx-edit-btn') as HTMLButtonElement | null;
+                const deleteBtn = detailCell.querySelector('.tx-delete-btn') as HTMLButtonElement | null;
+
+                if (deleteBtn) {
+                    deleteBtn.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        const confirmed = await showConfirmationDialog({
+                            title: I18n.t('DELETE_TRANSACTION_CONFIRM_TITLE'),
+                            message: I18n.t('DELETE_TRANSACTION_CONFIRM_MESSAGE'),
+                            confirmText: I18n.t('DELETE_TRANSACTION_CONFIRM_BUTTON'),
+                            cancelText: I18n.t('CANCEL')
+                        });
+                        if (!confirmed) return;
+
+                        try {
+                            await this.transactionManager.deleteTransaction(transaction.transactionId!);
+                            await this.refresh();
+                        } catch (err: any) {
+                            console.error("Failed to delete transaction:", err);
+                            alert(err?.message || I18n.t('ERROR_DELETE_FAILED'));
+                        }
+                    });
+                }
+
+                if (editBtn) {
+                    editBtn.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        await this.startEditingTransaction(detailCell, transaction, isDeleted);
+                    });
+                }
+            }
         } catch (error) {
             console.error("Failed to load transaction details:", error);
             detailCell.innerHTML = `<div class="transaction-detail-container error"><p>Kunde inte ladda detaljer.</p></div>`;
         }
     }
 
+    private async startEditingTransaction(
+        detailCell: HTMLTableCellElement,
+        transaction: transactions.ITransactionRowProto,
+        isDeleted: boolean
+    ): Promise<void> {
+        if (this.activeEditor) {
+            this.activeEditor.unmount();
+            this.activeEditor = null;
+        }
+
+        const draft = TransactionDraft.fromProto(transaction);
+        detailCell.innerHTML = '';
+        const editorContainer = document.createElement('div');
+        editorContainer.className = 'tx-inline-editor-container';
+        detailCell.appendChild(editorContainer);
+
+        const editor = new TransactionEditor(
+            this.transactionManager.companyManager.getChartOfAccounts(),
+            draft,
+            {
+                mode: 'correction',
+                showDate: true,
+                showDescription: true,
+                saveButtonTextKey: 'SAVE',
+                renderFooter: true,
+                allowCancel: true,
+                beforeCommit: async () => {
+                    return await showConfirmationDialog({
+                        title: I18n.t('EDIT_TRANSACTION_CONFIRM_TITLE'),
+                        message: I18n.t('EDIT_TRANSACTION_CONFIRM_MESSAGE'),
+                        confirmText: I18n.t('EDIT_TRANSACTION_CONFIRM_BUTTON'),
+                        cancelText: I18n.t('CANCEL')
+                    });
+                },
+                onSave: async (savedDraft) => {
+                    await this.transactionManager.updateTransaction(transaction.transactionId!, savedDraft);
+                    await this.refresh();
+                },
+                onCancel: () => {
+                    this.renderDetailContent(detailCell, transaction, isDeleted);
+                }
+            }
+        );
+
+        this.activeEditor = editor;
+        await editor.mount(editorContainer);
+    }
+
+    public updateYearDropdown(transactions: transactions.ITransactionRowProto[]): void {
+        const yearsSet = new Set<number>();
+        for (const transaction of transactions) {
+            const year = getYearFromDateNumber(transaction.dateId ?? 0);
+            if (year > 0) {
+                yearsSet.add(year);
+            }
+        }
+
+        const sortedYears = Array.from(yearsSet).sort((a, b) => b - a);
+        const previousSelectedValue = this.yearSelect.value;
+
+        this.yearSelect.innerHTML = '';
+
+        const allOption = document.createElement('option');
+        allOption.value = '0';
+        allOption.textContent = I18n.t('ALL_YEARS');
+        this.yearSelect.appendChild(allOption);
+
+        for (const year of sortedYears) {
+            const option = document.createElement('option');
+            option.value = year.toString();
+            option.textContent = year.toString();
+            this.yearSelect.appendChild(option);
+        }
+
+        if (previousSelectedValue && (previousSelectedValue === '0' || sortedYears.includes(Number.parseInt(previousSelectedValue)))) {
+            this.yearSelect.value = previousSelectedValue;
+        } else {
+            this.yearSelect.value = '0';
+        }
+    }
+
     async refresh(): Promise<void> {
-        await this.transactionManager.getTransactions(true);
+        if (this.activeEditor) {
+            this.activeEditor.unmount();
+            this.activeEditor = null;
+        }
+        const transactions = await this.transactionManager.getTransactions(true);
+        this.updateYearDropdown(transactions);
         await this.updateTransactionsTable();
     }
 }

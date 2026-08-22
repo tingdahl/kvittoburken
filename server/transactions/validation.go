@@ -19,16 +19,16 @@ func (e *ValidationError) Error() string {
 }
 
 var (
-	ErrDateRequired        = &ValidationError{Key: "ERROR_DATE_REQUIRED", Message: "Transaction date is required"}
-	ErrInvalidDate         = &ValidationError{Key: "ERROR_INVALID_DATE", Message: "Invalid transaction date"}
-	ErrDescriptionRequired = &ValidationError{Key: "ERROR_DESCRIPTION_REQUIRED", Message: "Description is required"}
-	ErrMinRowsRequired     = &ValidationError{Key: "ERROR_MIN_ROWS_REQUIRED", Message: "Transaction requires at least two non-zero account splits"}
-	ErrNotBalanced         = &ValidationError{Key: "ERROR_NOT_BALANCED", Message: "Transaction debits and credits must be balanced"}
-	ErrNoTransactions      = &ValidationError{Key: "ERROR_MIN_ROWS_REQUIRED", Message: "At least one transaction must be provided"}
-	ErrTransactionNotFound = &ValidationError{Key: "ERROR_TRANSACTION_NOT_FOUND", Message: "Transaction not found"}
-	ErrDateLocked          = &ValidationError{Key: "ERROR_DATE_LOCKED", Message: "Transaction date is locked"}
+	ErrDateRequired                = &ValidationError{Key: "ERROR_DATE_REQUIRED", Message: "Transaction date is required"}
+	ErrInvalidDate                 = &ValidationError{Key: "ERROR_INVALID_DATE", Message: "Invalid transaction date"}
+	ErrDescriptionRequired         = &ValidationError{Key: "ERROR_DESCRIPTION_REQUIRED", Message: "Description is required"}
+	ErrMinRowsRequired             = &ValidationError{Key: "ERROR_MIN_ROWS_REQUIRED", Message: "Transaction requires at least two non-zero account splits"}
+	ErrNotBalanced                 = &ValidationError{Key: "ERROR_NOT_BALANCED", Message: "Transaction debits and credits must be balanced"}
+	ErrNoTransactions              = &ValidationError{Key: "ERROR_MIN_ROWS_REQUIRED", Message: "At least one transaction must be provided"}
+	ErrTransactionNotFound         = &ValidationError{Key: "ERROR_TRANSACTION_NOT_FOUND", Message: "Transaction not found"}
+	ErrDateLocked                  = &ValidationError{Key: "ERROR_DATE_LOCKED", Message: "Transaction date is locked"}
+	ErrTransactionCannotBeModified = &ValidationError{Key: "ERROR_TRANSACTION_CANNOT_BE_MODIFIED", Message: "Cancelled or cancelling transactions cannot be modified or deleted"}
 )
-
 
 // ValidateTransaction validates a transaction row against domain accounting rules.
 func ValidateTransaction(row *TransactionRowProto, isInitialBalance bool) error {

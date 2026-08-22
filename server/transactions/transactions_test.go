@@ -162,7 +162,6 @@ func TestAddTransactionRows(t *testing.T) {
 	}
 }
 
-
 func TestSetAndGetInitialBalance(t *testing.T) {
 	mockStore := newMockStorageClient()
 	setupAPIEnv(mockStore)
@@ -541,5 +540,41 @@ func TestDeleteTransaction(t *testing.T) {
 	err = txs.DeleteTransaction(ctx, 20269999, "user-deleter")
 	if err != ErrTransactionNotFound {
 		t.Errorf("Expected ErrTransactionNotFound, got %v", err)
+	}
+
+	// 1. Cannot delete already cancelled transaction (origID)
+	err = txs.DeleteTransaction(ctx, origID, "user-deleter")
+	if err != ErrTransactionCannotBeModified {
+		t.Errorf("Expected ErrTransactionCannotBeModified when deleting already cancelled tx, got %v", err)
+	}
+
+	// 2. Cannot delete the cancellation transaction itself (20260002)
+	err = txs.DeleteTransaction(ctx, 20260002, "user-deleter")
+	if err != ErrTransactionCannotBeModified {
+		t.Errorf("Expected ErrTransactionCannotBeModified when deleting cancellation tx, got %v", err)
+	}
+
+	// 3. Cannot update already cancelled transaction (origID)
+	draftEdit := &TransactionRowProto{
+		TransactionId: origID,
+		DateId:        20260115,
+		Description:   "Try editing cancelled",
+		Columns:       map[int32]int64{1930: 2000, 2440: -2000},
+	}
+	_, err = txs.UpdateTransaction(ctx, draftEdit, "user-updater")
+	if err != ErrTransactionCannotBeModified {
+		t.Errorf("Expected ErrTransactionCannotBeModified when updating cancelled tx, got %v", err)
+	}
+
+	// 4. Cannot update the cancellation transaction itself (20260002)
+	draftCancelEdit := &TransactionRowProto{
+		TransactionId: 20260002,
+		DateId:        20260115,
+		Description:   "Try editing cancellation row",
+		Columns:       map[int32]int64{1930: -2000, 2440: 2000},
+	}
+	_, err = txs.UpdateTransaction(ctx, draftCancelEdit, "user-updater")
+	if err != ErrTransactionCannotBeModified {
+		t.Errorf("Expected ErrTransactionCannotBeModified when updating cancellation row, got %v", err)
 	}
 }

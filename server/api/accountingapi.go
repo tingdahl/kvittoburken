@@ -7,22 +7,21 @@ import (
 	"log/slog"
 	"net/http"
 
+	"bokforing/accounting"
 	"bokforing/companies"
 	"bokforing/storage"
-	"bokforing/transactions"
 	"bokforing/users"
 
 	"google.golang.org/protobuf/proto"
 )
 
-func HandleTransactionRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler) {
+func HandleAccountingRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler) {
 	// Create transactions (batch)
 	mux.Handle("POST /api/v1/companies/{compid}/transactions", middleware(http.HandlerFunc(handleCreateTransactions)))
 	mux.Handle("PUT /api/v1/companies/{compid}/transaction/{transactionid}", middleware(http.HandlerFunc(handleUpdateTransaction)))
 	mux.Handle("DELETE /api/v1/companies/{compid}/transaction/{transactionid}", middleware(http.HandlerFunc(handleDeleteTransaction)))
 
 	mux.Handle("POST /api/v1/companies/{compid}/account", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotImplemented)
 		w.Write([]byte(`{"error": "Not implemented"}`))
@@ -34,10 +33,8 @@ func HandleTransactionRoutes(mux *http.ServeMux, middleware func(http.Handler) h
 		w.Write([]byte(`{"error": "Not implemented"}`))
 	})))
 
-	// transactions.pb
-	mux.Handle("GET /api/v1/companies/{compid}/transactions", middleware(http.HandlerFunc(handleGetTransactionsFile)))
-	// accounts.pb
-	mux.Handle("GET /api/v1/companies/{compid}/accounts", middleware(http.HandlerFunc(handleGetAccountsFile)))
+	// accounting.pb (combined accounts, transactions, initial balance)
+	mux.Handle("GET /api/v1/companies/{compid}/accounting", middleware(http.HandlerFunc(handleGetAccountingFile)))
 }
 
 type objectNameCreator func(compid string) string
@@ -69,12 +66,12 @@ func handleGetFile(objectNameCreator objectNameCreator, w http.ResponseWriter, r
 
 	client, err := storage.NewStorageClient()
 	if err != nil {
-		slog.Error("Failed to create storage client for transactions", "error", err)
+		slog.Error("Failed to create storage client for accounting", "error", err)
 		http.Error(w, "Failed to create storage client", http.StatusInternalServerError)
 		return
 	}
 
-	// Create a signed URL valid for 1 hour (3600 seconds)
+	// Create a signed URL valid for 60 seconds
 	url, err := client.GetObjectLink(ctx, storage.BucketName, objectNameCreator(compid), 60, "")
 	if err != nil {
 		http.Error(w, "Failed to get file link", http.StatusInternalServerError)
@@ -85,12 +82,8 @@ func handleGetFile(objectNameCreator objectNameCreator, w http.ResponseWriter, r
 	json.NewEncoder(w).Encode(map[string]string{"url": url})
 }
 
-func handleGetTransactionsFile(w http.ResponseWriter, r *http.Request) {
-	handleGetFile(companies.TransactionsObjectName, w, r)
-}
-
-func handleGetAccountsFile(w http.ResponseWriter, r *http.Request) {
-	handleGetFile(companies.AccountsObjectName, w, r)
+func handleGetAccountingFile(w http.ResponseWriter, r *http.Request) {
+	handleGetFile(companies.AccountingObjectName, w, r)
 }
 
 func handleCreateTransactions(w http.ResponseWriter, r *http.Request) {
@@ -106,14 +99,20 @@ func handleCreateTransactions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req transactions.TransactionTableProto
+	var req accounting.AccountingProto
 	if err := proto.Unmarshal(body, &req); err != nil {
 		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
 		return
 	}
 
-	txDoc := transactions.CreateTransactionsClient(ctx, compid)
-	createdRows, err := txDoc.AddTransactionRows(ctx, req.Rows, userid)
+	accountingDoc, err := accounting.CreateAccountingClient(ctx, compid)
+	if err != nil {
+		slog.Error("Failed to create accounting client", "company_id", compid, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	createdRows, err := accountingDoc.AddTransactionRows(ctx, req.Transactions, userid)
 	if err != nil {
 		if WriteDomainValidationError(w, err) {
 			return
@@ -123,8 +122,8 @@ func handleCreateTransactions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp := &transactions.TransactionTableProto{
-		Rows: createdRows,
+	resp := &accounting.AccountingProto{
+		Transactions: createdRows,
 	}
 
 	w.Header().Set("Content-Type", "application/x-protobuf")
@@ -155,7 +154,7 @@ func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req transactions.TransactionRowProto
+	var req accounting.TransactionRowProto
 	if err := proto.Unmarshal(body, &req); err != nil {
 		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
 		return
@@ -163,10 +162,15 @@ func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	req.TransactionId = txID
-	txDoc := transactions.CreateTransactionsClient(ctx, compid)
+	accountingDoc, err := accounting.CreateAccountingClient(ctx, compid)
+	if err != nil {
+		slog.Error("Failed to create accounting client", "company_id", compid, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
 
-	if txID == transactions.InitialBalanceTransactionID {
-		savedRow, err := txDoc.SetInitialBalance(ctx, &req, userid)
+	if txID == accounting.InitialBalanceTransactionID {
+		savedRow, err := accountingDoc.SetInitialBalance(ctx, &req, userid)
 		if err != nil {
 			if WriteDomainValidationError(w, err) {
 				return
@@ -186,9 +190,9 @@ func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	savedRow, err := txDoc.UpdateTransaction(ctx, &req, userid)
+	savedRow, err := accountingDoc.UpdateTransaction(ctx, &req, userid)
 	if err != nil {
-		if errors.Is(err, transactions.ErrTransactionNotFound) {
+		if errors.Is(err, accounting.ErrTransactionNotFound) {
 			http.Error(w, "Transaction not found", http.StatusNotFound)
 			return
 		}
@@ -222,10 +226,16 @@ func handleDeleteTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	txDoc := transactions.CreateTransactionsClient(ctx, compid)
-	err := txDoc.DeleteTransaction(ctx, txID, userid)
+	accountingDoc, err := accounting.CreateAccountingClient(ctx, compid)
 	if err != nil {
-		if errors.Is(err, transactions.ErrTransactionNotFound) {
+		slog.Error("Failed to create accounting client", "company_id", compid, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	err = accountingDoc.DeleteTransaction(ctx, txID, userid)
+	if err != nil {
+		if errors.Is(err, accounting.ErrTransactionNotFound) {
 			http.Error(w, "Transaction not found", http.StatusNotFound)
 			return
 		}
@@ -252,17 +262,16 @@ func handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	accountsDoc, err := transactions.CreateAccountsClient(ctx, compid)
+	accountingDoc, err := accounting.CreateAccountingClient(ctx, compid)
 	if err != nil {
-		slog.Error("Failed to create accounts client", "company_id", compid, "error", err)
+		slog.Error("Failed to create accounting client", "company_id", compid, "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
 
-	txDoc := transactions.CreateTransactionsClient(ctx, compid)
-	err = accountsDoc.DeleteAccount(ctx, accID, txDoc)
+	err = accountingDoc.DeleteAccount(ctx, accID)
 	if err != nil {
-		if errors.Is(err, transactions.ErrAccountNotFound) {
+		if errors.Is(err, accounting.ErrAccountNotFound) {
 			http.Error(w, "Account not found", http.StatusNotFound)
 			return
 		}

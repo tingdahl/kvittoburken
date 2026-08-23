@@ -1,4 +1,4 @@
-import { ChartOfAccounts } from "../../accounts_manager.js";
+import { AccountingManager } from "../../accounting_manager.js";
 import { TransactionDraft } from "../transaction_draft.js";
 import { TransactionWorkflow, ValidationResult } from "./workflow.js";
 import { TransactionEditor } from "../../transaction_editor/transaction_editor.js";
@@ -8,14 +8,14 @@ export class ManualWorkflow implements TransactionWorkflow {
     readonly titleKey = 'MANUAL_ENTRY';
     readonly descriptionKey = 'MANUAL_ENTRY_DESC';
 
-    private chartOfAccounts: ChartOfAccounts;
+    private accountingManager: AccountingManager;
     private container: HTMLElement | null = null;
     private draft: TransactionDraft | null = null;
     private onDraftChange: (() => void) | null = null;
     private editor: TransactionEditor | null = null;
 
-    constructor(chartOfAccounts: ChartOfAccounts) {
-        this.chartOfAccounts = chartOfAccounts;
+    constructor(accountingManager: AccountingManager) {
+        this.accountingManager = accountingManager;
     }
 
     async mount(
@@ -27,7 +27,7 @@ export class ManualWorkflow implements TransactionWorkflow {
         this.draft = draft;
         this.onDraftChange = onDraftChange;
 
-        this.editor = new TransactionEditor(this.chartOfAccounts, this.draft, {
+        this.editor = new TransactionEditor(this.accountingManager, this.draft, {
             mode: 'create',
             showDate: true,
             showDescription: true,
@@ -71,4 +71,3 @@ export class ManualWorkflow implements TransactionWorkflow {
         return this.editor.validate();
     }
 }
-

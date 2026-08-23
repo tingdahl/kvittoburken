@@ -1,4 +1,4 @@
-package transactions
+package accounting
 
 import (
 	"context"
@@ -85,7 +85,7 @@ func TestAddTransactionRows(t *testing.T) {
 
 	ctx := context.Background()
 	compID := "company-unit-test"
-	txs := CreateTransactionsClient(ctx, compID)
+	txs, _ := CreateAccountingClient(ctx, compID)
 
 	// 1. Add first single transaction for 2026
 	row1 := &TransactionRowProto{
@@ -153,7 +153,7 @@ func TestAddTransactionRows(t *testing.T) {
 	}
 
 	// Verify ledger still only has the 3 previous transactions
-	all := txs.GetAll()
+	all := txs.GetAllTransactions()
 	if len(all) != 3 {
 		t.Fatalf("Expected exactly 3 transactions in table after failed batch, got %d", len(all))
 	}
@@ -168,7 +168,7 @@ func TestSetAndGetInitialBalance(t *testing.T) {
 
 	ctx := context.Background()
 	compID := "company-ib-test"
-	txs := CreateTransactionsClient(ctx, compID)
+	txs, _ := CreateAccountingClient(ctx, compID)
 
 	// Initially nil
 	if ib := txs.GetInitialBalance(); ib != nil {
@@ -217,8 +217,8 @@ func TestSetAndGetInitialBalance(t *testing.T) {
 	}
 
 	// Verify GetAll() does NOT include initial balance
-	if len(txs.GetAll()) != 0 {
-		t.Errorf("Expected GetAll() to have 0 rows, got %d", len(txs.GetAll()))
+	if len(txs.GetAllTransactions()) != 0 {
+		t.Errorf("Expected GetAll() to have 0 rows, got %d", len(txs.GetAllTransactions()))
 	}
 }
 
@@ -292,7 +292,7 @@ func TestUpdateTransaction_MetadataOnly(t *testing.T) {
 
 	ctx := context.Background()
 	compID := "company-update-meta-test"
-	txs := CreateTransactionsClient(ctx, compID)
+	txs, _ := CreateAccountingClient(ctx, compID)
 
 	row1 := &TransactionRowProto{
 		DateId:      20260115,
@@ -336,7 +336,7 @@ func TestUpdateTransaction_MetadataOnly(t *testing.T) {
 		t.Errorf("Expected ModifiedBy user-editor, got '%s'", string(updated.ModifiedBy))
 	}
 
-	all := txs.GetAll()
+	all := txs.GetAllTransactions()
 	if len(all) != 1 {
 		t.Fatalf("Expected exactly 1 row in storage, got %d", len(all))
 	}
@@ -351,7 +351,7 @@ func TestUpdateTransaction_FinancialChange(t *testing.T) {
 
 	ctx := context.Background()
 	compID := "company-update-financial-test"
-	txs := CreateTransactionsClient(ctx, compID)
+	txs, _ := CreateAccountingClient(ctx, compID)
 
 	row1 := &TransactionRowProto{
 		DateId:      20260115,
@@ -390,7 +390,7 @@ func TestUpdateTransaction_FinancialChange(t *testing.T) {
 		t.Errorf("Unexpected user tracking on new transaction: created=%s, modified=%s", string(newTx.CreatedBy), string(newTx.ModifiedBy))
 	}
 
-	all := txs.GetAll()
+	all := txs.GetAllTransactions()
 	if len(all) != 3 {
 		t.Fatalf("Expected 3 rows in storage, got %d", len(all))
 	}
@@ -417,7 +417,7 @@ func TestUpdateTransaction_DateChange_AcrossYears(t *testing.T) {
 
 	ctx := context.Background()
 	compID := "company-update-year-test"
-	txs := CreateTransactionsClient(ctx, compID)
+	txs, _ := CreateAccountingClient(ctx, compID)
 
 	row1 := &TransactionRowProto{
 		DateId:      20251231,
@@ -449,7 +449,7 @@ func TestUpdateTransaction_DateChange_AcrossYears(t *testing.T) {
 		t.Errorf("Expected new transaction ID 20260001, got %d", newTx.TransactionId)
 	}
 
-	all := txs.GetAll()
+	all := txs.GetAllTransactions()
 	if len(all) != 3 {
 		t.Fatalf("Expected 3 rows in storage, got %d", len(all))
 	}
@@ -464,7 +464,7 @@ func TestUpdateTransaction_Errors(t *testing.T) {
 
 	ctx := context.Background()
 	compID := "company-update-errors-test"
-	txs := CreateTransactionsClient(ctx, compID)
+	txs, _ := CreateAccountingClient(ctx, compID)
 
 	// 1. Not found
 	draft := &TransactionRowProto{
@@ -497,7 +497,7 @@ func TestDeleteTransaction(t *testing.T) {
 
 	ctx := context.Background()
 	compID := "company-delete-test"
-	txs := CreateTransactionsClient(ctx, compID)
+	txs, _ := CreateAccountingClient(ctx, compID)
 
 	row1 := &TransactionRowProto{
 		DateId:      20260115,
@@ -517,7 +517,7 @@ func TestDeleteTransaction(t *testing.T) {
 		t.Fatalf("DeleteTransaction failed: %v", err)
 	}
 
-	all := txs.GetAll()
+	all := txs.GetAllTransactions()
 	if len(all) != 2 {
 		t.Fatalf("Expected 2 rows in storage after delete, got %d", len(all))
 	}

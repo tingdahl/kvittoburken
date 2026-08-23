@@ -1,7 +1,8 @@
-import { transactions, common } from "../../proto/compiled_proto.js";
+import { accounting, common } from "../../proto/compiled_proto.js";
 import { fetchSignedUrlData } from "../../core/utils.js";
 import { I18n } from "../../core/i18n.js";
 import type { CompanyManager } from "../company/company_manager.js";
+import type { TransactionDraft } from "./add_transaction/transaction_draft.js";
 
 async function parseResponseError(response: Response): Promise<string> {
     if (response.status === 422) {
@@ -27,36 +28,46 @@ async function parseResponseError(response: Response): Promise<string> {
     return errorMsg;
 }
 
-export class TransactionManager {
-    private cache: transactions.ITransactionRowProto[] | null = null;
-    private initialBalanceCache: transactions.ITransactionRowProto | null = null;
+export class AccountingManager {
+    private cache: accounting.IAccountingProto | null = null;
     public companyManager: CompanyManager;
 
     constructor(companyManager: CompanyManager) {
         this.cache = null;
-        this.initialBalanceCache = null;
         this.companyManager = companyManager;
     }
 
-    async getTransactions(forceRefresh: boolean = false): Promise<transactions.ITransactionRowProto[]> {
+    public clearCache(): void {
+        this.cache = null;
+    }
+
+    async getAccounting(forceRefresh: boolean = false): Promise<accounting.IAccountingProto> {
         if (this.cache !== null && !forceRefresh) {
             return this.cache;
         }
-
-        await this.fetchTransactions();
-        return this.cache || [];
+        return await this.fetchAccounting();
     }
 
-    async getInitialBalance(forceRefresh: boolean = false): Promise<transactions.ITransactionRowProto | null> {
-        if (this.cache !== null && !forceRefresh) {
-            return this.initialBalanceCache;
-        }
-
-        await this.fetchTransactions();
-        return this.initialBalanceCache;
+    async getAccounts(forceRefresh: boolean = false): Promise<accounting.IAccountProto[]> {
+        const accounting = await this.getAccounting(forceRefresh);
+        return accounting.accounts || [];
     }
 
-    async createTransactions(drafts: import("./add_transaction/transaction_draft.js").TransactionDraft[]): Promise<void> {
+    async getChartOfAccounts(forceRefresh: boolean = false): Promise<accounting.IAccountProto[]> {
+        return this.getAccounts(forceRefresh);
+    }
+
+    async getTransactions(forceRefresh: boolean = false): Promise<accounting.ITransactionRowProto[]> {
+        const accounting = await this.getAccounting(forceRefresh);
+        return accounting.transactions || [];
+    }
+
+    async getInitialBalance(forceRefresh: boolean = false): Promise<accounting.ITransactionRowProto | null> {
+        const accounting = await this.getAccounting(forceRefresh);
+        return accounting.initialBalance || null;
+    }
+
+    async createTransactions(drafts: TransactionDraft[]): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
             throw new Error("No company selected");
@@ -65,14 +76,14 @@ export class TransactionManager {
         const headers = await this.companyManager.setAuthorizationHeaders({});
         headers['Content-Type'] = 'application/x-protobuf';
 
-        const rows = drafts.map(draft => transactions.TransactionRowProto.create({
+        const rowMsgs = drafts.map(draft => accounting.TransactionRowProto.create({
             dateId: draft.getDateId(),
             description: draft.description,
             columns: draft.toColumnsMap()
         }));
 
-        const tableMsg = transactions.TransactionTableProto.create({ rows });
-        const encoded = transactions.TransactionTableProto.encode(tableMsg).finish();
+        const accountingMsg = accounting.AccountingProto.create({ transactions: rowMsgs });
+        const encoded = accounting.AccountingProto.encode(accountingMsg).finish();
 
         const response = await fetch(`/api/v1/companies/${companyId}/transactions`, {
             method: 'POST',
@@ -85,11 +96,10 @@ export class TransactionManager {
             throw new Error(errorMsg);
         }
 
-        await this.fetchTransactions();
+        await this.fetchAccounting();
     }
 
-
-    async updateTransaction(transactionId: number, draft: import("./add_transaction/transaction_draft.js").TransactionDraft): Promise<void> {
+    async updateTransaction(transactionId: number, draft: TransactionDraft): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
             throw new Error("No company selected");
@@ -98,14 +108,14 @@ export class TransactionManager {
         const headers = await this.companyManager.setAuthorizationHeaders({});
         headers['Content-Type'] = 'application/x-protobuf';
 
-        const rowMsg = transactions.TransactionRowProto.create({
+        const rowMsg = accounting.TransactionRowProto.create({
             transactionId,
             dateId: draft.getDateId(),
             description: draft.description,
             columns: draft.toColumnsMap()
         });
 
-        const encoded = transactions.TransactionRowProto.encode(rowMsg).finish();
+        const encoded = accounting.TransactionRowProto.encode(rowMsg).finish();
 
         const response = await fetch(`/api/v1/companies/${companyId}/transaction/${transactionId}`, {
             method: 'PUT',
@@ -118,7 +128,7 @@ export class TransactionManager {
             throw new Error(errorMsg);
         }
 
-        await this.fetchTransactions();
+        await this.fetchAccounting();
     }
 
     async deleteTransaction(transactionId: number): Promise<void> {
@@ -139,10 +149,10 @@ export class TransactionManager {
             throw new Error(errorMsg);
         }
 
-        await this.fetchTransactions();
+        await this.fetchAccounting();
     }
 
-    async saveInitialBalance(draft: import("./add_transaction/transaction_draft.js").TransactionDraft): Promise<void> {
+    async saveInitialBalance(draft: TransactionDraft): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
             throw new Error("No company selected");
@@ -151,14 +161,14 @@ export class TransactionManager {
         const headers = await this.companyManager.setAuthorizationHeaders({});
         headers['Content-Type'] = 'application/x-protobuf';
 
-        const rowMsg = transactions.TransactionRowProto.create({
+        const rowMsg = accounting.TransactionRowProto.create({
             transactionId: 0,
             dateId: 0,
             description: draft.description || "Ingående balans",
             columns: draft.toColumnsMap()
         });
 
-        const encoded = transactions.TransactionRowProto.encode(rowMsg).finish();
+        const encoded = accounting.TransactionRowProto.encode(rowMsg).finish();
 
         const response = await fetch(`/api/v1/companies/${companyId}/transaction/0`, {
             method: 'PUT',
@@ -171,30 +181,47 @@ export class TransactionManager {
             throw new Error(errorMsg);
         }
 
-        await this.fetchTransactions();
+        await this.fetchAccounting();
     }
 
-    async fetchTransactions() {
-        this.cache = [];
-        this.initialBalanceCache = null;
+    async deleteAccount(accountNumber: number): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
-        if (!companyId) return;
+        if (!companyId) {
+            throw new Error("No company selected");
+        }
+
+        const headers = await this.companyManager.setAuthorizationHeaders({});
+        const response = await fetch(`/api/v1/companies/${companyId}/account/${accountNumber}`, {
+            method: 'DELETE',
+            headers
+        });
+
+        if (!response.ok) {
+            const errorMsg = await parseResponseError(response);
+            throw new Error(errorMsg);
+        }
+
+        await this.fetchAccounting();
+    }
+
+    async fetchAccounting(): Promise<accounting.IAccountingProto> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) {
+            this.cache = { accounts: [], transactions: [], initialBalance: null };
+            return this.cache;
+        }
 
         try {
             const headers = await this.companyManager.setAuthorizationHeaders({});
-            const buffer = await fetchSignedUrlData(`/api/v1/companies/${companyId}/transactions`, { headers });
+            const buffer = await fetchSignedUrlData(`/api/v1/companies/${companyId}/accounting`, { headers });
             const payload = new Uint8Array(buffer);
-
-            const decoded = transactions.TransactionTableProto.decode(payload);
-            this.cache = decoded.rows || [];
-            this.initialBalanceCache = decoded.initialBalance || null;
+            this.cache = accounting.AccountingProto.decode(payload);
         } catch (error) {
-            console.error("Failed to fetch transactions:", error);
-            this.cache = [];
-            this.initialBalanceCache = null;
+            console.error("Failed to fetch accounting:", error);
+            this.cache = { accounts: [], transactions: [], initialBalance: null };
         }
+
+        return this.cache || { accounts: [], transactions: [], initialBalance: null };
     }
 }
-
-
 

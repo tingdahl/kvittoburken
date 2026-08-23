@@ -1,4 +1,4 @@
-package transactions
+package accounting
 
 // TemplateAccount represents a single account template from the BAS kontoplan.
 type TemplateAccount struct {

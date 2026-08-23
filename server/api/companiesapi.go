@@ -9,8 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"bokforing/accounting"
 	"bokforing/companies"
-	"bokforing/transactions"
 	"bokforing/users"
 
 	"google.golang.org/protobuf/proto"
@@ -100,9 +100,9 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	acc, err := transactions.CreateAccountsClient(ctx, newID)
+	acc, err := accounting.CreateAccountingClient(ctx, newID)
 	if err != nil {
-		slog.Error("Failed to create accounts", "error", err)
+		slog.Error("Failed to create accounting document", "error", err)
 		companies.DeleteCompany(ctx, newID)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return

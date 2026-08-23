@@ -1,12 +1,12 @@
 import { PanelHandler, PageManager } from "../../../core/pagemanager.js";
 import { I18n } from "../../../core/i18n.js";
-import { CompanyManager } from "../../company/company_manager.js";
+import { AccountingManager } from "../accounting_manager.js";
 import { TransactionDraft } from "./transaction_draft.js";
 import { TransactionWorkflow } from "./workflows/workflow.js";
 import { ManualWorkflow } from "./workflows/manual_workflow.js";
 
 export class AddTransactionPage extends PanelHandler {
-    private companyManager: CompanyManager;
+    private accountingManager: AccountingManager;
     private pageManager: PageManager;
     private draft: TransactionDraft;
     private workflows: TransactionWorkflow[];
@@ -22,13 +22,13 @@ export class AddTransactionPage extends PanelHandler {
     private cancelButton: HTMLButtonElement | null = null;
     private statusMessageEl: HTMLElement | null = null;
 
-    constructor(companyManager: CompanyManager, pageManager: PageManager) {
+    constructor(accountingManager: AccountingManager, pageManager: PageManager) {
         super('add-transaction-panel');
-        this.companyManager = companyManager;
+        this.accountingManager = accountingManager;
         this.pageManager = pageManager;
         this.draft = new TransactionDraft();
 
-        const manualWorkflow = new ManualWorkflow(this.companyManager.getChartOfAccounts());
+        const manualWorkflow = new ManualWorkflow(this.accountingManager);
         this.workflows = [manualWorkflow];
         this.activeWorkflow = manualWorkflow;
     }
@@ -199,8 +199,7 @@ export class AddTransactionPage extends PanelHandler {
         }
 
         try {
-            const txManager = this.companyManager.getTransactionsManager();
-            await txManager.createTransactions([this.draft]);
+            await this.accountingManager.createTransactions([this.draft]);
 
             this.showStatus(I18n.t('TRANSACTION_SAVED_SUCCESS'), false);
             this.draft.reset();

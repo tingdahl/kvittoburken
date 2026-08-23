@@ -1,0 +1,39 @@
+syntax = "proto3";
+package accounting;
+option go_package = "./accounting";
+
+message TransactionRowProto {
+  int64 created_at_unix_ms = 1;
+  int64 updated_at_unix_ms = 2;
+  bytes created_by = 3;
+  bytes modified_by = 4;
+
+
+  int32 transaction_id = 5;
+  int32 date_id = 6;
+  string title = 7;
+  string description = 8;
+  int32 cancels_transaction_id = 9; // if < 1, the row is not cancelling any previous transaction
+
+  // Key is the column index (1-9999), Value is your integer data. Debit is positive, credit is negative.
+  map<int32, int64> columns = 10;
+}
+
+message AccountProto {
+  int64 created_at_unix_ms = 1;
+  int64 updated_at_unix_ms = 2;
+  bytes created_by = 3;
+  bytes modified_by = 4;
+
+  int32 number = 5;
+  string name = 6;
+  string description = 7;
+  bool disabled = 8;
+  bool standard_account = 9;
+}
+
+message AccountingProto {
+  repeated AccountProto accounts = 1;
+  repeated TransactionRowProto transactions = 2;
+  TransactionRowProto initial_balance = 3;
+}

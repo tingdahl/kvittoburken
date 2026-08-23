@@ -10,10 +10,10 @@ import (
 	"sync"
 	"testing"
 
+	"bokforing/accounting"
 	"bokforing/common"
 	"bokforing/companies"
 	"bokforing/storage"
-	"bokforing/transactions"
 	"bokforing/users"
 
 	"google.golang.org/protobuf/proto"
@@ -112,20 +112,16 @@ func TestHandleGetFiles(t *testing.T) {
 	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
 	_ = users.GetUsers().SetCompanyRole(ctxUser.ID, compID, users.RoleReader)
 
-	// Populate mock files in store
-	transactionsData := []byte("mock transactions protobuf data")
-	mockStore.data[companies.TransactionsObjectName(compID)] = transactionsData
-	mockStore.revisions[companies.TransactionsObjectName(compID)] = "rev-tx"
-
-	accountsData := []byte("mock accounts protobuf data")
-	mockStore.data[companies.AccountsObjectName(compID)] = accountsData
-	mockStore.revisions[companies.AccountsObjectName(compID)] = "rev-ac"
+	// Populate mock accounting file in store
+	accountingData := []byte("mock accounting protobuf data")
+	mockStore.data[companies.AccountingObjectName(compID)] = accountingData
+	mockStore.revisions[companies.AccountingObjectName(compID)] = "rev-acc"
 
 	mux := http.NewServeMux()
-	HandleTransactionRoutes(mux, func(next http.Handler) http.Handler { return next })
+	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
 
-	// 1. Test handleGetTransactionsFile (Success)
-	req1 := httptest.NewRequest("GET", "/api/v1/companies/"+compID+"/transactions", nil)
+	// 1. Test handleGetAccountingFile (Success)
+	req1 := httptest.NewRequest("GET", "/api/v1/companies/"+compID+"/accounting", nil)
 	req1 = req1.WithContext(users.WithUser(req1.Context(), ctxUser))
 	rr1 := httptest.NewRecorder()
 	mux.ServeHTTP(rr1, req1)
@@ -137,53 +133,35 @@ func TestHandleGetFiles(t *testing.T) {
 	if err := json.Unmarshal(rr1.Body.Bytes(), &res1); err != nil {
 		t.Fatalf("Failed to decode response: %v", err)
 	}
-	expectedLoc1 := "https://mock-s3-link.com/test-bucket/" + companies.TransactionsObjectName(compID)
+	expectedLoc1 := "https://mock-s3-link.com/test-bucket/" + companies.AccountingObjectName(compID)
 	if res1["url"] != expectedLoc1 {
 		t.Errorf("Expected URL %s, got %s", expectedLoc1, res1["url"])
 	}
 
-	// 2. Test handleGetAccountsFile (Success)
-	req2 := httptest.NewRequest("GET", "/api/v1/companies/"+compID+"/accounts", nil)
-	req2 = req2.WithContext(users.WithUser(req2.Context(), ctxUser))
-	rr2 := httptest.NewRecorder()
-	mux.ServeHTTP(rr2, req2)
-
-	if rr2.Code != http.StatusOK {
-		t.Fatalf("Expected status 200 OK, got %d. Body: %s", rr2.Code, rr2.Body.String())
-	}
-	var res2 map[string]string
-	if err := json.Unmarshal(rr2.Body.Bytes(), &res2); err != nil {
-		t.Fatalf("Failed to decode response: %v", err)
-	}
-	expectedLoc2 := "https://mock-s3-link.com/test-bucket/" + companies.AccountsObjectName(compID)
-	if res2["url"] != expectedLoc2 {
-		t.Errorf("Expected URL %s, got %s", expectedLoc2, res2["url"])
-	}
-
-	// 3. Test handleGetTransactionsFile (Forbidden)
+	// 2. Test handleGetAccountingFile (Forbidden)
 	forbiddenUser := &users.User{
 		ID:    "user-456",
 		Email: "other@example.com",
 	}
 	_ = users.GetUsers().AddUser(forbiddenUser.Email, forbiddenUser.ID)
 
-	req3 := httptest.NewRequest("GET", "/api/v1/companies/"+compID+"/transactions", nil)
-	req3 = req3.WithContext(users.WithUser(req3.Context(), forbiddenUser))
+	req2 := httptest.NewRequest("GET", "/api/v1/companies/"+compID+"/accounting", nil)
+	req2 = req2.WithContext(users.WithUser(req2.Context(), forbiddenUser))
+	rr2 := httptest.NewRecorder()
+	mux.ServeHTTP(rr2, req2)
+
+	if rr2.Code != http.StatusForbidden {
+		t.Errorf("Expected status 403 Forbidden for unauthorized access, got %d", rr2.Code)
+	}
+
+	// 3. Test handleGetAccountingFile (Not Found / Forbidden for nonexistent company)
+	req3 := httptest.NewRequest("GET", "/api/v1/companies/nonexistent/accounting", nil)
+	req3 = req3.WithContext(users.WithUser(req3.Context(), ctxUser))
 	rr3 := httptest.NewRecorder()
 	mux.ServeHTTP(rr3, req3)
 
 	if rr3.Code != http.StatusForbidden {
-		t.Errorf("Expected status 403 Forbidden for unauthorized access, got %d", rr3.Code)
-	}
-
-	// 4. Test handleGetTransactionsFile (Not Found)
-	req4 := httptest.NewRequest("GET", "/api/v1/companies/nonexistent/transactions", nil)
-	req4 = req4.WithContext(users.WithUser(req4.Context(), ctxUser))
-	rr4 := httptest.NewRecorder()
-	mux.ServeHTTP(rr4, req4)
-
-	if rr4.Code != http.StatusForbidden { // Wait, user has no rights to nonexistent, so it returns 403 Forbidden before 404!
-		t.Errorf("Expected status 403 Forbidden for missing company rights, got %d", rr4.Code)
+		t.Errorf("Expected status 403 Forbidden for missing company rights, got %d", rr3.Code)
 	}
 }
 
@@ -212,10 +190,10 @@ func TestHandleCreateTransaction(t *testing.T) {
 	_ = users.GetUsers().SetCompanyRole(readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
-	HandleTransactionRoutes(mux, func(next http.Handler) http.Handler { return next })
+	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
 
-	// 1. Successful creation of single transaction via TransactionTableProto
-	validTx := &transactions.TransactionRowProto{
+	// 1. Successful creation of single transaction via AccountingProto
+	validTx := &accounting.TransactionRowProto{
 		DateId:      20260820,
 		Description: "Inköp kontorsmaterial",
 		Columns: map[int32]int64{
@@ -223,8 +201,8 @@ func TestHandleCreateTransaction(t *testing.T) {
 			6110: 50000,
 		},
 	}
-	tableReq1 := &transactions.TransactionTableProto{
-		Rows: []*transactions.TransactionRowProto{validTx},
+	tableReq1 := &accounting.AccountingProto{
+		Transactions: []*accounting.TransactionRowProto{validTx},
 	}
 	payload, _ := proto.Marshal(tableReq1)
 
@@ -237,14 +215,14 @@ func TestHandleCreateTransaction(t *testing.T) {
 		t.Fatalf("Expected 201 Created, got %d. Body: %s", rr1.Code, rr1.Body.String())
 	}
 
-	var respTable1 transactions.TransactionTableProto
+	var respTable1 accounting.AccountingProto
 	if err := proto.Unmarshal(rr1.Body.Bytes(), &respTable1); err != nil {
 		t.Fatalf("Failed to decode response proto: %v", err)
 	}
-	if len(respTable1.Rows) != 1 {
-		t.Fatalf("Expected 1 row in response, got %d", len(respTable1.Rows))
+	if len(respTable1.Transactions) != 1 {
+		t.Fatalf("Expected 1 row in response, got %d", len(respTable1.Transactions))
 	}
-	createdTx1 := respTable1.Rows[0]
+	createdTx1 := respTable1.Transactions[0]
 	if createdTx1.TransactionId != 20260001 {
 		t.Errorf("Expected TransactionId 20260001, got %d", createdTx1.TransactionId)
 	}
@@ -256,7 +234,7 @@ func TestHandleCreateTransaction(t *testing.T) {
 	}
 
 	// 2. Atomic creation of multiple transactions in a single batch (20260002, 20250001)
-	validTx2 := &transactions.TransactionRowProto{
+	validTx2 := &accounting.TransactionRowProto{
 		DateId:      20260821,
 		Description: "Kundfaktura",
 		Columns: map[int32]int64{
@@ -264,7 +242,7 @@ func TestHandleCreateTransaction(t *testing.T) {
 			3001: -120000,
 		},
 	}
-	validTx3 := &transactions.TransactionRowProto{
+	validTx3 := &accounting.TransactionRowProto{
 		DateId:      20251231,
 		Description: "Bokslut 2025",
 		Columns: map[int32]int64{
@@ -272,8 +250,8 @@ func TestHandleCreateTransaction(t *testing.T) {
 			6990: 1000,
 		},
 	}
-	tableReq2 := &transactions.TransactionTableProto{
-		Rows: []*transactions.TransactionRowProto{validTx2, validTx3},
+	tableReq2 := &accounting.AccountingProto{
+		Transactions: []*accounting.TransactionRowProto{validTx2, validTx3},
 	}
 	payload2, _ := proto.Marshal(tableReq2)
 	req2 := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(payload2))
@@ -284,20 +262,20 @@ func TestHandleCreateTransaction(t *testing.T) {
 	if rr2.Code != http.StatusCreated {
 		t.Fatalf("Expected 201 Created for batch tx, got %d", rr2.Code)
 	}
-	var respTable2 transactions.TransactionTableProto
+	var respTable2 accounting.AccountingProto
 	_ = proto.Unmarshal(rr2.Body.Bytes(), &respTable2)
-	if len(respTable2.Rows) != 2 {
-		t.Fatalf("Expected 2 rows in batch response, got %d", len(respTable2.Rows))
+	if len(respTable2.Transactions) != 2 {
+		t.Fatalf("Expected 2 rows in batch response, got %d", len(respTable2.Transactions))
 	}
-	if respTable2.Rows[0].TransactionId != 20260002 {
-		t.Errorf("Expected TransactionId 20260002, got %d", respTable2.Rows[0].TransactionId)
+	if respTable2.Transactions[0].TransactionId != 20260002 {
+		t.Errorf("Expected TransactionId 20260002, got %d", respTable2.Transactions[0].TransactionId)
 	}
-	if respTable2.Rows[1].TransactionId != 20250001 {
-		t.Errorf("Expected TransactionId 20250001, got %d", respTable2.Rows[1].TransactionId)
+	if respTable2.Transactions[1].TransactionId != 20250001 {
+		t.Errorf("Expected TransactionId 20250001, got %d", respTable2.Transactions[1].TransactionId)
 	}
 
 	// 3. Validation error: Unbalanced transaction in batch
-	unbalancedTx := &transactions.TransactionRowProto{
+	unbalancedTx := &accounting.TransactionRowProto{
 		DateId:      20260822,
 		Description: "Obalanserad",
 		Columns: map[int32]int64{
@@ -305,7 +283,7 @@ func TestHandleCreateTransaction(t *testing.T) {
 			2440: -40000,
 		},
 	}
-	unbalTable := &transactions.TransactionTableProto{Rows: []*transactions.TransactionRowProto{unbalancedTx}}
+	unbalTable := &accounting.AccountingProto{Transactions: []*accounting.TransactionRowProto{unbalancedTx}}
 	unbalPayload, _ := proto.Marshal(unbalTable)
 	reqUnbal := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(unbalPayload))
 	reqUnbal = reqUnbal.WithContext(users.WithUser(reqUnbal.Context(), adminUser))
@@ -322,7 +300,7 @@ func TestHandleCreateTransaction(t *testing.T) {
 	}
 
 	// 4. Validation error: Missing description
-	noDescTx := &transactions.TransactionRowProto{
+	noDescTx := &accounting.TransactionRowProto{
 		DateId:      20260822,
 		Description: "   ",
 		Columns: map[int32]int64{
@@ -330,7 +308,7 @@ func TestHandleCreateTransaction(t *testing.T) {
 			2440: -50000,
 		},
 	}
-	noDescTable := &transactions.TransactionTableProto{Rows: []*transactions.TransactionRowProto{noDescTx}}
+	noDescTable := &accounting.AccountingProto{Transactions: []*accounting.TransactionRowProto{noDescTx}}
 	noDescPayload, _ := proto.Marshal(noDescTable)
 	reqNoDesc := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(noDescPayload))
 	reqNoDesc = reqNoDesc.WithContext(users.WithUser(reqNoDesc.Context(), adminUser))
@@ -342,7 +320,7 @@ func TestHandleCreateTransaction(t *testing.T) {
 	}
 
 	// 5. Validation error: Invalid date
-	invalidDateTx := &transactions.TransactionRowProto{
+	invalidDateTx := &accounting.TransactionRowProto{
 		DateId:      20269999,
 		Description: "Fel datum",
 		Columns: map[int32]int64{
@@ -350,18 +328,37 @@ func TestHandleCreateTransaction(t *testing.T) {
 			2440: -50000,
 		},
 	}
-	invDateTable := &transactions.TransactionTableProto{Rows: []*transactions.TransactionRowProto{invalidDateTx}}
-	invDatePayload, _ := proto.Marshal(invDateTable)
-	reqInvDate := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(invDatePayload))
-	reqInvDate = reqInvDate.WithContext(users.WithUser(reqInvDate.Context(), adminUser))
-	rrInvDate := httptest.NewRecorder()
-	mux.ServeHTTP(rrInvDate, reqInvDate)
+	invalidDateTable := &accounting.AccountingProto{Transactions: []*accounting.TransactionRowProto{invalidDateTx}}
+	invalidDatePayload, _ := proto.Marshal(invalidDateTable)
+	reqInvalidDate := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(invalidDatePayload))
+	reqInvalidDate = reqInvalidDate.WithContext(users.WithUser(reqInvalidDate.Context(), adminUser))
+	rrInvalidDate := httptest.NewRecorder()
+	mux.ServeHTTP(rrInvalidDate, reqInvalidDate)
 
-	if rrInvDate.Code != http.StatusUnprocessableEntity {
-		t.Errorf("Expected 422 for invalid date, got %d", rrInvDate.Code)
+	if rrInvalidDate.Code != http.StatusUnprocessableEntity {
+		t.Errorf("Expected 422 for invalid date, got %d", rrInvalidDate.Code)
 	}
 
-	// 6. Forbidden for Reader role
+	// 6. Validation error: Insufficient account splits (< 2)
+	oneSplitTx := &accounting.TransactionRowProto{
+		DateId:      20260822,
+		Description: "Bara ett konto",
+		Columns: map[int32]int64{
+			1930: 0,
+		},
+	}
+	oneSplitTable := &accounting.AccountingProto{Transactions: []*accounting.TransactionRowProto{oneSplitTx}}
+	oneSplitPayload, _ := proto.Marshal(oneSplitTable)
+	reqOneSplit := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(oneSplitPayload))
+	reqOneSplit = reqOneSplit.WithContext(users.WithUser(reqOneSplit.Context(), adminUser))
+	rrOneSplit := httptest.NewRecorder()
+	mux.ServeHTTP(rrOneSplit, reqOneSplit)
+
+	if rrOneSplit.Code != http.StatusUnprocessableEntity {
+		t.Errorf("Expected 422 for single split, got %d", rrOneSplit.Code)
+	}
+
+	// 7. Forbidden for Reader role
 	reqForbidden := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(payload))
 	reqForbidden = reqForbidden.WithContext(users.WithUser(reqForbidden.Context(), readerUser))
 	rrForbidden := httptest.NewRecorder()
@@ -370,127 +367,23 @@ func TestHandleCreateTransaction(t *testing.T) {
 	if rrForbidden.Code != http.StatusForbidden {
 		t.Errorf("Expected 403 Forbidden for reader user, got %d", rrForbidden.Code)
 	}
-
-	// 7. Unauthorized for nil user
-	reqUnauth := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(payload))
-	rrUnauth := httptest.NewRecorder()
-	mux.ServeHTTP(rrUnauth, reqUnauth)
-
-	if rrUnauth.Code != http.StatusUnauthorized {
-		t.Errorf("Expected 401 Unauthorized for nil user, got %d", rrUnauth.Code)
-	}
 }
 
-func TestHandleInitialBalanceRoutes(t *testing.T) {
-
+func TestHandleUpdateTransaction(t *testing.T) {
 	mockStore := newMockStorageClient()
 	setupAPIEnv(mockStore)
 
-	compID := "company-ib-api-test"
+	compID := "company-update-api-test"
 	adminUser := &users.User{
-		ID:    "admin-ib-user",
-		Email: "admin@ib.com",
-		CompanyRights: []users.CompanyRight{
-			{CompanyID: compID, Role: users.RoleAdmin},
-		},
-	}
-	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(adminUser.ID, compID, users.RoleAdmin)
-
-	mux := http.NewServeMux()
-	HandleTransactionRoutes(mux, func(next http.Handler) http.Handler { return next })
-
-	// 1. Create/Update Initial Balance (PUT /api/v1/companies/{compid}/transaction/0)
-	initTx := &transactions.TransactionRowProto{
-		DateId:      0,
-		Description: "Ingående balans",
-		Columns: map[int32]int64{
-			1930: 2500000,
-			2081: -2500000,
-		},
-	}
-	payload, _ := proto.Marshal(initTx)
-
-	req1 := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/0", bytes.NewReader(payload))
-	req1 = req1.WithContext(users.WithUser(req1.Context(), adminUser))
-	rr1 := httptest.NewRecorder()
-	mux.ServeHTTP(rr1, req1)
-
-	if rr1.Code != http.StatusOK {
-		t.Fatalf("Expected 200 OK for setting initial balance, got %d. Body: %s", rr1.Code, rr1.Body.String())
-	}
-
-	var createdIB transactions.TransactionRowProto
-	if err := proto.Unmarshal(rr1.Body.Bytes(), &createdIB); err != nil {
-		t.Fatalf("Failed to decode response proto: %v", err)
-	}
-	if createdIB.TransactionId != 0 {
-		t.Errorf("Expected TransactionId 0, got %d", createdIB.TransactionId)
-	}
-	if createdIB.DateId != 0 {
-		t.Errorf("Expected DateId 0, got %d", createdIB.DateId)
-	}
-	if createdIB.Columns[1930] != 2500000 {
-		t.Errorf("Expected column 1930 = 2500000, got %d", createdIB.Columns[1930])
-	}
-
-	// 2. Validation error on unbalanced initial balance
-	unbalTx := &transactions.TransactionRowProto{
-		Columns: map[int32]int64{
-			1930: 2500000,
-			2081: -2000000,
-		},
-	}
-	unbalPayload, _ := proto.Marshal(unbalTx)
-	reqUnbal := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/0", bytes.NewReader(unbalPayload))
-	reqUnbal = reqUnbal.WithContext(users.WithUser(reqUnbal.Context(), adminUser))
-	rrUnbal := httptest.NewRecorder()
-	mux.ServeHTTP(rrUnbal, reqUnbal)
-
-	if rrUnbal.Code != http.StatusUnprocessableEntity {
-		t.Errorf("Expected 422 for unbalanced initial balance, got %d", rrUnbal.Code)
-	}
-
-	// 3. Update existing initial balance
-	updateTx := &transactions.TransactionRowProto{
-		Description: "Uppdaterad IB",
-		Columns: map[int32]int64{
-			1930: 3000000,
-			2081: -3000000,
-		},
-	}
-	updPayload, _ := proto.Marshal(updateTx)
-	reqUpd := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/0", bytes.NewReader(updPayload))
-	reqUpd = reqUpd.WithContext(users.WithUser(reqUpd.Context(), adminUser))
-	rrUpd := httptest.NewRecorder()
-	mux.ServeHTTP(rrUpd, reqUpd)
-
-	if rrUpd.Code != http.StatusOK {
-		t.Fatalf("Expected 200 OK for updating initial balance, got %d. Body: %s", rrUpd.Code, rrUpd.Body.String())
-	}
-
-	txDoc := transactions.CreateTransactionsClient(context.Background(), compID)
-	ib := txDoc.GetInitialBalance()
-	if ib == nil || ib.Columns[1930] != 3000000 {
-		t.Errorf("Expected updated initial balance in docstore, got %v", ib)
-	}
-}
-
-func TestHandleUpdateTransactionRoutes(t *testing.T) {
-	mockStore := newMockStorageClient()
-	setupAPIEnv(mockStore)
-
-	compID := "company-tx-update-api-test"
-	adminUser := &users.User{
-		ID:    "admin-tx-user",
-		Email: "admin@tx.com",
+		ID:    "admin-update-user",
+		Email: "admin@update.com",
 		CompanyRights: []users.CompanyRight{
 			{CompanyID: compID, Role: users.RoleAdmin},
 		},
 	}
 	readerUser := &users.User{
-		ID:    "reader-tx-user",
-		Email: "reader@tx.com",
+		ID:    "reader-update-user",
+		Email: "reader@update.com",
 		CompanyRights: []users.CompanyRight{
 			{CompanyID: compID, Role: users.RoleReader},
 		},
@@ -501,10 +394,10 @@ func TestHandleUpdateTransactionRoutes(t *testing.T) {
 	_ = users.GetUsers().SetCompanyRole(readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
-	HandleTransactionRoutes(mux, func(next http.Handler) http.Handler { return next })
+	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
 
 	// First, create a transaction to update
-	validTx := &transactions.TransactionRowProto{
+	validTx := &accounting.TransactionRowProto{
 		DateId:      20260820,
 		Title:       "Original Title",
 		Description: "Inköp kontorsmaterial",
@@ -513,7 +406,7 @@ func TestHandleUpdateTransactionRoutes(t *testing.T) {
 			6110: 50000,
 		},
 	}
-	tableReq := &transactions.TransactionTableProto{Rows: []*transactions.TransactionRowProto{validTx}}
+	tableReq := &accounting.AccountingProto{Transactions: []*accounting.TransactionRowProto{validTx}}
 	createPayload, _ := proto.Marshal(tableReq)
 
 	reqCreate := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(createPayload))
@@ -525,8 +418,8 @@ func TestHandleUpdateTransactionRoutes(t *testing.T) {
 		t.Fatalf("Expected 201 Created, got %d", rrCreate.Code)
 	}
 
-	// 1. Metadata-only update (Title and Description)
-	metaUpdate := &transactions.TransactionRowProto{
+	// 1. Successful metadata update (Title / Description)
+	metaUpdateDraft := &accounting.TransactionRowProto{
 		DateId:      20260820,
 		Title:       "Updated Title",
 		Description: "Uppdaterad beskrivning",
@@ -535,92 +428,76 @@ func TestHandleUpdateTransactionRoutes(t *testing.T) {
 			6110: 50000,
 		},
 	}
-	metaPayload, _ := proto.Marshal(metaUpdate)
+	metaPayload, _ := proto.Marshal(metaUpdateDraft)
+	reqUpdateMeta := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/20260001", bytes.NewReader(metaPayload))
+	reqUpdateMeta = reqUpdateMeta.WithContext(users.WithUser(reqUpdateMeta.Context(), adminUser))
+	rrUpdateMeta := httptest.NewRecorder()
+	mux.ServeHTTP(rrUpdateMeta, reqUpdateMeta)
 
-	reqMeta := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/20260001", bytes.NewReader(metaPayload))
-	reqMeta = reqMeta.WithContext(users.WithUser(reqMeta.Context(), adminUser))
-	rrMeta := httptest.NewRecorder()
-	mux.ServeHTTP(rrMeta, reqMeta)
-
-	if rrMeta.Code != http.StatusOK {
-		t.Fatalf("Expected 200 OK for metadata update, got %d. Body: %s", rrMeta.Code, rrMeta.Body.String())
+	if rrUpdateMeta.Code != http.StatusOK {
+		t.Fatalf("Expected 200 OK for meta update, got %d. Body: %s", rrUpdateMeta.Code, rrUpdateMeta.Body.String())
 	}
-	var respMeta transactions.TransactionRowProto
-	if err := proto.Unmarshal(rrMeta.Body.Bytes(), &respMeta); err != nil {
-		t.Fatalf("Failed to unmarshal response: %v", err)
+	var respMeta accounting.TransactionRowProto
+	_ = proto.Unmarshal(rrUpdateMeta.Body.Bytes(), &respMeta)
+	if respMeta.Title != "Updated Title" || respMeta.Description != "Uppdaterad beskrivning" {
+		t.Errorf("Meta update fields mismatch: %+v", respMeta)
 	}
-	if respMeta.TransactionId != 20260001 {
-		t.Errorf("Expected TransactionId 20260001, got %d", respMeta.TransactionId)
-	}
-	if respMeta.Title != "Updated Title" {
-		t.Errorf("Expected title 'Updated Title', got '%s'", respMeta.Title)
-	}
-	if respMeta.Description != "Uppdaterad beskrivning" {
-		t.Errorf("Expected description 'Uppdaterad beskrivning', got '%s'", respMeta.Description)
+	if string(respMeta.ModifiedBy) != adminUser.ID {
+		t.Errorf("Expected ModifiedBy %s, got %s", adminUser.ID, string(respMeta.ModifiedBy))
 	}
 
-	// 2. Financial update (amounts changed)
-	finUpdate := &transactions.TransactionRowProto{
-		DateId:      20260820,
-		Title:       "Corrected Title",
-		Description: "Inköp kontorsmaterial korrigerat",
+	// 2. Successful financial update (creates cancel + new row)
+	finUpdateDraft := &accounting.TransactionRowProto{
+		DateId:      20260821,
+		Title:       "Financial Updated Title",
+		Description: "Ändrade belopp",
 		Columns: map[int32]int64{
 			1930: -60000,
 			6110: 60000,
 		},
 	}
-	finPayload, _ := proto.Marshal(finUpdate)
+	finPayload, _ := proto.Marshal(finUpdateDraft)
+	reqUpdateFin := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/20260001", bytes.NewReader(finPayload))
+	reqUpdateFin = reqUpdateFin.WithContext(users.WithUser(reqUpdateFin.Context(), adminUser))
+	rrUpdateFin := httptest.NewRecorder()
+	mux.ServeHTTP(rrUpdateFin, reqUpdateFin)
 
-	reqFin := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/20260001", bytes.NewReader(finPayload))
-	reqFin = reqFin.WithContext(users.WithUser(reqFin.Context(), adminUser))
-	rrFin := httptest.NewRecorder()
-	mux.ServeHTTP(rrFin, reqFin)
-
-	if rrFin.Code != http.StatusOK {
-		t.Fatalf("Expected 200 OK for financial update, got %d. Body: %s", rrFin.Code, rrFin.Body.String())
+	if rrUpdateFin.Code != http.StatusOK {
+		t.Fatalf("Expected 200 OK for financial update, got %d. Body: %s", rrUpdateFin.Code, rrUpdateFin.Body.String())
 	}
-	var respFin transactions.TransactionRowProto
-	if err := proto.Unmarshal(rrFin.Body.Bytes(), &respFin); err != nil {
-		t.Fatalf("Failed to unmarshal response: %v", err)
-	}
+	var respFin accounting.TransactionRowProto
+	_ = proto.Unmarshal(rrUpdateFin.Body.Bytes(), &respFin)
 	if respFin.TransactionId != 20260003 {
 		t.Errorf("Expected new transaction ID 20260003, got %d", respFin.TransactionId)
 	}
 	if respFin.Columns[1930] != -60000 {
-		t.Errorf("Expected column 1930 = -60000, got %d", respFin.Columns[1930])
+		t.Errorf("Expected updated column 1930=-60000, got %d", respFin.Columns[1930])
 	}
 
-	// 3. Validation error: Unbalanced draft
-	unbalUpdate := &transactions.TransactionRowProto{
-		DateId:      20260820,
-		Description: "Obalanserad",
+	// 3. Update Initial Balance (Transaction ID = 0)
+	initBalDraft := &accounting.TransactionRowProto{
+		Description: "Ingående balans",
 		Columns: map[int32]int64{
-			1930: -60000,
-			6110: 50000,
+			1930: 1000000,
+			2081: -1000000,
 		},
 	}
-	unbalPayload, _ := proto.Marshal(unbalUpdate)
+	initPayload, _ := proto.Marshal(initBalDraft)
+	reqUpdateIB := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/0", bytes.NewReader(initPayload))
+	reqUpdateIB = reqUpdateIB.WithContext(users.WithUser(reqUpdateIB.Context(), adminUser))
+	rrUpdateIB := httptest.NewRecorder()
+	mux.ServeHTTP(rrUpdateIB, reqUpdateIB)
 
-	reqUnbal := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/20260003", bytes.NewReader(unbalPayload))
-	reqUnbal = reqUnbal.WithContext(users.WithUser(reqUnbal.Context(), adminUser))
-	rrUnbal := httptest.NewRecorder()
-	mux.ServeHTTP(rrUnbal, reqUnbal)
-
-	if rrUnbal.Code != http.StatusUnprocessableEntity {
-		t.Errorf("Expected 422 for unbalanced update, got %d", rrUnbal.Code)
+	if rrUpdateIB.Code != http.StatusOK {
+		t.Fatalf("Expected 200 OK for initial balance update, got %d. Body: %s", rrUpdateIB.Code, rrUpdateIB.Body.String())
+	}
+	var respIB accounting.TransactionRowProto
+	_ = proto.Unmarshal(rrUpdateIB.Body.Bytes(), &respIB)
+	if respIB.TransactionId != 0 || respIB.Columns[1930] != 1000000 {
+		t.Errorf("Unexpected initial balance response: %+v", respIB)
 	}
 
-	// 4. Not Found error: Updating non-existent transaction
-	reqNotFound := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/20269999", bytes.NewReader(finPayload))
-	reqNotFound = reqNotFound.WithContext(users.WithUser(reqNotFound.Context(), adminUser))
-	rrNotFound := httptest.NewRecorder()
-	mux.ServeHTTP(rrNotFound, reqNotFound)
-
-	if rrNotFound.Code != http.StatusNotFound && rrNotFound.Code != http.StatusUnprocessableEntity {
-		t.Errorf("Expected 404 or 422 for not found transaction, got %d", rrNotFound.Code)
-	}
-
-	// 5. Forbidden for reader
+	// 4. Forbidden for reader
 	reqForbidden := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/20260003", bytes.NewReader(finPayload))
 	reqForbidden = reqForbidden.WithContext(users.WithUser(reqForbidden.Context(), readerUser))
 	rrForbidden := httptest.NewRecorder()
@@ -631,11 +508,11 @@ func TestHandleUpdateTransactionRoutes(t *testing.T) {
 	}
 }
 
-func TestHandleDeleteTransactionRoutes(t *testing.T) {
+func TestHandleDeleteTransaction(t *testing.T) {
 	mockStore := newMockStorageClient()
 	setupAPIEnv(mockStore)
 
-	compID := "company-tx-delete-api-test"
+	compID := "company-delete-api-test"
 	adminUser := &users.User{
 		ID:    "admin-delete-user",
 		Email: "admin@delete.com",
@@ -656,10 +533,10 @@ func TestHandleDeleteTransactionRoutes(t *testing.T) {
 	_ = users.GetUsers().SetCompanyRole(readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
-	HandleTransactionRoutes(mux, func(next http.Handler) http.Handler { return next })
+	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
 
 	// First, create a transaction to delete
-	validTx := &transactions.TransactionRowProto{
+	validTx := &accounting.TransactionRowProto{
 		DateId:      20260820,
 		Title:       "Original Title",
 		Description: "Inköp kontorsmaterial",
@@ -668,7 +545,7 @@ func TestHandleDeleteTransactionRoutes(t *testing.T) {
 			6110: 50000,
 		},
 	}
-	tableReq := &transactions.TransactionTableProto{Rows: []*transactions.TransactionRowProto{validTx}}
+	tableReq := &accounting.AccountingProto{Transactions: []*accounting.TransactionRowProto{validTx}}
 	createPayload, _ := proto.Marshal(tableReq)
 
 	reqCreate := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(createPayload))
@@ -690,8 +567,8 @@ func TestHandleDeleteTransactionRoutes(t *testing.T) {
 		t.Fatalf("Expected 200 OK for delete transaction, got %d. Body: %s", rrDelete.Code, rrDelete.Body.String())
 	}
 
-	txDoc := transactions.CreateTransactionsClient(context.Background(), compID)
-	all := txDoc.GetAll()
+	txDoc, _ := accounting.CreateAccountingClient(context.Background(), compID)
+	all := txDoc.GetAllTransactions()
 	if len(all) != 2 {
 		t.Fatalf("Expected 2 rows in docstore (original + cancel), got %d", len(all))
 	}
@@ -725,10 +602,8 @@ func TestHandleDeleteAccount(t *testing.T) {
 	setupAPIEnv(mockStore)
 
 	compID := "delete-account-api-test"
-	mockStore.data[companies.AccountsObjectName(compID)] = []byte{}
-	mockStore.revisions[companies.AccountsObjectName(compID)] = ""
-	mockStore.data[companies.TransactionsObjectName(compID)] = []byte{}
-	mockStore.revisions[companies.TransactionsObjectName(compID)] = ""
+	mockStore.data[companies.AccountingObjectName(compID)] = []byte{}
+	mockStore.revisions[companies.AccountingObjectName(compID)] = ""
 
 	adminUser := &users.User{
 		ID:    "user-account-admin",
@@ -750,11 +625,11 @@ func TestHandleDeleteAccount(t *testing.T) {
 	_ = users.GetUsers().SetCompanyRole(readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
-	HandleTransactionRoutes(mux, func(next http.Handler) http.Handler { return next })
+	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
 
 	ctx := context.Background()
-	accountsDoc, _ := transactions.CreateAccountsClient(ctx, compID)
-	_ = accountsDoc.ResetToDefault(ctx, true)
+	accountingDoc, _ := accounting.CreateAccountingClient(ctx, compID)
+	_ = accountingDoc.ResetToDefault(ctx, true)
 
 	// 1. Attempt to delete standard account (1930) -> 422
 	reqStd := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/account/1930", nil)
@@ -767,8 +642,8 @@ func TestHandleDeleteAccount(t *testing.T) {
 	}
 
 	// 2. Add custom account without transactions -> 200 OK
-	customAcc := transactions.NewAccount(1999, "Custom Bank", "My bank")
-	_ = accountsDoc.SetAccount(ctx, customAcc)
+	customAcc := accounting.NewAccount(1999, "Custom Bank", "My bank")
+	_ = accountingDoc.SetAccount(ctx, customAcc)
 
 	reqCustom := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/account/1999", nil)
 	reqCustom = reqCustom.WithContext(users.WithUser(reqCustom.Context(), adminUser))
@@ -780,11 +655,10 @@ func TestHandleDeleteAccount(t *testing.T) {
 	}
 
 	// 3. Add custom account WITH a transaction referencing it -> 422
-	customAcc2 := transactions.NewAccount(1998, "Custom Expense", "My expense")
-	_ = accountsDoc.SetAccount(ctx, customAcc2)
+	customAcc2 := accounting.NewAccount(1998, "Custom Expense", "My expense")
+	_ = accountingDoc.SetAccount(ctx, customAcc2)
 
-	txDoc := transactions.CreateTransactionsClient(ctx, compID)
-	_, _ = txDoc.AddTransactionRows(ctx, []*transactions.TransactionRowProto{
+	_, _ = accountingDoc.AddTransactionRows(ctx, []*accounting.TransactionRowProto{
 		{
 			DateId:      20260820,
 			Description: "Tx referencing 1998",

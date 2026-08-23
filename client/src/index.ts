@@ -36,23 +36,23 @@ pageManager.registerPage('company-settings-panel', async () => {
 
 pageManager.registerPage('chart-of-accounts-panel', async () => {
     const { ChartOfAccountsPage } = await import('./features/accounting/accounts_page.js');
-    return new ChartOfAccountsPage(companyManager);
+    return new ChartOfAccountsPage(companyManager.getAccountingManager());
 });
 
 pageManager.registerPage('transactions-panel', async () => {
     const { TransactionPage } = await import('./features/accounting/transactions_page.js');
-    return new TransactionPage(companyManager.getTransactionsManager(), pageManager);
+    return new TransactionPage(companyManager.getAccountingManager(), pageManager);
 });
 
 
 pageManager.registerPage('add-transaction-panel', async () => {
     const { AddTransactionPage } = await import('./features/accounting/add_transaction/add_transaction_page.js');
-    return new AddTransactionPage(companyManager, pageManager);
+    return new AddTransactionPage(companyManager.getAccountingManager(), pageManager);
 });
 
 pageManager.registerPage('initial-balance-panel', async () => {
     const { InitialBalancePage } = await import('./features/accounting/initial_balance/initial_balance_page.js');
-    return new InitialBalancePage(companyManager, pageManager);
+    return new InitialBalancePage(companyManager.getAccountingManager(), pageManager);
 });
 
 
@@ -99,18 +99,21 @@ async function init(): Promise<void> {
             try {
                 const companiesList = await companyManager.getCompanies(true);
 
-                if (companiesList.length > 1) {
+                if (!companiesList || companiesList.length === 0 || companiesList.length > 1) {
                     menuManager.disableMenus(true);
-                    pageManager.showPanel(companyManager.selectCompanyPanelId);
+                    await pageManager.showPanel(companyManager.selectCompanyPanelId);
                     return;
                 }
             } catch (e) {
                 console.error("Error auto-fetching companies for redirect:", e);
+                menuManager.disableMenus(true);
+                await pageManager.showPanel(companyManager.selectCompanyPanelId);
+                return;
             }
         }
         else {
             // Not authenticated — show login button
-            pageManager.showPanel(signInPanelId);
+            await pageManager.showPanel(signInPanelId);
         }
 
     } catch (e) {

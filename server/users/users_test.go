@@ -209,8 +209,8 @@ func TestRolePermissions(t *testing.T) {
 		if tc.role.MayAddUsers() != tc.mayAdd {
 			t.Errorf("Role %v MayAddUsers = %v; want %v", tc.role, tc.role.MayAddUsers(), tc.mayAdd)
 		}
-		if tc.role.MayExpense() != tc.mayExp {
-			t.Errorf("Role %v MayExpense = %v; want %v", tc.role, tc.role.MayExpense(), tc.mayExp)
+		if tc.role.MayAddExpenses() != tc.mayExp {
+			t.Errorf("Role %v MayAddExpenses = %v; want %v", tc.role, tc.role.MayAddExpenses(), tc.mayExp)
 		}
 	}
 }
@@ -262,8 +262,6 @@ func TestGetUser(t *testing.T) {
 		t.Errorf("Expected context user %v, got %v", u, resolved)
 	}
 }
-
-
 
 type mockAPIError struct {
 	code    string

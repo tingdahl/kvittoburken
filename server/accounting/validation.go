@@ -1,4 +1,4 @@
-package transactions
+package accounting
 
 import (
 	"errors"

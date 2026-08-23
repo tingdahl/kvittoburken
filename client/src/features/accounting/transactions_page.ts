@@ -1,13 +1,13 @@
-import { transactions } from "../../proto/compiled_proto.js";
+import { accounting } from "../../proto/compiled_proto.js";
 import { PanelHandler, PageManager } from "../../core/pagemanager.js";
 import { dateStringFromDateNumber, getYearFromDateNumber, getCurrencyString, showConfirmationDialog } from "../../core/utils.js";
-import { TransactionManager } from "./transactions_manager.js";
+import { AccountingManager } from "./accounting_manager.js";
 import { I18n } from "../../core/i18n.js";
 import { TransactionDraft } from "./add_transaction/transaction_draft.js";
 import { TransactionEditor } from "./transaction_editor/transaction_editor.js";
 
 export class TransactionPage extends PanelHandler {
-    private transactionManager: TransactionManager;
+    private accountingManager: AccountingManager;
     private pageManager?: PageManager;
     private yearSelect: HTMLSelectElement;
     private filterTextInput: HTMLInputElement;
@@ -15,9 +15,9 @@ export class TransactionPage extends PanelHandler {
     private transactionsTableBody: HTMLTableElement;
     private activeEditor: TransactionEditor | null = null;
 
-    constructor(transactionManager: TransactionManager, pageManager?: PageManager) {
+    constructor(accountingManager: AccountingManager, pageManager?: PageManager) {
         super('transactions-panel');
-        this.transactionManager = transactionManager;
+        this.accountingManager = accountingManager;
         this.pageManager = pageManager;
         this.yearSelect = document.getElementById('transactions-year-select-dropdown') as HTMLSelectElement;
         this.filterTextInput = document.getElementById('transaction-filter-text-input') as HTMLInputElement;
@@ -47,7 +47,7 @@ export class TransactionPage extends PanelHandler {
 
 
     async updateTransactionsTable() {
-        const transactions = await this.transactionManager.getTransactions(false);
+        const transactions = await this.accountingManager.getTransactions(false);
         if (this.yearSelect.options.length === 0) {
             this.updateYearDropdown(transactions);
         }
@@ -139,7 +139,7 @@ export class TransactionPage extends PanelHandler {
         }
     }
 
-    private async toggleDetailRow(row: HTMLTableRowElement, transaction: transactions.ITransactionRowProto, isDeleted: boolean) {
+    private async toggleDetailRow(row: HTMLTableRowElement, transaction: accounting.ITransactionRowProto, isDeleted: boolean) {
         const nextRow = row.nextElementSibling as HTMLTableRowElement | null;
         if (nextRow && nextRow.classList.contains('transaction-detail-row')) {
             // Already expanded, collapse it
@@ -174,7 +174,7 @@ export class TransactionPage extends PanelHandler {
 
     private async renderDetailContent(
         detailCell: HTMLTableCellElement,
-        transaction: transactions.ITransactionRowProto,
+        transaction: accounting.ITransactionRowProto,
         _isDeleted?: boolean
     ): Promise<void> {
         if (this.activeEditor) {
@@ -185,16 +185,15 @@ export class TransactionPage extends PanelHandler {
         detailCell.innerHTML = `<div class="transaction-detail-container loading"><p>Laddar detaljer...</p></div>`;
 
         try {
-            const allTransactions = await this.transactionManager.getTransactions(false);
+            const accountingManager = this.accountingManager;
+            const allTransactions = await accountingManager.getTransactions(false);
             const isCancelling = (transaction.cancelsTransactionId ?? 0) > 0;
             const isCancelled = allTransactions.some(t => (t.cancelsTransactionId ?? 0) === transaction.transactionId);
             const isDeleted = isCancelling || isCancelled;
 
-            const chartOfAccounts = this.transactionManager.companyManager.getChartOfAccounts();
-            const accountsData = await chartOfAccounts.getAccounts();
-            const accountsList = accountsData.accounts || [];
+            const accountsList = await accountingManager.getChartOfAccounts();
             const accountsMap = new Map<number, string>();
-            for (const acc of accountsList) {
+            for (const acc of (accountsList || [])) {
                 if (acc.number !== null && acc.number !== undefined) {
                     accountsMap.set(acc.number, acc.name || '');
                 }
@@ -282,7 +281,7 @@ export class TransactionPage extends PanelHandler {
                         if (!confirmed) return;
 
                         try {
-                            await this.transactionManager.deleteTransaction(transaction.transactionId!);
+                            await accountingManager.deleteTransaction(transaction.transactionId!);
                             await this.refresh();
                         } catch (err: any) {
                             console.error("Failed to delete transaction:", err);
@@ -306,7 +305,7 @@ export class TransactionPage extends PanelHandler {
 
     private async startEditingTransaction(
         detailCell: HTMLTableCellElement,
-        transaction: transactions.ITransactionRowProto,
+        transaction: accounting.ITransactionRowProto,
         isDeleted: boolean
     ): Promise<void> {
         if (this.activeEditor) {
@@ -320,8 +319,9 @@ export class TransactionPage extends PanelHandler {
         editorContainer.className = 'tx-inline-editor-container';
         detailCell.appendChild(editorContainer);
 
+        const accountingManager = this.accountingManager;
         const editor = new TransactionEditor(
-            this.transactionManager.companyManager.getChartOfAccounts(),
+            accountingManager,
             draft,
             {
                 mode: 'correction',
@@ -339,7 +339,7 @@ export class TransactionPage extends PanelHandler {
                     });
                 },
                 onSave: async (savedDraft) => {
-                    await this.transactionManager.updateTransaction(transaction.transactionId!, savedDraft);
+                    await accountingManager.updateTransaction(transaction.transactionId!, savedDraft);
                     await this.refresh();
                 },
                 onCancel: () => {
@@ -352,7 +352,7 @@ export class TransactionPage extends PanelHandler {
         await editor.mount(editorContainer);
     }
 
-    public updateYearDropdown(transactions: transactions.ITransactionRowProto[]): void {
+    public updateYearDropdown(transactions: accounting.ITransactionRowProto[]): void {
         const yearsSet = new Set<number>();
         for (const transaction of transactions) {
             const year = getYearFromDateNumber(transaction.dateId ?? 0);
@@ -390,7 +390,7 @@ export class TransactionPage extends PanelHandler {
             this.activeEditor.unmount();
             this.activeEditor = null;
         }
-        const transactions = await this.transactionManager.getTransactions(true);
+        const transactions = await this.accountingManager.getTransactions(true);
         this.updateYearDropdown(transactions);
         await this.updateTransactionsTable();
     }

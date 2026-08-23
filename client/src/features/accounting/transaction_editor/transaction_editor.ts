@@ -1,4 +1,4 @@
-import { ChartOfAccounts } from "../accounts_manager.js";
+import { AccountingManager } from "../accounting_manager.js";
 import { I18n } from "../../../core/i18n.js";
 import { TransactionDraft, AccountMutation } from "../add_transaction/transaction_draft.js";
 import { AccountCombobox, AccountItem } from "../add_transaction/account_combobox.js";
@@ -21,7 +21,7 @@ export interface TransactionEditorOptions {
 }
 
 export class TransactionEditor {
-    private chartOfAccounts: ChartOfAccounts;
+    private accountingManager: AccountingManager;
     private options: TransactionEditorOptions;
     private container: HTMLElement | null = null;
     private draft: TransactionDraft;
@@ -40,8 +40,8 @@ export class TransactionEditor {
     private cancelButton: HTMLButtonElement | null = null;
     private statusMessageEl: HTMLElement | null = null;
 
-    constructor(chartOfAccounts: ChartOfAccounts, draft: TransactionDraft, options: TransactionEditorOptions) {
-        this.chartOfAccounts = chartOfAccounts;
+    constructor(accountingManager: AccountingManager, draft: TransactionDraft, options: TransactionEditorOptions) {
+        this.accountingManager = accountingManager;
         this.draft = draft;
         this.initialDraft = draft.clone();
         this.options = {
@@ -144,8 +144,7 @@ export class TransactionEditor {
 
     private async loadAccounts(): Promise<void> {
         try {
-            const accountsProto = await this.chartOfAccounts.getAccounts();
-            const list = accountsProto.accounts || [];
+            const list = await this.accountingManager.getChartOfAccounts() || [];
             this.accounts = list
                 .filter(a => a.number !== null && a.number !== undefined && !a.disabled)
                 .map(a => ({

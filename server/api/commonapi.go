@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"bokforing/accounting"
 	"bokforing/common"
-	"bokforing/transactions"
 	"bokforing/users"
 
 	"google.golang.org/protobuf/proto"
@@ -71,10 +71,10 @@ func GetAccountID(w http.ResponseWriter, r *http.Request) (int32, bool) {
 	return int32(accID), true
 }
 
-// WriteDomainValidationError writes an HTTP 422 validation error if err is a *transactions.ValidationError.
+// WriteDomainValidationError writes an HTTP 422 validation error if err is a *accounting.ValidationError.
 // Returns true if a domain validation error was handled and written, false otherwise.
 func WriteDomainValidationError(w http.ResponseWriter, err error) bool {
-	var valErr *transactions.ValidationError
+	var valErr *accounting.ValidationError
 	if errors.As(err, &valErr) {
 		WriteValidationError(w, valErr.Key, valErr.Message)
 		return true

@@ -9,7 +9,7 @@ build-proto: build-proto-go build-proto-js
 build-proto-go:
 	@echo "Compiling Go protobufs..."
 	cd server && PATH=$(shell go env GOPATH)/bin:$(PATH) protoc --go_out=. --go_opt=paths=source_relative \
-		companies/companies.proto users/users.proto common/common.proto transactions/transactions.proto
+		companies/companies.proto users/users.proto common/common.proto accounting/accounting.proto
 
 build-proto-js:
 	@echo "Compiling JS protobufs..."
@@ -29,7 +29,7 @@ build-assets: build-proto
 
 clean:
 	@echo "Cleaning up generated artifacts..."
-	rm -f server/companies/*.pb.go server/users/*.pb.go server/common/*.pb.go server/transactions/*.pb.go
+	rm -f server/companies/*.pb.go server/users/*.pb.go server/common/*.pb.go server/accounting/*.pb.go
 	rm -f client/src/proto/compiled_proto.js client/src/proto/compiled_proto.d.ts
 	rm -rf client/public/*
 

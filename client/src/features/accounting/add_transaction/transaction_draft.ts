@@ -1,3 +1,5 @@
+import { accounting } from "../../../proto/compiled_proto.js";
+
 export interface AccountMutation {
     id: string;
     accountNumber: number | null;
@@ -74,7 +76,7 @@ export class TransactionDraft {
         return copy;
     }
 
-    static fromProto(row: import("../../../proto/compiled_proto.js").transactions.ITransactionRowProto): TransactionDraft {
+    static fromProto(row: accounting.ITransactionRowProto): TransactionDraft {
         const draft = new TransactionDraft();
         draft.description = row.description || '';
 
@@ -119,4 +121,3 @@ export class TransactionDraft {
         return draft;
     }
 }
-

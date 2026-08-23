@@ -27,12 +27,8 @@ func companyObjectName(companyId string) string {
 	return fmt.Sprintf("%s/%s/company.pb", companiesPrefix, companyId)
 }
 
-func TransactionsObjectName(companyId string) string {
-	return fmt.Sprintf("%s/%s/transactions.pb", companiesPrefix, companyId)
-}
-
-func AccountsObjectName(companyId string) string {
-	return fmt.Sprintf("%s/%s/accounts.pb", companiesPrefix, companyId)
+func AccountingObjectName(companyId string) string {
+	return fmt.Sprintf("%s/%s/accounting.pb", companiesPrefix, companyId)
 }
 
 func Init() {
@@ -120,13 +116,8 @@ func DeleteCompany(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	// Delete the accounts object
-	err = storageClient.DeleteObject(ctx, bucketName, AccountsObjectName(id))
-	if err != nil {
-		return err
-	}
-	// Delete the transactions object
-	err = storageClient.DeleteObject(ctx, bucketName, TransactionsObjectName(id))
+	// Delete the accounting object
+	err = storageClient.DeleteObject(ctx, bucketName, AccountingObjectName(id))
 	if err != nil {
 		return err
 	}

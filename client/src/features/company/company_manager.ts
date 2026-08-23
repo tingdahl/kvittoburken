@@ -1,7 +1,6 @@
 import { companies, common } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
-import { TransactionManager } from "../accounting/transactions_manager.js";
-import { ChartOfAccounts } from "../accounting/accounts_manager.js";
+import { AccountingManager } from "../accounting/accounting_manager.js";
 
 export class CompanyManager {
     public readonly companySummaryPanelId = 'company-summary-panel';
@@ -11,8 +10,7 @@ export class CompanyManager {
     private cachedCompanies: companies.ICompanyProtoRow[] | null = null;
     private onCompanyChangedCallback: (companyId: string) => void;
     private companyDetails: companies.ICompanyProtoRow | null = null;
-    private transactions: TransactionManager | null = null;
-    private chartOfAccounts: ChartOfAccounts | null = null;
+    private accountingManager: AccountingManager | null = null;
 
     constructor(
         getToken: () => Promise<string | null>,
@@ -24,8 +22,7 @@ export class CompanyManager {
 
     public selectCompany(companyId: string): void {
         this.companyDetails = this.cachedCompanies?.find(company => company.id === companyId) || null;
-        this.transactions = null;
-        this.chartOfAccounts = null;
+        this.accountingManager = null;
         this.onCompanyChangedCallback(companyId);
     }
 
@@ -53,18 +50,11 @@ export class CompanyManager {
         }
     }
 
-    public getChartOfAccounts(): ChartOfAccounts {
-        if (!this.chartOfAccounts) {
-            this.chartOfAccounts = new ChartOfAccounts(this);
+    public getAccountingManager(): AccountingManager {
+        if (!this.accountingManager) {
+            this.accountingManager = new AccountingManager(this);
         }
-        return this.chartOfAccounts;
-    }
-
-    public getTransactionsManager(): TransactionManager {
-        if (!this.transactions) {
-            this.transactions = new TransactionManager(this);
-        }
-        return this.transactions;
+        return this.accountingManager;
     }
 
     async getCompanies(forceRefresh: boolean = false): Promise<companies.ICompanyProtoRow[]> {

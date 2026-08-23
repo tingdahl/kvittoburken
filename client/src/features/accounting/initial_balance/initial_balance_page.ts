@@ -1,18 +1,18 @@
 import { PanelHandler, PageManager } from "../../../core/pagemanager.js";
 import { I18n } from "../../../core/i18n.js";
-import { CompanyManager } from "../../company/company_manager.js";
+import { AccountingManager } from "../accounting_manager.js";
 import { TransactionDraft } from "../add_transaction/transaction_draft.js";
 import { TransactionEditor } from "../transaction_editor/transaction_editor.js";
 
 export class InitialBalancePage extends PanelHandler {
-    private companyManager: CompanyManager;
+    private accountingManager: AccountingManager;
     private pageManager: PageManager;
     private editor: TransactionEditor | null = null;
     private editorContainer: HTMLElement | null = null;
 
-    constructor(companyManager: CompanyManager, pageManager: PageManager) {
+    constructor(accountingManager: AccountingManager, pageManager: PageManager) {
         super('initial-balance-panel');
-        this.companyManager = companyManager;
+        this.accountingManager = accountingManager;
         this.pageManager = pageManager;
     }
 
@@ -46,10 +46,9 @@ export class InitialBalancePage extends PanelHandler {
             this.editor = null;
         }
 
-        const txManager = this.companyManager.getTransactionsManager();
         let existingIB = null;
         try {
-            existingIB = await txManager.getInitialBalance();
+            existingIB = await this.accountingManager.getInitialBalance();
         } catch (e) {
             console.error("Failed to load initial balance:", e);
         }
@@ -76,7 +75,7 @@ export class InitialBalancePage extends PanelHandler {
             </div>
         `;
 
-        this.editor = new TransactionEditor(this.companyManager.getChartOfAccounts(), draft, {
+        this.editor = new TransactionEditor(this.accountingManager, draft, {
             mode: 'initial_balance',
             showDate: false,
             showDescription: false,
@@ -93,7 +92,7 @@ export class InitialBalancePage extends PanelHandler {
                 return window.confirm(msg);
             },
             onSave: async (savedDraft) => {
-                await txManager.saveInitialBalance(savedDraft);
+                await this.accountingManager.saveInitialBalance(savedDraft);
                 this.editor?.showStatus(I18n.t('INITIAL_BALANCE_SAVED_SUCCESS'), false);
                 isExisting = true;
             },

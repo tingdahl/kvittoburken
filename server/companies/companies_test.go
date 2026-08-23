@@ -133,7 +133,7 @@ func TestCompanyLifecycle(t *testing.T) {
 		"companies/invalid-uuid/",
 	}
 
-	companiesList, err := ListCompanies(ctx)
+	companiesList, err := ListCompanies(ctx, false)
 	if err != nil {
 		t.Fatalf("ListCompanies failed: %v", err)
 	}

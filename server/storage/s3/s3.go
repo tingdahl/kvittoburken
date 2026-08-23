@@ -77,12 +77,37 @@ func (s *S3StorageClient) GetCurrentRevision(ctx context.Context, bucket string,
 	return *out.ETag, nil
 }
 
+func preparePutObjectInput(bucket string, file string, data []byte) (*s3.PutObjectInput, error) {
+	contentType := storage.ContentTypeFromKey(file)
+	var contentEncoding *string
+	payload := data
+
+	if storage.IsBrotliKey(file) {
+		compressed, err := storage.CompressBrotli(data)
+		if err != nil {
+			return nil, fmt.Errorf("failed to compress brotli payload for %s: %w", file, err)
+		}
+		payload = compressed
+		contentEncoding = aws.String("br")
+	}
+
+	input := &s3.PutObjectInput{
+		Bucket:          aws.String(bucket),
+		Key:             aws.String(file),
+		Body:            bytes.NewReader(payload),
+		ContentType:     aws.String(contentType),
+		ContentEncoding: contentEncoding,
+	}
+	return input, nil
+}
+
 func (s *S3StorageClient) WriteObject(ctx context.Context, bucket string, file string, data []byte) (string, error) {
-	out, err := s.client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket: aws.String(bucket),
-		Key:    aws.String(file),
-		Body:   bytes.NewReader(data),
-	})
+	putInput, err := preparePutObjectInput(bucket, file, data)
+	if err != nil {
+		return "", err
+	}
+
+	out, err := s.client.PutObject(ctx, putInput)
 	if err != nil {
 		return "", err
 	}
@@ -93,14 +118,15 @@ func (s *S3StorageClient) WriteObject(ctx context.Context, bucket string, file s
 }
 
 func (s *S3StorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, file string, data []byte, revision string) (string, error) {
+	putInput, err := preparePutObjectInput(bucket, file, data)
+	if err != nil {
+		return "", err
+	}
+
 	if revision == "" {
 		// Does not exist case
-		out, err := s.client.PutObject(ctx, &s3.PutObjectInput{
-			Bucket:      aws.String(bucket),
-			Key:         aws.String(file),
-			Body:        bytes.NewReader(data),
-			IfNoneMatch: aws.String("*"),
-		})
+		putInput.IfNoneMatch = aws.String("*")
+		out, err := s.client.PutObject(ctx, putInput)
 		if err != nil {
 			// S3 (and Scaleway) returns an error if object already exists when If-None-Match: * is used
 			return "", err
@@ -124,11 +150,7 @@ func (s *S3StorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket
 		return "", storage.RevisionWriteError
 	}
 
-	out, err := s.client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket: aws.String(bucket),
-		Key:    aws.String(file),
-		Body:   bytes.NewReader(data),
-	})
+	out, err := s.client.PutObject(ctx, putInput)
 	if err != nil {
 		return "", err
 	}
@@ -153,6 +175,14 @@ func (s *S3StorageClient) ReadObject(ctx context.Context, bucket string, file st
 		return nil, "", err
 	}
 
+	if storage.IsBrotliKey(file) {
+		decompressed, err := storage.DecompressBrotli(data)
+		if err != nil {
+			return nil, "", fmt.Errorf("failed to decompress brotli payload for %s: %w", file, err)
+		}
+		data = decompressed
+	}
+
 	etag := ""
 	if out.ETag != nil {
 		etag = *out.ETag
@@ -162,10 +192,16 @@ func (s *S3StorageClient) ReadObject(ctx context.Context, bucket string, file st
 }
 
 func (s *S3StorageClient) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {
-	req, err := s.presignClient.PresignGetObject(ctx, &s3.GetObjectInput{
+	input := &s3.GetObjectInput{
 		Bucket: aws.String(bucket),
 		Key:    aws.String(object),
-	}, s3.WithPresignExpires(time.Duration(duration)*time.Second))
+	}
+	if storage.IsBrotliKey(object) {
+		input.ResponseContentEncoding = aws.String("br")
+		input.ResponseContentType = aws.String(storage.ContentTypeFromKey(object))
+	}
+
+	req, err := s.presignClient.PresignGetObject(ctx, input, s3.WithPresignExpires(time.Duration(duration)*time.Second))
 
 	if err != nil {
 		return "", err

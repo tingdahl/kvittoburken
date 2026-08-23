@@ -28,7 +28,7 @@ func companyObjectName(companyId string) string {
 }
 
 func AccountingObjectName(companyId string) string {
-	return fmt.Sprintf("%s/%s/accounting.pb", companiesPrefix, companyId)
+	return fmt.Sprintf("%s/%s/accounting.pb.br", companiesPrefix, companyId)
 }
 
 func Init() {

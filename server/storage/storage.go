@@ -4,7 +4,36 @@ import (
 	"bokforing/common"
 	"context"
 	"errors"
+	"strings"
 )
+
+// IsBrotliKey returns true if the object key indicates a Brotli-compressed file (.br extension).
+func IsBrotliKey(object string) bool {
+	return strings.HasSuffix(object, ".br")
+}
+
+// ContentTypeFromKey infers the MIME content type from an object key, stripping any .br extension if present.
+func ContentTypeFromKey(object string) string {
+	name := strings.TrimSuffix(object, ".br")
+	switch {
+	case strings.HasSuffix(name, ".pb"):
+		return "application/x-protobuf"
+	case strings.HasSuffix(name, ".json"):
+		return "application/json"
+	case strings.HasSuffix(name, ".pdf"):
+		return "application/pdf"
+	case strings.HasSuffix(name, ".png"):
+		return "image/png"
+	case strings.HasSuffix(name, ".jpg"), strings.HasSuffix(name, ".jpeg"):
+		return "image/jpeg"
+	case strings.HasSuffix(name, ".html"):
+		return "text/html"
+	case strings.HasSuffix(name, ".txt"):
+		return "text/plain"
+	default:
+		return "application/octet-stream"
+	}
+}
 
 type StorageClient interface {
 	GetCurrentRevision(ctx context.Context, bucket string, object string) (string, error)

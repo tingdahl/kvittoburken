@@ -57,10 +57,27 @@ func (g *GoogleStorageClient) GetCurrentRevision(ctx context.Context, bucket str
 	return strconv.FormatInt(attrs.Generation, 10), nil
 }
 
+func prepareGCSWriter(writer *gcs.Writer, file string, data []byte) ([]byte, error) {
+	writer.ObjectAttrs.ContentType = storage.ContentTypeFromKey(file)
+	if storage.IsBrotliKey(file) {
+		compressed, err := storage.CompressBrotli(data)
+		if err != nil {
+			return nil, fmt.Errorf("failed to compress brotli payload for %s: %w", file, err)
+		}
+		writer.ObjectAttrs.ContentEncoding = "br"
+		return compressed, nil
+	}
+	return data, nil
+}
+
 func (g *GoogleStorageClient) WriteObject(ctx context.Context, bucket string, file string, data []byte) (string, error) {
 	object := g.client.Bucket(bucket).Object(file)
 	writer := object.NewWriter(context.Background())
-	if _, err := writer.Write(data); err != nil {
+	payload, err := prepareGCSWriter(writer, file, data)
+	if err != nil {
+		return "", err
+	}
+	if _, err := writer.Write(payload); err != nil {
 		return "", err
 	}
 	if err := writer.Close(); err != nil {
@@ -88,7 +105,11 @@ func (g *GoogleStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bu
 	}
 
 	writer := object.If(cond).NewWriter(context.Background())
-	if _, err := writer.Write(data); err != nil {
+	payload, err := prepareGCSWriter(writer, file, data)
+	if err != nil {
+		return "", err
+	}
+	if _, err := writer.Write(payload); err != nil {
 		return "", err
 	}
 	if err := writer.Close(); err != nil {
@@ -111,6 +132,15 @@ func (g *GoogleStorageClient) ReadObject(ctx context.Context, bucket string, fil
 	if err != nil {
 		return nil, "", err
 	}
+
+	if storage.IsBrotliKey(file) {
+		decompressed, err := storage.DecompressBrotli(data)
+		if err != nil {
+			return nil, "", fmt.Errorf("failed to decompress brotli payload for %s: %w", file, err)
+		}
+		data = decompressed
+	}
+
 	return data, strconv.FormatInt(reader.Attrs.Generation, 10), nil
 }
 

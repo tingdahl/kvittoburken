@@ -92,3 +92,39 @@ func TestStorageLifecycle(t *testing.T) {
 		_ = client.DeleteObject(ctx, bucketName, objectName)
 	}()
 }
+
+func TestStorageHelpers(t *testing.T) {
+	if !IsBrotliKey("accounting.pb.br") {
+		t.Errorf("Expected accounting.pb.br to be recognized as Brotli key")
+	}
+	if !IsBrotliKey("path/to/data.json.br") {
+		t.Errorf("Expected path/to/data.json.br to be recognized as Brotli key")
+	}
+	if IsBrotliKey("accounting.pb") {
+		t.Errorf("Did not expect accounting.pb to be recognized as Brotli key")
+	}
+
+	tests := []struct {
+		key      string
+		expected string
+	}{
+		{"accounting.pb", "application/x-protobuf"},
+		{"accounting.pb.br", "application/x-protobuf"},
+		{"config.json", "application/json"},
+		{"config.json.br", "application/json"},
+		{"receipt.pdf", "application/pdf"},
+		{"receipt.pdf.br", "application/pdf"},
+		{"photo.png", "image/png"},
+		{"photo.jpg", "image/jpeg"},
+		{"index.html", "text/html"},
+		{"notes.txt", "text/plain"},
+		{"unknown.bin", "application/octet-stream"},
+	}
+
+	for _, tt := range tests {
+		got := ContentTypeFromKey(tt.key)
+		if got != tt.expected {
+			t.Errorf("ContentTypeFromKey(%q) = %q, expected %q", tt.key, got, tt.expected)
+		}
+	}
+}

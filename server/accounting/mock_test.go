@@ -30,6 +30,13 @@ func (m *mockStorageClient) ReadObject(ctx context.Context, bucket string, objec
 	if !exists {
 		return nil, "", errors.New("storage: object doesn't exist")
 	}
+	if storage.IsBrotliKey(object) {
+		decompressed, err := storage.DecompressBrotli(data)
+		if err != nil {
+			return nil, "", err
+		}
+		data = decompressed
+	}
 	return data, m.revisions[object], nil
 }
 
@@ -40,7 +47,15 @@ func (m *mockStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, buck
 	if revision != currentRev {
 		return "", storage.RevisionWriteError
 	}
-	m.data[object] = data
+	payload := data
+	if storage.IsBrotliKey(object) {
+		compressed, err := storage.CompressBrotli(data)
+		if err != nil {
+			return "", err
+		}
+		payload = compressed
+	}
+	m.data[object] = payload
 	newRev := "rev-" + revision + "-1"
 	m.revisions[object] = newRev
 	return newRev, nil
@@ -55,7 +70,15 @@ func (m *mockStorageClient) GetCurrentRevision(ctx context.Context, bucket strin
 func (m *mockStorageClient) WriteObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.data[object] = data
+	payload := data
+	if storage.IsBrotliKey(object) {
+		compressed, err := storage.CompressBrotli(data)
+		if err != nil {
+			return "", err
+		}
+		payload = compressed
+	}
+	m.data[object] = payload
 	m.revisions[object] = "rev-simple"
 	return "rev-simple", nil
 }

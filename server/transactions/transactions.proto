@@ -34,6 +34,7 @@ message AccountProto {
     string name = 4;
     string description = 5;
     bool disabled = 6;
+    bool standard_account = 9;
     bytes created_by = 7;
     bytes modified_by = 8;
 }

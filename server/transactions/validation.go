@@ -28,6 +28,9 @@ var (
 	ErrTransactionNotFound         = &ValidationError{Key: "ERROR_TRANSACTION_NOT_FOUND", Message: "Transaction not found"}
 	ErrDateLocked                  = &ValidationError{Key: "ERROR_DATE_LOCKED", Message: "Transaction date is locked"}
 	ErrTransactionCannotBeModified = &ValidationError{Key: "ERROR_TRANSACTION_CANNOT_BE_MODIFIED", Message: "Cancelled or cancelling transactions cannot be modified or deleted"}
+	ErrAccountNotFound             = &ValidationError{Key: "ERROR_ACCOUNT_NOT_FOUND", Message: "Account not found"}
+	ErrCannotDeleteStandardAccount = &ValidationError{Key: "ERROR_CANNOT_DELETE_STANDARD_ACCOUNT", Message: "Standard BAS accounts cannot be deleted"}
+	ErrAccountHasTransactions      = &ValidationError{Key: "ERROR_ACCOUNT_HAS_TRANSACTIONS", Message: "Account cannot be deleted because it is referenced in transactions"}
 )
 
 // ValidateTransaction validates a transaction row against domain accounting rules.

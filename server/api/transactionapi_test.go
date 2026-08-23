@@ -720,3 +720,94 @@ func TestHandleDeleteTransactionRoutes(t *testing.T) {
 	}
 }
 
+func TestHandleDeleteAccount(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	compID := "delete-account-api-test"
+	mockStore.data[companies.AccountsObjectName(compID)] = []byte{}
+	mockStore.revisions[companies.AccountsObjectName(compID)] = ""
+	mockStore.data[companies.TransactionsObjectName(compID)] = []byte{}
+	mockStore.revisions[companies.TransactionsObjectName(compID)] = ""
+
+	adminUser := &users.User{
+		ID:    "user-account-admin",
+		Email: "accountadmin@example.com",
+		CompanyRights: []users.CompanyRight{
+			{CompanyID: compID, Role: users.RoleAdmin},
+		},
+	}
+	readerUser := &users.User{
+		ID:    "user-account-reader",
+		Email: "accountreader@example.com",
+		CompanyRights: []users.CompanyRight{
+			{CompanyID: compID, Role: users.RoleReader},
+		},
+	}
+	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
+	_ = users.GetUsers().SetCompanyRole(adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsers().AddUser(readerUser.Email, readerUser.ID)
+	_ = users.GetUsers().SetCompanyRole(readerUser.ID, compID, users.RoleReader)
+
+	mux := http.NewServeMux()
+	HandleTransactionRoutes(mux, func(next http.Handler) http.Handler { return next })
+
+	ctx := context.Background()
+	accountsDoc, _ := transactions.CreateAccountsClient(ctx, compID)
+	_ = accountsDoc.ResetToDefault(ctx, true)
+
+	// 1. Attempt to delete standard account (1930) -> 422
+	reqStd := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/account/1930", nil)
+	reqStd = reqStd.WithContext(users.WithUser(reqStd.Context(), adminUser))
+	rrStd := httptest.NewRecorder()
+	mux.ServeHTTP(rrStd, reqStd)
+
+	if rrStd.Code != http.StatusUnprocessableEntity {
+		t.Errorf("Expected 422 for standard account deletion, got %d", rrStd.Code)
+	}
+
+	// 2. Add custom account without transactions -> 200 OK
+	customAcc := transactions.NewAccount(1999, "Custom Bank", "My bank")
+	_ = accountsDoc.SetAccount(ctx, customAcc)
+
+	reqCustom := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/account/1999", nil)
+	reqCustom = reqCustom.WithContext(users.WithUser(reqCustom.Context(), adminUser))
+	rrCustom := httptest.NewRecorder()
+	mux.ServeHTTP(rrCustom, reqCustom)
+
+	if rrCustom.Code != http.StatusOK {
+		t.Errorf("Expected 200 OK for custom account deletion, got %d. Body: %s", rrCustom.Code, rrCustom.Body.String())
+	}
+
+	// 3. Add custom account WITH a transaction referencing it -> 422
+	customAcc2 := transactions.NewAccount(1998, "Custom Expense", "My expense")
+	_ = accountsDoc.SetAccount(ctx, customAcc2)
+
+	txDoc := transactions.CreateTransactionsClient(ctx, compID)
+	_, _ = txDoc.AddTransactionRows(ctx, []*transactions.TransactionRowProto{
+		{
+			DateId:      20260820,
+			Description: "Tx referencing 1998",
+			Columns:     map[int32]int64{1930: 1000, 1998: -1000},
+		},
+	}, adminUser.ID)
+
+	reqWithTx := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/account/1998", nil)
+	reqWithTx = reqWithTx.WithContext(users.WithUser(reqWithTx.Context(), adminUser))
+	rrWithTx := httptest.NewRecorder()
+	mux.ServeHTTP(rrWithTx, reqWithTx)
+
+	if rrWithTx.Code != http.StatusUnprocessableEntity {
+		t.Errorf("Expected 422 when deleting account with transactions, got %d", rrWithTx.Code)
+	}
+
+	// 4. Forbidden for reader
+	reqForbidden := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/account/1998", nil)
+	reqForbidden = reqForbidden.WithContext(users.WithUser(reqForbidden.Context(), readerUser))
+	rrForbidden := httptest.NewRecorder()
+	mux.ServeHTTP(rrForbidden, reqForbidden)
+
+	if rrForbidden.Code != http.StatusForbidden {
+		t.Errorf("Expected 403 Forbidden for reader user, got %d", rrForbidden.Code)
+	}
+}

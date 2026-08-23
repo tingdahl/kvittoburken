@@ -27,11 +27,7 @@ func HandleTransactionRoutes(mux *http.ServeMux, middleware func(http.Handler) h
 		w.WriteHeader(http.StatusNotImplemented)
 		w.Write([]byte(`{"error": "Not implemented"}`))
 	})))
-	mux.Handle("DELETE /api/v1/companies/{compid}/account/{accountid}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotImplemented)
-		w.Write([]byte(`{"error": "Not implemented"}`))
-	})))
+	mux.Handle("DELETE /api/v1/companies/{compid}/account/{accountid}", middleware(http.HandlerFunc(handleDeleteAccount)))
 	mux.Handle("PUT /api/v1/companies/{compid}/account/{accountid}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotImplemented)
@@ -237,6 +233,43 @@ func handleDeleteTransaction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Error("Failed to delete transaction", "company_id", compid, "transaction_id", txID, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+
+func handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
+	permitted, compid, _ := hasCompanyWritePermission(w, r)
+	if !permitted {
+		return
+	}
+
+	ctx := r.Context()
+	accID, ok := GetAccountID(w, r)
+	if !ok {
+		return
+	}
+
+	accountsDoc, err := transactions.CreateAccountsClient(ctx, compid)
+	if err != nil {
+		slog.Error("Failed to create accounts client", "company_id", compid, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	txDoc := transactions.CreateTransactionsClient(ctx, compid)
+	err = accountsDoc.DeleteAccount(ctx, accID, txDoc)
+	if err != nil {
+		if errors.Is(err, transactions.ErrAccountNotFound) {
+			http.Error(w, "Account not found", http.StatusNotFound)
+			return
+		}
+		if WriteDomainValidationError(w, err) {
+			return
+		}
+		slog.Error("Failed to delete account", "company_id", compid, "account_id", accID, "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}

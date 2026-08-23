@@ -39,7 +39,6 @@ func HandleCompanyRoutes(mux *http.ServeMux, middleware func(http.Handler) http.
 	mux.Handle("DELETE /api/v1/companies/{compid}", middleware(http.HandlerFunc(h.handleDeleteCompany)))
 }
 
-
 // validateCompanyName checks common name constraints and writes a validation error if invalid.
 // Returns true if validation passed, false if an error was written to the response.
 func validateCompanyName(w http.ResponseWriter, name string) bool {
@@ -101,7 +100,7 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	acc, err := transactions.CreateAccounts(ctx, newID)
+	acc, err := transactions.CreateAccountsClient(ctx, newID)
 	if err != nil {
 		slog.Error("Failed to create accounts", "error", err)
 		companies.DeleteCompany(ctx, newID)
@@ -304,7 +303,6 @@ func (h *Handler) handleGetCompany(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-
 
 	comp := companies.GetCompany(id)
 	if err := comp.UpdateFromStorage(); err != nil {

@@ -99,6 +99,20 @@ func areColumnsEqual(a, b map[int32]int64) bool {
 	return true
 }
 
+// isTransactionCancelledOrCancelling checks if the transaction either cancels another transaction
+// (CancelsTransactionId > 0) or is cancelled by another transaction in the table.
+func isTransactionCancelledOrCancelling(rows []*TransactionRowProto, tx *TransactionRowProto) bool {
+	if tx.CancelsTransactionId > 0 {
+		return true
+	}
+	for _, r := range rows {
+		if r.CancelsTransactionId == tx.TransactionId {
+			return true
+		}
+	}
+	return false
+}
+
 func (t *Transactions) UpdateTransaction(ctx context.Context, draft *TransactionRowProto, userId string) (*TransactionRowProto, error) {
 	if err := ValidateTransaction(draft, false); err != nil {
 		return nil, err
@@ -127,6 +141,10 @@ func (t *Transactions) UpdateTransaction(ctx context.Context, draft *Transaction
 
 		if existingRow == nil {
 			return ErrTransactionNotFound
+		}
+
+		if isTransactionCancelledOrCancelling(txProto.Rows, existingRow) {
+			return ErrTransactionCannotBeModified
 		}
 
 		existingDate, err := DateIntToTime(existingRow.DateId)
@@ -232,6 +250,10 @@ func (t *Transactions) DeleteTransaction(ctx context.Context, transactionID int3
 
 		if existingRow == nil {
 			return ErrTransactionNotFound
+		}
+
+		if isTransactionCancelledOrCancelling(txProto.Rows, existingRow) {
+			return ErrTransactionCannotBeModified
 		}
 
 		existingDate, err := DateIntToTime(existingRow.DateId)

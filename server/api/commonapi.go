@@ -55,6 +55,22 @@ func GetTransactionID(w http.ResponseWriter, r *http.Request) (int32, bool) {
 	return int32(txID), true
 }
 
+// GetAccountID extracts the integer account number from the request path parameter {accountid}.
+// If missing or invalid, it writes an HTTP 400 Bad Request error response to w and returns (0, false).
+func GetAccountID(w http.ResponseWriter, r *http.Request) (int32, bool) {
+	accIDStr := r.PathValue("accountid")
+	if accIDStr == "" {
+		http.Error(w, "Missing account ID", http.StatusBadRequest)
+		return 0, false
+	}
+	accID, err := strconv.Atoi(accIDStr)
+	if err != nil {
+		http.Error(w, "Invalid account ID", http.StatusBadRequest)
+		return 0, false
+	}
+	return int32(accID), true
+}
+
 // WriteDomainValidationError writes an HTTP 422 validation error if err is a *transactions.ValidationError.
 // Returns true if a domain validation error was handled and written, false otherwise.
 func WriteDomainValidationError(w http.ResponseWriter, err error) bool {

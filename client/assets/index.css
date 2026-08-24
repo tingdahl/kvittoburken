@@ -555,6 +555,145 @@ button#delete-company-button:hover {
 }
 
 /* ==========================================================================
+   Attachments Gallery & Uploader
+   ========================================================================== */
+.transaction-attachments-section {
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--border);
+}
+
+.attachments-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.85rem;
+}
+
+.attachments-header h4 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.attachment-gallery {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: flex-start;
+}
+
+.attachment-card {
+    background-color: rgba(0, 0, 0, 0.2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 0.5rem 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    max-width: 300px;
+    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.attachment-card:hover {
+    border-color: var(--accent-blue);
+    background-color: rgba(59, 130, 246, 0.05);
+}
+
+.attachment-thumb {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-sm);
+    object-fit: cover;
+    background-color: var(--bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.35rem;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.attachment-info {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.attachment-name {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.attachment-name:hover {
+    color: #60a5fa;
+    text-decoration: underline;
+}
+
+.attachment-size {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.attachment-delete-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1.1rem;
+    cursor: pointer;
+    padding: 0.2rem 0.4rem;
+    border-radius: var(--radius-sm);
+    transition: color var(--transition-fast);
+}
+
+.attachment-delete-btn:hover {
+    color: var(--error);
+}
+
+.attachment-upload-box {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius-md);
+    padding: 1.25rem;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    margin-top: 0.5rem;
+}
+
+.attachment-upload-box:hover,
+.attachment-upload-box.dragover {
+    border-color: var(--accent-blue);
+    background-color: rgba(59, 130, 246, 0.05);
+    color: var(--text-primary);
+}
+
+.attachment-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    margin-left: 0.5rem;
+    font-size: 0.8rem;
+    color: #93c5fd;
+    background: rgba(59, 130, 246, 0.15);
+    padding: 0.1rem 0.4rem;
+    border-radius: var(--radius-sm);
+    vertical-align: middle;
+}
+
+/* ==========================================================================
    Cards & Content Panels
    ========================================================================== */
 #load-company-section,

@@ -11,6 +11,7 @@ import (
 
 	"bokforing/accounting"
 	"bokforing/companies"
+	"bokforing/files"
 	"bokforing/users"
 
 	"google.golang.org/protobuf/proto"
@@ -114,6 +115,14 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 		companies.DeleteCompany(ctx, newID)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
+	}
+
+	// Initialize empty files catalog
+	filesClient, err := files.CreateFilesClient(ctx, newID)
+	if err == nil {
+		_ = filesClient.Update(ctx, func(msg proto.Message) error {
+			return nil
+		})
 	}
 
 	if h.auditLog != nil {

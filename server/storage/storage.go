@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 )
 
 // IsBrotliKey returns true if the object key indicates a Brotli-compressed file (.br extension).
@@ -35,6 +36,11 @@ func ContentTypeFromKey(object string) string {
 	}
 }
 
+type StorageObject struct {
+	Key          string
+	LastModified time.Time
+}
+
 type StorageClient interface {
 	GetCurrentRevision(ctx context.Context, bucket string, object string) (string, error)
 	WriteObject(ctx context.Context, bucket string, object string, data []byte) (string, error)
@@ -44,7 +50,7 @@ type StorageClient interface {
 	GetUploadLink(ctx context.Context, bucket string, object string, duration int, contentType string) (string, error)
 	DeleteObject(ctx context.Context, bucket string, object string) error
 	ListPrefixes(ctx context.Context, bucket string, prefix string, delimiter string) ([]string, error)
-	ListObjects(ctx context.Context, bucket string, prefix string) ([]string, error)
+	ListObjects(ctx context.Context, bucket string, prefix string) ([]StorageObject, error)
 }
 
 const NoRevision = ""

@@ -11,6 +11,7 @@ export class TransactionDraft {
     public date: string; // YYYY-MM-DD
     public description: string;
     public mutations: AccountMutation[];
+    public pendingFiles: File[] = [];
 
     constructor() {
         const today = new Date();
@@ -20,6 +21,7 @@ export class TransactionDraft {
             { id: crypto.randomUUID(), accountNumber: null, debit: 0, credit: 0 },
             { id: crypto.randomUUID(), accountNumber: null, debit: 0, credit: 0 }
         ];
+        this.pendingFiles = [];
     }
 
     reset(): void {
@@ -30,6 +32,7 @@ export class TransactionDraft {
             { id: crypto.randomUUID(), accountNumber: null, debit: 0, credit: 0 },
             { id: crypto.randomUUID(), accountNumber: null, debit: 0, credit: 0 }
         ];
+        this.pendingFiles = [];
     }
 
     get totalDebit(): number {
@@ -73,6 +76,7 @@ export class TransactionDraft {
         copy.date = this.date;
         copy.description = this.description;
         copy.mutations = this.mutations.map(m => ({ ...m }));
+        copy.pendingFiles = [...this.pendingFiles];
         return copy;
     }
 

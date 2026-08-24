@@ -20,7 +20,9 @@ export async function fetchSignedUrlData(apiUrl: string, init?: RequestInit): Pr
 
     const fileResponse = await fetch(url);
     if (!fileResponse.ok) {
-        throw new Error(`Failed to download file from signed URL: ${fileResponse.statusText}`);
+        const err: any = new Error(`Failed to download file from signed URL: ${fileResponse.statusText}`);
+        err.status = fileResponse.status;
+        throw err;
     }
 
     return await fileResponse.arrayBuffer();

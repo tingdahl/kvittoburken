@@ -31,6 +31,18 @@ func AccountingObjectName(companyId string) string {
 	return fmt.Sprintf("%s/%s/accounting.pb.br", companiesPrefix, companyId)
 }
 
+func FilesCatalogObjectName(companyId string) string {
+	return fmt.Sprintf("%s/%s/files.pb.br", companiesPrefix, companyId)
+}
+
+func FileRawObjectName(companyId string, fileId string) string {
+	return fmt.Sprintf("%s/%s/files/%s", companiesPrefix, companyId, fileId)
+}
+
+func FilesPrefix(companyId string) string {
+	return fmt.Sprintf("%s/%s/files/", companiesPrefix, companyId)
+}
+
 func Init() {
 	clientOnce.Do(func() {
 		client, err := storage.NewStorageClient()
@@ -109,18 +121,21 @@ func SoftDeleteCompany(ctx context.Context, id string) error {
 	})
 }
 
-// DeleteCompany deletes a company and all its related data from the storage bucket.
+// DeleteCompany deletes a company and all its related data (accounting, files, raw uploads) from the storage bucket.
 func DeleteCompany(ctx context.Context, id string) error {
-	// Delete the company object
-	err := storageClient.DeleteObject(ctx, bucketName, companyObjectName(id))
-	if err != nil {
-		return err
+	// 1. Delete all raw files and documents under companies/{id}/ prefix
+	companyPrefix := fmt.Sprintf("%s/%s/", companiesPrefix, id)
+	objects, err := storageClient.ListObjects(ctx, bucketName, companyPrefix)
+	if err == nil {
+		for _, obj := range objects {
+			_ = storageClient.DeleteObject(ctx, bucketName, obj.Key)
+		}
 	}
-	// Delete the accounting object
-	err = storageClient.DeleteObject(ctx, bucketName, AccountingObjectName(id))
-	if err != nil {
-		return err
-	}
+
+	// 2. Explicitly ensure primary objects are deleted
+	_ = storageClient.DeleteObject(ctx, bucketName, companyObjectName(id))
+	_ = storageClient.DeleteObject(ctx, bucketName, AccountingObjectName(id))
+	_ = storageClient.DeleteObject(ctx, bucketName, FilesCatalogObjectName(id))
 	return nil
 }
 

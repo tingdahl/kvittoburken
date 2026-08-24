@@ -172,8 +172,8 @@ func (g *GoogleStorageClient) DeleteObject(ctx context.Context, bucket string, o
 	return objectHandle.Delete(ctx)
 }
 
-func (g *GoogleStorageClient) ListObjects(ctx context.Context, bucket string, prefix string) ([]string, error) {
-	var objects []string
+func (g *GoogleStorageClient) ListObjects(ctx context.Context, bucket string, prefix string) ([]storage.StorageObject, error) {
+	var objects []storage.StorageObject
 	it := g.client.Bucket(bucket).Objects(ctx, &gcs.Query{
 		Prefix: prefix,
 	})
@@ -186,7 +186,10 @@ func (g *GoogleStorageClient) ListObjects(ctx context.Context, bucket string, pr
 			return nil, err
 		}
 		if attrs.Name != "" {
-			objects = append(objects, attrs.Name)
+			objects = append(objects, storage.StorageObject{
+				Key:          attrs.Name,
+				LastModified: attrs.Updated,
+			})
 		}
 	}
 	return objects, nil

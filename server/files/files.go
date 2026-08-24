@@ -1,0 +1,238 @@
+package files
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"path"
+	"strings"
+	"time"
+
+	"bokforing/companies"
+	"bokforing/docstore"
+	"bokforing/storage"
+
+	"google.golang.org/protobuf/proto"
+)
+
+var (
+	ErrFileNotFound = errors.New("file not found")
+)
+
+type FilesClient struct {
+	docstore.Document
+	data      FilesCatalogProto
+	companyId string
+}
+
+func (f *FilesClient) ReadFromProto(data []byte) error {
+	return proto.Unmarshal(data, &f.data)
+}
+
+// CreateFilesClient initializes the Files document for a given company ID.
+func CreateFilesClient(ctx context.Context, companyId string) (*FilesClient, error) {
+	var fc FilesClient
+	client, err := storage.NewStorageClient()
+	if err != nil {
+		slog.Error("Failed to create storage client for files", "error", err)
+		return nil, err
+	}
+	fc.Storage = client
+	fc.BucketName = storage.BucketName
+	fc.ObjectName = companies.FilesCatalogObjectName(companyId)
+	fc.Handler = &fc
+	fc.ProtoMsg = &fc.data
+	fc.companyId = companyId
+	_ = fc.UpdateFromStorage()
+
+	return &fc, nil
+}
+
+// GetFiles returns a copy of all file metadata in the catalog.
+func (f *FilesClient) GetFiles() []*FileMetadataProto {
+	return f.data.Files
+}
+
+// GetFile finds a file by file_id.
+func (f *FilesClient) GetFile(fileId string) *FileMetadataProto {
+	for _, file := range f.data.Files {
+		if file.FileId == fileId {
+			return file
+		}
+	}
+	return nil
+}
+
+// GetFilesByReference returns all files linked to a specific entity reference.
+func (f *FilesClient) GetFilesByReference(refType ReferenceType, refId int64) []*FileMetadataProto {
+	var matched []*FileMetadataProto
+	for _, file := range f.data.Files {
+		if file.Reference != nil && file.Reference.Type == refType && file.Reference.Id == refId {
+			matched = append(matched, file)
+		}
+	}
+	return matched
+}
+
+// AddFile adds a new file metadata record to the company catalog.
+func (f *FilesClient) AddFile(ctx context.Context, file *FileMetadataProto, userId []byte) error {
+	return f.Update(ctx, func(msg proto.Message) error {
+		doc := msg.(*FilesCatalogProto)
+		now := time.Now().UnixMilli()
+
+		file.CreatedAtUnixMs = now
+		file.UpdatedAtUnixMs = now
+		file.CreatedBy = userId
+		file.ModifiedBy = userId
+
+		if file.Reference == nil {
+			file.Reference = &FileReferenceProto{
+				Type: ReferenceType_UNASSIGNED,
+				Id:   0,
+			}
+		}
+
+		// Remove any existing with same ID (upsert safety)
+		var updated []*FileMetadataProto
+		for _, item := range doc.Files {
+			if item.FileId != file.FileId {
+				updated = append(updated, item)
+			}
+		}
+		doc.Files = append(updated, file)
+		return nil
+	})
+}
+
+// SetReference updates the target entity reference for a file.
+func (f *FilesClient) SetReference(ctx context.Context, fileId string, ref *FileReferenceProto, userId []byte) error {
+	return f.Update(ctx, func(msg proto.Message) error {
+		doc := msg.(*FilesCatalogProto)
+		now := time.Now().UnixMilli()
+
+		found := false
+		for _, file := range doc.Files {
+			if file.FileId == fileId {
+				file.Reference = ref
+				file.UpdatedAtUnixMs = now
+				file.ModifiedBy = userId
+				found = true
+				break
+			}
+		}
+		if !found {
+			return ErrFileNotFound
+		}
+		return nil
+	})
+}
+
+// RemoveFile removes a file metadata entry from the catalog and returns the removed metadata.
+func (f *FilesClient) RemoveFile(ctx context.Context, fileId string) (*FileMetadataProto, error) {
+	var removed *FileMetadataProto
+	err := f.Update(ctx, func(msg proto.Message) error {
+		doc := msg.(*FilesCatalogProto)
+		var updated []*FileMetadataProto
+		for _, file := range doc.Files {
+			if file.FileId == fileId {
+				removed = file
+			} else {
+				updated = append(updated, file)
+			}
+		}
+		if removed == nil {
+			return ErrFileNotFound
+		}
+		doc.Files = updated
+		return nil
+	})
+	return removed, err
+}
+
+const DefaultOrphanMinAge = 48 * time.Hour
+
+// RunMaintenance scans for orphaned files in object storage and in the catalog, cleaning them up.
+// Only files older than minAge (default 48 hours) are deleted to protect ongoing writes and in-flight uploads.
+func (f *FilesClient) RunMaintenance(ctx context.Context, minAge time.Duration) (int, error) {
+	if minAge <= 0 {
+		minAge = DefaultOrphanMinAge
+	}
+	_ = f.UpdateFromStorage()
+
+	knownFiles := make(map[string]*FileMetadataProto)
+	for _, file := range f.data.Files {
+		knownFiles[file.FileId] = file
+	}
+
+	prefix := companies.FilesPrefix(f.companyId)
+	storageObjects, err := f.Storage.ListObjects(ctx, f.BucketName, prefix)
+	if err != nil {
+		return 0, fmt.Errorf("failed to list storage objects for maintenance: %w", err)
+	}
+
+	deletedCount := 0
+	now := time.Now()
+	minAgeMs := minAge.Milliseconds()
+
+	// 1. Scan storage objects: delete raw objects that have no entry in files.pb.br AND are older than 48 hours
+	for _, obj := range storageObjects {
+		fileId := path.Base(obj.Key)
+		if fileId == "" || strings.HasSuffix(obj.Key, "/") {
+			continue
+		}
+
+		if _, exists := knownFiles[fileId]; !exists {
+			// Orphan raw file in bucket with no catalog entry
+			// Only delete if older than 48 hours to protect ongoing writes
+			if !obj.LastModified.IsZero() && now.Sub(obj.LastModified) < minAge {
+				continue
+			}
+
+			if err := f.Storage.DeleteObject(ctx, f.BucketName, obj.Key); err == nil {
+				deletedCount++
+				slog.Info("Maintenance: deleted orphan raw storage object (>48h old)", "key", obj.Key, "companyId", f.companyId)
+			}
+		}
+	}
+
+	// 2. Scan catalog entries: if raw object does not exist and metadata is older than 48 hours, remove from catalog
+	storageKeySet := make(map[string]bool)
+	for _, obj := range storageObjects {
+		storageKeySet[path.Base(obj.Key)] = true
+	}
+
+	var deadCatalogEntries []string
+	for _, file := range f.data.Files {
+		if !storageKeySet[file.FileId] {
+			// Check if file was created long enough ago (>48h) that it's an abandoned upload
+			if now.UnixMilli()-file.CreatedAtUnixMs > minAgeMs {
+				deadCatalogEntries = append(deadCatalogEntries, file.FileId)
+			}
+		}
+	}
+
+	if len(deadCatalogEntries) > 0 {
+		err := f.Update(ctx, func(msg proto.Message) error {
+			doc := msg.(*FilesCatalogProto)
+			deadSet := make(map[string]bool)
+			for _, id := range deadCatalogEntries {
+				deadSet[id] = true
+			}
+			var active []*FileMetadataProto
+			for _, item := range doc.Files {
+				if !deadSet[item.FileId] {
+					active = append(active, item)
+				}
+			}
+			doc.Files = active
+			return nil
+		})
+		if err == nil {
+			deletedCount += len(deadCatalogEntries)
+			slog.Info("Maintenance: pruned dead catalog entries (>48h old)", "count", len(deadCatalogEntries), "companyId", f.companyId)
+		}
+	}
+
+	return deletedCount, nil
+}

@@ -1,6 +1,7 @@
 import { companies, common } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
 import { AccountingManager } from "../accounting/accounting_manager.js";
+import { FilesManager } from "../files/files_manager.js";
 
 export class CompanyManager {
     public readonly companySummaryPanelId = 'company-summary-panel';
@@ -11,6 +12,7 @@ export class CompanyManager {
     private onCompanyChangedCallback: (companyId: string) => void;
     private companyDetails: companies.ICompanyProtoRow | null = null;
     private accountingManager: AccountingManager | null = null;
+    private filesManager: FilesManager | null = null;
 
     constructor(
         getToken: () => Promise<string | null>,
@@ -23,6 +25,7 @@ export class CompanyManager {
     public selectCompany(companyId: string): void {
         this.companyDetails = this.cachedCompanies?.find(company => company.id === companyId) || null;
         this.accountingManager = null;
+        this.filesManager = null;
         this.onCompanyChangedCallback(companyId);
     }
 
@@ -55,6 +58,13 @@ export class CompanyManager {
             this.accountingManager = new AccountingManager(this);
         }
         return this.accountingManager;
+    }
+
+    public getFilesManager(): FilesManager {
+        if (!this.filesManager) {
+            this.filesManager = new FilesManager(this);
+        }
+        return this.filesManager;
     }
 
     async getCompanies(forceRefresh: boolean = false): Promise<companies.ICompanyProtoRow[]> {

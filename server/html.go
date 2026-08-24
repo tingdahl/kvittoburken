@@ -43,6 +43,7 @@ func setupRoutes(auditLogger *slog.Logger, oidcProvider *oidc.Provider, oidcIssu
 	mainMux := http.NewServeMux()
 	api.HandleCompanyRoutes(mainMux, jwtAuth, auditLogger)
 	api.HandleAccountingRoutes(mainMux, jwtAuth)
+	api.HandleFilesRoutes(mainMux, jwtAuth)
 	api.HandleUserRoutes(mainMux, jwtAuth)
 
 	// Register system and UI routes

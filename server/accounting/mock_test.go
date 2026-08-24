@@ -87,6 +87,10 @@ func (m *mockStorageClient) GetObjectLink(ctx context.Context, bucket string, ob
 	return "https://mock-s3-link.com/" + bucket + "/" + object, nil
 }
 
+func (m *mockStorageClient) GetUploadLink(ctx context.Context, bucket string, object string, duration int, contentType string) (string, error) {
+	return "https://mock-s3-upload.com/" + bucket + "/" + object, nil
+}
+
 func (m *mockStorageClient) DeleteObject(ctx context.Context, bucket string, object string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -97,6 +101,10 @@ func (m *mockStorageClient) DeleteObject(ctx context.Context, bucket string, obj
 
 func (m *mockStorageClient) ListPrefixes(ctx context.Context, bucket string, prefix string, delimiter string) ([]string, error) {
 	return m.prefixes, nil
+}
+
+func (m *mockStorageClient) ListObjects(ctx context.Context, bucket string, prefix string) ([]storage.StorageObject, error) {
+	return nil, nil
 }
 
 func setupAPIEnv(mockStore *mockStorageClient) {

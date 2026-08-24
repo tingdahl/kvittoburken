@@ -82,6 +82,30 @@ func WriteDomainValidationError(w http.ResponseWriter, err error) bool {
 	return false
 }
 
+// hasCompanyReadPermission checks if the user has read permission to the company.
+// Returns true, company ID and user ID if permission is granted, otherwise returns false and writes an error to the response.
+func hasCompanyReadPermission(w http.ResponseWriter, r *http.Request) (ok bool, compid string, userid string) {
+	ctx := r.Context()
+	user := users.GetUser(ctx)
+	if user == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return false, "", ""
+	}
+
+	compid, ok = GetCompanyID(w, r)
+	if !ok {
+		http.Error(w, "Invalid company ID", http.StatusBadRequest)
+		return false, "", ""
+	}
+
+	if !user.MayReadCompany(compid) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return false, "", ""
+	}
+
+	return true, compid, user.ID
+}
+
 // hasCompanyWritePermission checks if the user has write permission to the company.
 // Returns true, company ID and user ID if permission is granted, otherwise returns false and writes an error to the response.
 func hasCompanyWritePermission(w http.ResponseWriter, r *http.Request) (ok bool, compid string, userid string) {

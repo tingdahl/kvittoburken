@@ -260,8 +260,8 @@ func (s *S3StorageClient) ListPrefixes(ctx context.Context, bucket string, prefi
 	return prefixes, nil
 }
 
-func (s *S3StorageClient) ListObjects(ctx context.Context, bucket string, prefix string) ([]string, error) {
-	var objects []string
+func (s *S3StorageClient) ListObjects(ctx context.Context, bucket string, prefix string) ([]storage.StorageObject, error) {
+	var objects []storage.StorageObject
 
 	paginator := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
 		Bucket: aws.String(bucket),
@@ -276,7 +276,14 @@ func (s *S3StorageClient) ListObjects(ctx context.Context, bucket string, prefix
 
 		for _, item := range page.Contents {
 			if item.Key != nil {
-				objects = append(objects, *item.Key)
+				var lastMod time.Time
+				if item.LastModified != nil {
+					lastMod = *item.LastModified
+				}
+				objects = append(objects, storage.StorageObject{
+					Key:          *item.Key,
+					LastModified: lastMod,
+				})
 			}
 		}
 	}

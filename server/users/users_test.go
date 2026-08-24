@@ -53,11 +53,19 @@ func (m *mockStorageClient) GetObjectLink(ctx context.Context, bucket string, ob
 	return "", nil
 }
 
+func (m *mockStorageClient) GetUploadLink(ctx context.Context, bucket string, object string, duration int, contentType string) (string, error) {
+	return "", nil
+}
+
 func (m *mockStorageClient) DeleteObject(ctx context.Context, bucket string, object string) error {
 	return nil
 }
 
 func (m *mockStorageClient) ListPrefixes(ctx context.Context, bucket string, prefix string, delimiter string) ([]string, error) {
+	return nil, nil
+}
+
+func (m *mockStorageClient) ListObjects(ctx context.Context, bucket string, prefix string) ([]storage.StorageObject, error) {
 	return nil, nil
 }
 

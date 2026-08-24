@@ -159,5 +159,17 @@
     "ERROR_ACCOUNT_NAME_REQUIRED": "Kontonamn är obligatoriskt.",
     "ACCOUNT_SAVED_SUCCESS": "Kontot har sparats!",
     "ACCOUNT_DELETED_SUCCESS": "Kontot har tagits bort!",
-    "ACTIONS": "Åtgärder"
+    "ACTIONS": "Åtgärder",
+
+    "ATTACHMENTS": "Underlag & Bilagor",
+    "UPLOAD_RECEIPT": "Ladda upp underlag",
+    "DROP_FILES_HERE": "Dra och släpp kvitton/fakturor här eller klicka för att välja",
+    "NO_ATTACHMENTS": "Inga underlag bifogade",
+    "CONFIRM_DELETE_FILE": "Är du säker på att du vill ta bort detta underlag?",
+    "ERROR_UPLOAD_FAILED": "Kunde inte ladda upp filen. Försök igen.",
+    "ERROR_FILE_NOT_FOUND": "Filen kunde inte hittas.",
+    "VIEW_DOCUMENT": "Visa underlag",
+    "DOWNLOAD_DOCUMENT": "Ladda ner",
+    "ATTACH_UNASSIGNED_RECEIPT": "Koppla befintligt kvitto",
+    "UNASSIGNED_RECEIPTS": "Ej kopplade kvitton"
 }

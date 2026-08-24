@@ -199,11 +199,26 @@ export class AddTransactionPage extends PanelHandler {
         }
 
         try {
-            await this.accountingManager.createTransactions([this.draft]);
+            const filesToUpload = [...this.draft.pendingFiles];
+            const created = await this.accountingManager.createTransactions([this.draft]);
+            const txId = created[0]?.transactionId;
+
+            if (txId && filesToUpload.length > 0) {
+                const filesManager = this.accountingManager.companyManager.getFilesManager();
+                for (const file of filesToUpload) {
+                    try {
+                        await filesManager.uploadFile(file, {
+                            type: 1, // ReferenceType.TRANSACTION
+                            id: txId
+                        });
+                    } catch (uploadErr) {
+                        console.error("Failed to upload attached file:", uploadErr);
+                    }
+                }
+            }
 
             this.showStatus(I18n.t('TRANSACTION_SAVED_SUCCESS'), false);
             this.draft.reset();
-
 
             // Redirect back to transactions panel after short delay
             setTimeout(() => {

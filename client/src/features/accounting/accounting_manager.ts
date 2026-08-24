@@ -112,7 +112,7 @@ export class AccountingManager {
         return (await this.getSettings())!;
     }
 
-    async createTransactions(drafts: TransactionDraft[]): Promise<void> {
+    async createTransactions(drafts: TransactionDraft[]): Promise<accounting.ITransactionRowProto[]> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
             throw new Error("No company selected");
@@ -141,7 +141,11 @@ export class AccountingManager {
             throw new Error(errorMsg);
         }
 
+        const buffer = await response.arrayBuffer();
+        const respMsg = accounting.AccountingProto.decode(new Uint8Array(buffer));
+
         await this.fetchAccounting();
+        return respMsg.transactions || [];
     }
 
     async updateTransaction(transactionId: number, draft: TransactionDraft): Promise<void> {

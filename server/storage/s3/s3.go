@@ -210,6 +210,23 @@ func (s *S3StorageClient) GetObjectLink(ctx context.Context, bucket string, obje
 	return req.URL, nil
 }
 
+func (s *S3StorageClient) GetUploadLink(ctx context.Context, bucket string, object string, duration int, contentType string) (string, error) {
+	input := &s3.PutObjectInput{
+		Bucket: aws.String(bucket),
+		Key:    aws.String(object),
+	}
+	if contentType != "" {
+		input.ContentType = aws.String(contentType)
+	}
+
+	req, err := s.presignClient.PresignPutObject(ctx, input, s3.WithPresignExpires(time.Duration(duration)*time.Second))
+	if err != nil {
+		return "", err
+	}
+
+	return req.URL, nil
+}
+
 func (s *S3StorageClient) DeleteObject(ctx context.Context, bucket string, object string) error {
 	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Bucket: aws.String(bucket),
@@ -241,4 +258,28 @@ func (s *S3StorageClient) ListPrefixes(ctx context.Context, bucket string, prefi
 	}
 
 	return prefixes, nil
+}
+
+func (s *S3StorageClient) ListObjects(ctx context.Context, bucket string, prefix string) ([]string, error) {
+	var objects []string
+
+	paginator := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
+		Bucket: aws.String(bucket),
+		Prefix: aws.String(prefix),
+	})
+
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, item := range page.Contents {
+			if item.Key != nil {
+				objects = append(objects, *item.Key)
+			}
+		}
+	}
+
+	return objects, nil
 }

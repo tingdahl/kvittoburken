@@ -155,7 +155,39 @@ func (g *GoogleStorageClient) GetObjectLink(ctx context.Context, bucket string, 
 	return bucketHandle.SignedURL(object, opts)
 }
 
+func (g *GoogleStorageClient) GetUploadLink(ctx context.Context, bucket string, object string, duration int, contentType string) (string, error) {
+	bucketHandle := g.client.Bucket(bucket)
+	opts := &gcs.SignedURLOptions{
+		Scheme:      gcs.SigningSchemeV4,
+		Method:      "PUT",
+		ContentType: contentType,
+		Expires:     time.Now().Add(time.Duration(duration) * time.Second),
+	}
+
+	return bucketHandle.SignedURL(object, opts)
+}
+
 func (g *GoogleStorageClient) DeleteObject(ctx context.Context, bucket string, object string) error {
 	objectHandle := g.client.Bucket(bucket).Object(object)
 	return objectHandle.Delete(ctx)
+}
+
+func (g *GoogleStorageClient) ListObjects(ctx context.Context, bucket string, prefix string) ([]string, error) {
+	var objects []string
+	it := g.client.Bucket(bucket).Objects(ctx, &gcs.Query{
+		Prefix: prefix,
+	})
+	for {
+		attrs, err := it.Next()
+		if err == iterator.Done {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		if attrs.Name != "" {
+			objects = append(objects, attrs.Name)
+		}
+	}
+	return objects, nil
 }

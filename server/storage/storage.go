@@ -41,8 +41,10 @@ type StorageClient interface {
 	WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error)
 	ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error)
 	GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error)
+	GetUploadLink(ctx context.Context, bucket string, object string, duration int, contentType string) (string, error)
 	DeleteObject(ctx context.Context, bucket string, object string) error
 	ListPrefixes(ctx context.Context, bucket string, prefix string, delimiter string) ([]string, error)
+	ListObjects(ctx context.Context, bucket string, prefix string) ([]string, error)
 }
 
 const NoRevision = ""

@@ -86,10 +86,24 @@ export class CompanyManager {
             throw new Error(`Failed to create company: ${response.statusText}`);
         }
 
-        await this.fetchCompaniesFromApi();
-        const company = this.cachedCompanies?.find(company => company.name === companyName);
-        if (company) {
-            this.selectCompany(company.id!);
+        let createdId: string | null = null;
+        try {
+            const resJson = await response.json();
+            if (resJson?.id) {
+                createdId = resJson.id;
+            }
+        } catch {
+            // Ignore JSON decode errors
+        }
+
+        this.cachedCompanies = await this.fetchCompaniesFromApi();
+        if (createdId) {
+            this.selectCompany(createdId);
+        } else {
+            const company = this.cachedCompanies?.find(company => company.name === companyName);
+            if (company?.id) {
+                this.selectCompany(company.id);
+            }
         }
     }
 
@@ -146,9 +160,8 @@ export class CompanyManager {
                 }
             }
         } catch (e) {
-            await this.fetchCompaniesFromApi();
+            this.cachedCompanies = await this.fetchCompaniesFromApi();
         }
-
 
         this.onCompanyChangedCallback(companyId);
     }

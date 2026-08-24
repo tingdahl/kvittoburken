@@ -92,9 +92,12 @@ func (a *AccountingClient) GetTransactionByID(transactionId int32) *TransactionR
 	return nil
 }
 
-// IsDateLocked is a stub for date locking functionality.
-func (a *AccountingClient) IsDateLocked(date time.Time) bool {
-	return false
+// IsDateLocked checks if a date is locked, meaning all transactions up to and including that date are immutable.
+func (a *AccountingClient) IsDateLocked(dateId int32) bool {
+	if a.data.Settings == nil || a.data.Settings.LockedUntilDateId <= 0 {
+		return false
+	}
+	return a.data.Settings.LockedUntilDateId >= dateId
 }
 
 // AddTransactionRows atomically validates and appends multiple dated transactions.
@@ -148,16 +151,12 @@ func (a *AccountingClient) UpdateTransaction(ctx context.Context, draft *Transac
 		return nil, err
 	}
 
-	draftDate, err := DateIntToTime(draft.DateId)
-	if err != nil {
-		return nil, ErrInvalidDate
-	}
-	if a.IsDateLocked(draftDate) {
+	if a.IsDateLocked(draft.DateId) {
 		return nil, ErrDateLocked
 	}
 
 	var savedRow *TransactionRowProto
-	err = a.Update(ctx, func(msg proto.Message) error {
+	err := a.Update(ctx, func(msg proto.Message) error {
 		doc := msg.(*AccountingProto)
 		now := time.Now().UnixMilli()
 
@@ -177,11 +176,7 @@ func (a *AccountingClient) UpdateTransaction(ctx context.Context, draft *Transac
 			return ErrTransactionCannotBeModified
 		}
 
-		existingDate, err := DateIntToTime(existingRow.DateId)
-		if err != nil {
-			return ErrInvalidDate
-		}
-		if a.IsDateLocked(existingDate) {
+		if a.IsDateLocked(existingRow.DateId) {
 			return ErrDateLocked
 		}
 
@@ -199,7 +194,7 @@ func (a *AccountingClient) UpdateTransaction(ctx context.Context, draft *Transac
 
 		// Financial update:
 		// 1. Cancellation verification (reversal)
-		cancelYear := int16(existingDate.Year())
+		cancelYear := getTransactionYear(existingRow.DateId)
 		cancelHighest := getHighestNumForYear(doc.Transactions, cancelYear)
 		cancelID := getTransactionID(cancelYear, cancelHighest+1)
 
@@ -227,7 +222,7 @@ func (a *AccountingClient) UpdateTransaction(ctx context.Context, draft *Transac
 		doc.Transactions = append(doc.Transactions, cancelRow)
 
 		// 2. New verification with updated data
-		newYear := int16(draftDate.Year())
+		newYear := getTransactionYear(draft.DateId)
 		newHighest := getHighestNumForYear(doc.Transactions, newYear)
 		newID := getTransactionID(newYear, newHighest+1)
 
@@ -283,11 +278,7 @@ func (a *AccountingClient) DeleteTransaction(ctx context.Context, transactionId 
 			return ErrTransactionCannotBeModified
 		}
 
-		existingDate, err := DateIntToTime(existingRow.DateId)
-		if err != nil {
-			return ErrInvalidDate
-		}
-		if a.IsDateLocked(existingDate) {
+		if a.IsDateLocked(existingRow.DateId) {
 			return ErrDateLocked
 		}
 

@@ -50,6 +50,7 @@ func (a *AccountingClient) ResetToDefault(ctx context.Context, incorporated bool
 		doc.Accounts = nil
 		doc.Transactions = nil
 		doc.InitialBalance = nil
+		doc.Settings = nil
 
 		now := time.Now().UnixMilli()
 
@@ -77,4 +78,34 @@ func (a *AccountingClient) ResetToDefault(ctx context.Context, incorporated bool
 		}
 		return nil
 	})
+}
+
+// GetSettings returns the current accounting settings.
+func (a *AccountingClient) GetSettings() *AccountingSettingsProto {
+	return a.data.Settings
+}
+
+// UpdateSettings updates the accounting settings document.
+func (a *AccountingClient) UpdateSettings(ctx context.Context, settings *AccountingSettingsProto, userId string) (*AccountingSettingsProto, error) {
+	var savedSettings *AccountingSettingsProto
+	err := a.Update(ctx, func(msg proto.Message) error {
+		doc := msg.(*AccountingProto)
+		now := time.Now().UnixMilli()
+		if doc.Settings == nil {
+			doc.Settings = &AccountingSettingsProto{
+				CreatedAtUnixMs: now,
+				CreatedBy:       []byte(userId),
+			}
+		}
+		doc.Settings.UpdatedAtUnixMs = now
+		doc.Settings.ModifiedBy = []byte(userId)
+		doc.Settings.LockedUntilDateId = settings.LockedUntilDateId
+		doc.Settings.CashBasisAccounting = settings.CashBasisAccounting
+		savedSettings = proto.Clone(doc.Settings).(*AccountingSettingsProto)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return savedSettings, nil
 }

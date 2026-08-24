@@ -708,3 +708,90 @@ func TestHandleDeleteAccount(t *testing.T) {
 		t.Errorf("Expected 403 Forbidden for reader user, got %d", rrForbidden.Code)
 	}
 }
+
+func TestUpdateAccountingSettingsAPI(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	compID := "settings-comp-1"
+	mockStore.data[companies.AccountingObjectName(compID)] = []byte{}
+	mockStore.revisions[companies.AccountingObjectName(compID)] = ""
+
+	adminUser := &users.User{
+		ID:    "user-settings-admin",
+		Email: "settingsadmin@example.com",
+		CompanyRights: []users.CompanyRight{
+			{CompanyID: compID, Role: users.RoleAdmin},
+		},
+	}
+	readerUser := &users.User{
+		ID:    "user-settings-reader",
+		Email: "settingsreader@example.com",
+		CompanyRights: []users.CompanyRight{
+			{CompanyID: compID, Role: users.RoleReader},
+		},
+	}
+	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
+	_ = users.GetUsers().SetCompanyRole(adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsers().AddUser(readerUser.Email, readerUser.ID)
+	_ = users.GetUsers().SetCompanyRole(readerUser.ID, compID, users.RoleReader)
+
+	mux := http.NewServeMux()
+	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
+
+	ctx := context.Background()
+	accountingDoc, _ := accounting.CreateAccountingClient(ctx, compID)
+	_ = accountingDoc.ResetToDefault(ctx, true)
+
+	// 1. Update settings with admin -> 200 OK
+	settingsReq := &accounting.AccountingSettingsProto{
+		LockedUntilDateId:   20260630,
+		CashBasisAccounting: true,
+	}
+	payload, _ := proto.Marshal(settingsReq)
+
+	req := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/accounting/settings", bytes.NewReader(payload))
+	req = req.WithContext(users.WithUser(req.Context(), adminUser))
+	rr := httptest.NewRecorder()
+	mux.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("Expected 200 OK, got %d: %s", rr.Code, rr.Body.String())
+	}
+
+	var resp accounting.AccountingSettingsProto
+	if err := proto.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("Failed to unmarshal response: %v", err)
+	}
+	if resp.LockedUntilDateId != 20260630 {
+		t.Errorf("Expected LockedUntilDateId 20260630, got %d", resp.LockedUntilDateId)
+	}
+	if !resp.CashBasisAccounting {
+		t.Errorf("Expected CashBasisAccounting true, got %v", resp.CashBasisAccounting)
+	}
+	if string(resp.ModifiedBy) != adminUser.ID {
+		t.Errorf("Expected ModifiedBy %s, got %s", adminUser.ID, string(resp.ModifiedBy))
+	}
+
+	// Verify locking is active on AccountingClient
+	_ = accountingDoc.UpdateFromStorage()
+	if !accountingDoc.IsDateLocked(20260630) {
+		t.Errorf("Expected date 20260630 to be locked")
+	}
+	if !accountingDoc.IsDateLocked(20260501) {
+		t.Errorf("Expected date 20260501 to be locked")
+	}
+	if accountingDoc.IsDateLocked(20260701) {
+		t.Errorf("Expected date 20260701 to NOT be locked")
+	}
+
+	// 2. Forbidden for reader
+	reqReader := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/accounting/settings", bytes.NewReader(payload))
+	reqReader = reqReader.WithContext(users.WithUser(reqReader.Context(), readerUser))
+	rrReader := httptest.NewRecorder()
+	mux.ServeHTTP(rrReader, reqReader)
+
+	if rrReader.Code != http.StatusForbidden {
+		t.Errorf("Expected 403 Forbidden for reader user, got %d", rrReader.Code)
+	}
+}

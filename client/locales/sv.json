@@ -133,5 +133,15 @@
     "INITIAL_BALANCE_SAVE_CONFIRM": "Vill du spara denna ingående balans?",
     "INITIAL_BALANCE_MODIFY_CONFIRM": "Varning: Att ändra den ingående balansen ändrar startvärdena för hela bokföringen. Vill du fortsätta och spara ändringarna?",
     "SAVE_INITIAL_BALANCE": "Spara ingående balans",
-    "INITIAL_BALANCE_SAVED_SUCCESS": "Ingående balans har sparats framgångsrikt!"
+    "INITIAL_BALANCE_SAVED_SUCCESS": "Ingående balans har sparats framgångsrikt!",
+
+    "ACCOUNTING_SETTINGS": "Bokföringsinställningar",
+    "PERIOD_LOCKING": "Periodlåsning",
+    "LOCKED_UNTIL_DATE": "Lås bokföringen t.o.m.:",
+    "LOCKED_UNTIL_HELP": "Alla verifikationer till och med detta datum blir låsta och kan inte ändras eller tas bort.",
+    "CLEAR": "Rensa",
+    "ACCOUNTING_METHOD": "Bokföringsmetod",
+    "ACCOUNTING_METHOD_HELP": "Detta påverkar endast logiken för nya verifikationer. Du ansvarar själv för bokföringens korrekthet vid byte mellan metoderna.",
+    "CASH_BASIS_ACCOUNTING": "Kontantmetoden (bokslutsmetoden)",
+    "ACCRUAL_ACCOUNTING": "Faktureringsmetoden"
 }

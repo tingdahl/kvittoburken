@@ -34,6 +34,11 @@ pageManager.registerPage('company-settings-panel', async () => {
     return new CompanySettingsPage(companyManager);
 });
 
+pageManager.registerPage('accounting-settings-panel', async () => {
+    const { AccountingSettingsPage } = await import('./features/accounting/accounting_settings_page.js');
+    return new AccountingSettingsPage(companyManager.getAccountingManager());
+});
+
 pageManager.registerPage('chart-of-accounts-panel', async () => {
     const { ChartOfAccountsPage } = await import('./features/accounting/accounts_page.js');
     return new ChartOfAccountsPage(companyManager.getAccountingManager());

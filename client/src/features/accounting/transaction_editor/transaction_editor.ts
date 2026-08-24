@@ -98,6 +98,8 @@ export class TransactionEditor {
         this.comboboxes = [];
     }
 
+    private lockedUntilDateId: number = 0;
+
     validate(): { valid: boolean; error?: string } {
         if (!this.draft) {
             return { valid: false, error: I18n.t('ERROR_INVALID_TRANSACTION') };
@@ -106,6 +108,9 @@ export class TransactionEditor {
         if (this.options.showDate) {
             if (!this.draft.date || this.draft.getDateId() === 0) {
                 return { valid: false, error: I18n.t('ERROR_DATE_REQUIRED') };
+            }
+            if (this.lockedUntilDateId > 0 && this.draft.getDateId() <= this.lockedUntilDateId) {
+                return { valid: false, error: I18n.t('ERROR_DATE_LOCKED') };
             }
         }
 
@@ -142,10 +147,27 @@ export class TransactionEditor {
         return { valid: true };
     }
 
+    private getMinDateString(): string {
+        if (this.lockedUntilDateId <= 0) return '';
+        const year = Math.floor(this.lockedUntilDateId / 10000);
+        const month = Math.floor((this.lockedUntilDateId % 10000) / 100) - 1;
+        const day = this.lockedUntilDateId % 100;
+        const d = new Date(year, month, day);
+        d.setDate(d.getDate() + 1);
+        const y = d.getFullYear();
+        const m = (d.getMonth() + 1).toString().padStart(2, '0');
+        const dayStr = d.getDate().toString().padStart(2, '0');
+        return `${y}-${m}-${dayStr}`;
+    }
+
     private async loadAccounts(): Promise<void> {
         try {
-            const list = await this.accountingManager.getChartOfAccounts() || [];
-            this.accounts = list
+            const [list, settings] = await Promise.all([
+                this.accountingManager.getChartOfAccounts(),
+                this.accountingManager.getSettings()
+            ]);
+            this.lockedUntilDateId = settings?.lockedUntilDateId || 0;
+            this.accounts = (list || [])
                 .filter(a => a.number !== null && a.number !== undefined && !a.disabled)
                 .map(a => ({
                     number: a.number!,
@@ -155,7 +177,7 @@ export class TransactionEditor {
                 .sort((a, b) => a.number - b.number);
             this.accountsLoaded = true;
         } catch (e) {
-            console.error("Failed to load chart of accounts:", e);
+            console.error("Failed to load chart of accounts or settings:", e);
             this.accounts = [];
         }
     }
@@ -169,6 +191,9 @@ export class TransactionEditor {
             ? `<div class="editor-warning-banner">${this.options.warningBannerHtml}</div>`
             : '';
 
+        const minDate = this.getMinDateString();
+        const minAttr = minDate ? `min="${minDate}"` : '';
+
         let metaGridHtml = '';
         if (this.options.showDate || this.options.showDescription) {
             metaGridHtml = `
@@ -176,7 +201,7 @@ export class TransactionEditor {
                     ${this.options.showDate ? `
                         <div class="form-group">
                             <label for="tx-editor-date" data-i18n="TRANSACTION_DATE">${I18n.t('TRANSACTION_DATE')}</label>
-                            <input type="date" id="tx-editor-date" class="form-input" value="${this.draft.date}" />
+                            <input type="date" id="tx-editor-date" class="form-input" value="${this.draft.date}" ${minAttr} />
                         </div>
                     ` : ''}
                     ${this.options.showDescription ? `

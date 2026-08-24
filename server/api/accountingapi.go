@@ -33,8 +33,11 @@ func HandleAccountingRoutes(mux *http.ServeMux, middleware func(http.Handler) ht
 		w.Write([]byte(`{"error": "Not implemented"}`))
 	})))
 
-	// accounting.pb (combined accounts, transactions, initial balance)
+	// accounting.pb (combined accounts, transactions, initial balance, and settings)
 	mux.Handle("GET /api/v1/companies/{compid}/accounting", middleware(http.HandlerFunc(handleGetAccountingFile)))
+
+	// Accounting settings
+	mux.Handle("PUT /api/v1/companies/{compid}/accounting/settings", middleware(http.HandlerFunc(handleUpdateAccountingSettings)))
 }
 
 type objectNameCreator func(compid string) string
@@ -284,4 +287,51 @@ func handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusOK)
+}
+
+func handleUpdateAccountingSettings(w http.ResponseWriter, r *http.Request) {
+	permitted, compid, userid := hasCompanyWritePermission(w, r)
+	if !permitted {
+		return
+	}
+
+	ctx := r.Context()
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "Failed to read request body", http.StatusInternalServerError)
+		return
+	}
+
+	var req accounting.AccountingSettingsProto
+	if err := proto.Unmarshal(body, &req); err != nil {
+		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
+		return
+	}
+
+	accountingDoc, err := accounting.CreateAccountingClient(ctx, compid)
+	if err != nil {
+		slog.Error("Failed to create accounting client", "company_id", compid, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	savedSettings, err := accountingDoc.UpdateSettings(ctx, &req, userid)
+	if err != nil {
+		if WriteDomainValidationError(w, err) {
+			return
+		}
+		slog.Error("Failed to update accounting settings", "company_id", compid, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.WriteHeader(http.StatusOK)
+	data, err := proto.Marshal(savedSettings)
+	if err != nil {
+		slog.Error("Failed to marshal updated accounting settings", "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	w.Write(data)
 }

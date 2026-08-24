@@ -67,6 +67,51 @@ export class AccountingManager {
         return accounting.initialBalance || null;
     }
 
+    async getSettings(forceRefresh: boolean = false): Promise<accounting.IAccountingSettingsProto | null> {
+        const accounting = await this.getAccounting(forceRefresh);
+        return accounting.settings || null;
+    }
+
+    async isDateLocked(dateId: number): Promise<boolean> {
+        const settings = await this.getSettings();
+        if (!settings || !settings.lockedUntilDateId || settings.lockedUntilDateId <= 0) {
+            return false;
+        }
+        return settings.lockedUntilDateId >= dateId;
+    }
+
+    async isCashBasisAccounting(): Promise<boolean> {
+        const settings = await this.getSettings();
+        return !!settings?.cashBasisAccounting;
+    }
+
+    async saveSettings(settings: accounting.IAccountingSettingsProto): Promise<accounting.IAccountingSettingsProto> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) {
+            throw new Error("No company selected");
+        }
+
+        const headers = await this.companyManager.setAuthorizationHeaders({});
+        headers['Content-Type'] = 'application/x-protobuf';
+
+        const settingsMsg = accounting.AccountingSettingsProto.create(settings);
+        const encoded = accounting.AccountingSettingsProto.encode(settingsMsg).finish();
+
+        const response = await fetch(`/api/v1/companies/${companyId}/accounting/settings`, {
+            method: 'PUT',
+            headers,
+            body: encoded.slice().buffer as ArrayBuffer
+        });
+
+        if (!response.ok) {
+            const errorMsg = await parseResponseError(response);
+            throw new Error(errorMsg);
+        }
+
+        await this.fetchAccounting();
+        return (await this.getSettings())!;
+    }
+
     async createTransactions(drafts: TransactionDraft[]): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {

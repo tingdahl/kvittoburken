@@ -232,6 +232,8 @@ export class TransactionPage extends PanelHandler {
                 `;
             }
 
+            const isLocked = await accountingManager.isDateLocked(transaction.dateId ?? 0);
+
             detailCell.innerHTML = `
                 <div class="transaction-detail-container">
                     <div class="transaction-detail-meta">
@@ -254,10 +256,10 @@ export class TransactionPage extends PanelHandler {
                     </table>
                     ${!isDeleted ? `
                         <div class="transaction-detail-actions">
-                            <button type="button" class="btn btn-secondary btn-sm tx-edit-btn">
+                            <button type="button" class="btn btn-secondary btn-sm tx-edit-btn" ${isLocked ? `disabled title="${I18n.t('ERROR_DATE_LOCKED')}"` : ''}>
                                 <span class="btn-icon">✏️</span> <span>${I18n.t('EDIT')}</span>
                             </button>
-                            <button type="button" class="btn btn-danger btn-sm tx-delete-btn">
+                            <button type="button" class="btn btn-danger btn-sm tx-delete-btn" ${isLocked ? `disabled title="${I18n.t('ERROR_DATE_LOCKED')}"` : ''}>
                                 <span class="btn-icon">🗑️</span> <span>${I18n.t('DELETE')}</span>
                             </button>
                         </div>
@@ -265,7 +267,7 @@ export class TransactionPage extends PanelHandler {
                 </div>
             `;
 
-            if (!isDeleted) {
+            if (!isDeleted && !isLocked) {
                 const editBtn = detailCell.querySelector('.tx-edit-btn') as HTMLButtonElement | null;
                 const deleteBtn = detailCell.querySelector('.tx-delete-btn') as HTMLButtonElement | null;
 

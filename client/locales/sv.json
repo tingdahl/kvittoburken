@@ -143,5 +143,21 @@
     "ACCOUNTING_METHOD": "Bokföringsmetod",
     "ACCOUNTING_METHOD_HELP": "Detta påverkar endast logiken för nya verifikationer. Du ansvarar själv för bokföringens korrekthet vid byte mellan metoderna.",
     "CASH_BASIS_ACCOUNTING": "Kontantmetoden (bokslutsmetoden)",
-    "ACCRUAL_ACCOUNTING": "Faktureringsmetoden"
+    "ACCRUAL_ACCOUNTING": "Faktureringsmetoden",
+
+    "ADD_ACCOUNT": "Lägg till konto",
+    "EDIT_ACCOUNT": "Redigera konto",
+    "DELETE_ACCOUNT": "Ta bort konto",
+    "SEARCH_ACCOUNTS": "Sök konto...",
+    "ACCOUNT_TYPE": "Kontotyp",
+    "STANDARD_ACCOUNT": "Standardkonto",
+    "CUSTOM_ACCOUNT": "Eget konto",
+    "CANNOT_DELETE_STANDARD_ACCOUNT": "Standardkonton kan inte tas bort",
+    "CANNOT_DELETE_ACCOUNT_IN_USE": "Kontot har verifikationer och kan inte tas bort",
+    "CONFIRM_DELETE_ACCOUNT": "Är du säker på att du vill ta bort kontot?",
+    "ERROR_ACCOUNT_NUMBER_INVALID": "Ogiltigt kontonummer. Ange ett nummer mellan 1000 och 9999.",
+    "ERROR_ACCOUNT_NAME_REQUIRED": "Kontonamn är obligatoriskt.",
+    "ACCOUNT_SAVED_SUCCESS": "Kontot har sparats!",
+    "ACCOUNT_DELETED_SUCCESS": "Kontot har tagits bort!",
+    "ACTIONS": "Åtgärder"
 }

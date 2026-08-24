@@ -795,3 +795,63 @@ func TestUpdateAccountingSettingsAPI(t *testing.T) {
 		t.Errorf("Expected 403 Forbidden for reader user, got %d", rrReader.Code)
 	}
 }
+
+func TestSetAccountAPI(t *testing.T) {
+	compID := "comp-set-account-test"
+	adminUser := &users.User{
+		ID:    "user-admin-sa",
+		Email: "admin-sa@example.com",
+		CompanyRights: []users.CompanyRight{
+			{CompanyID: compID, Role: users.RoleAdmin},
+		},
+	}
+	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
+	_ = users.GetUsers().SetCompanyRole(adminUser.ID, compID, users.RoleAdmin)
+
+	mux := http.NewServeMux()
+	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
+
+	ctx := context.Background()
+	accountingDoc, _ := accounting.CreateAccountingClient(ctx, compID)
+	_ = accountingDoc.ResetToDefault(ctx, true)
+
+	// 1. Create a new custom account via PUT /api/v1/companies/{compid}/account/1990
+	accountReq := &accounting.AccountProto{
+		Number:      1990,
+		Name:        "Test Account",
+		Description: "A custom test account",
+	}
+	payload, _ := proto.Marshal(accountReq)
+
+	req := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/account/1990", bytes.NewReader(payload))
+	req = req.WithContext(users.WithUser(req.Context(), adminUser))
+	rr := httptest.NewRecorder()
+	mux.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("Expected 200 OK, got %d: %s", rr.Code, rr.Body.String())
+	}
+
+	var resp accounting.AccountProto
+	if err := proto.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("Failed to unmarshal response: %v", err)
+	}
+	if resp.Number != 1990 || resp.Name != "Test Account" {
+		t.Errorf("Unexpected response: %+v", resp)
+	}
+
+	// 2. Mismatch between path and payload -> 400 Bad Request
+	mismatchReq := &accounting.AccountProto{
+		Number: 1991,
+		Name:   "Mismatch",
+	}
+	mismatchPayload, _ := proto.Marshal(mismatchReq)
+	reqMismatch := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/account/1990", bytes.NewReader(mismatchPayload))
+	reqMismatch = reqMismatch.WithContext(users.WithUser(reqMismatch.Context(), adminUser))
+	rrMismatch := httptest.NewRecorder()
+	mux.ServeHTTP(rrMismatch, reqMismatch)
+
+	if rrMismatch.Code != http.StatusBadRequest {
+		t.Errorf("Expected 400 Bad Request for mismatched account number, got %d", rrMismatch.Code)
+	}
+}

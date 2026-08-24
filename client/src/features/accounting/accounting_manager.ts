@@ -229,6 +229,31 @@ export class AccountingManager {
         await this.fetchAccounting();
     }
 
+    async setAccount(account: accounting.IAccountProto): Promise<void> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) {
+            throw new Error("No company selected");
+        }
+
+        const headers = await this.companyManager.setAuthorizationHeaders({});
+        const msg = accounting.AccountProto.create(account);
+        const encoded = accounting.AccountProto.encode(msg).finish();
+
+        headers['Content-Type'] = 'application/x-protobuf';
+        const response = await fetch(`/api/v1/companies/${companyId}/account/${account.number}`, {
+            method: 'PUT',
+            headers,
+            body: encoded.slice().buffer as ArrayBuffer
+        });
+
+        if (!response.ok) {
+            const errorMsg = await parseResponseError(response);
+            throw new Error(errorMsg);
+        }
+
+        await this.fetchAccounting();
+    }
+
     async deleteAccount(accountNumber: number): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {

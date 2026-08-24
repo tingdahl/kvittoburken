@@ -21,17 +21,8 @@ func HandleAccountingRoutes(mux *http.ServeMux, middleware func(http.Handler) ht
 	mux.Handle("PUT /api/v1/companies/{compid}/transaction/{transactionid}", middleware(http.HandlerFunc(handleUpdateTransaction)))
 	mux.Handle("DELETE /api/v1/companies/{compid}/transaction/{transactionid}", middleware(http.HandlerFunc(handleDeleteTransaction)))
 
-	mux.Handle("POST /api/v1/companies/{compid}/account", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotImplemented)
-		w.Write([]byte(`{"error": "Not implemented"}`))
-	})))
+	mux.Handle("PUT /api/v1/companies/{compid}/account/{accountid}", middleware(http.HandlerFunc(handleSetAccount)))
 	mux.Handle("DELETE /api/v1/companies/{compid}/account/{accountid}", middleware(http.HandlerFunc(handleDeleteAccount)))
-	mux.Handle("PUT /api/v1/companies/{compid}/account/{accountid}", middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotImplemented)
-		w.Write([]byte(`{"error": "Not implemented"}`))
-	})))
 
 	// accounting.pb (combined accounts, transactions, initial balance, and settings)
 	mux.Handle("GET /api/v1/companies/{compid}/accounting", middleware(http.HandlerFunc(handleGetAccountingFile)))
@@ -330,6 +321,66 @@ func handleUpdateAccountingSettings(w http.ResponseWriter, r *http.Request) {
 	data, err := proto.Marshal(savedSettings)
 	if err != nil {
 		slog.Error("Failed to marshal updated accounting settings", "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	w.Write(data)
+}
+
+func handleSetAccount(w http.ResponseWriter, r *http.Request) {
+	permitted, compid, userid := hasCompanyWritePermission(w, r)
+	if !permitted {
+		return
+	}
+
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "Failed to read request body", http.StatusInternalServerError)
+		return
+	}
+
+	var req accounting.AccountProto
+	if err := proto.Unmarshal(body, &req); err != nil {
+		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
+		return
+	}
+
+	accID, ok := GetAccountID(w, r)
+	if !ok {
+		return
+	}
+
+	if req.Number != 0 && req.Number != accID {
+		http.Error(w, "Account number in URL does not match payload", http.StatusBadRequest)
+		return
+	}
+	req.Number = accID
+
+	ctx := r.Context()
+	accountingDoc, err := accounting.CreateAccountingClient(ctx, compid)
+	if err != nil {
+		slog.Error("Failed to create accounting client", "company_id", compid, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	account := accounting.AccountFromProto(&req)
+	err = accountingDoc.SetAccount(ctx, account, userid)
+	if err != nil {
+		if WriteDomainValidationError(w, err) {
+			return
+		}
+		slog.Error("Failed to set account", "company_id", compid, "account_id", req.Number, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	savedProto := account.GetProto()
+	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.WriteHeader(http.StatusOK)
+	data, err := proto.Marshal(savedProto)
+	if err != nil {
+		slog.Error("Failed to marshal account", "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}

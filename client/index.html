@@ -179,18 +179,52 @@
             <p id="accounting-settings-status" class="settings-status"></p>
         </div>
         <div id="chart-of-accounts-panel" style="display: none;">
-            <h1 data-i18n="CHART_OF_ACCOUNTS">Chart of accounts</h1>
+            <div class="panel-header-row">
+                <h1 data-i18n="CHART_OF_ACCOUNTS">Chart of accounts</h1>
+                <button type="button" id="add-account-button" class="btn btn-primary">
+                    <span class="btn-icon">+</span> <span data-i18n="ADD_ACCOUNT">Add Account</span>
+                </button>
+            </div>
+            <div class="accounts-controls">
+                <input id="accounts-filter-input" type="text" placeholder="Sök konto..." data-i18n-placeholder="SEARCH_ACCOUNTS">
+            </div>
             <table id="chart-of-accounts-table">
                 <thead>
                     <tr>
                         <th data-i18n="ACCOUNT_NUMBER">Number</th>
                         <th data-i18n="ACCOUNT_NAME">Name</th>
                         <th data-i18n="ACCOUNT_DESCRIPTION">Description</th>
+                        <th data-i18n="ACCOUNT_TYPE">Type</th>
+                        <th data-i18n="ACTIONS">Actions</th>
                     </tr>
                 </thead>
                 <tbody id="chart-of-accounts-body">
                 </tbody>
             </table>
+        </div>
+        <div id="account-modal" class="modal-overlay" style="display: none;">
+            <div class="modal-card">
+                <div class="modal-header">
+                    <h2 id="account-modal-title" data-i18n="ADD_ACCOUNT">Add Account</h2>
+                    <button type="button" id="account-modal-close-button" class="modal-close-btn">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <label for="account-modal-number-input" data-i18n="ACCOUNT_NUMBER">Account Number</label>
+                    <input type="number" id="account-modal-number-input" placeholder="e.g. 1930" min="1000" max="9999">
+                    
+                    <label for="account-modal-name-input" data-i18n="ACCOUNT_NAME">Account Name</label>
+                    <input type="text" id="account-modal-name-input" placeholder="e.g. Företagskonto">
+
+                    <label for="account-modal-description-input" data-i18n="ACCOUNT_DESCRIPTION">Description</label>
+                    <input type="text" id="account-modal-description-input" placeholder="Optional description">
+
+                    <p id="account-modal-status" class="settings-status"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="account-modal-cancel-button" class="btn btn-secondary" data-i18n="CANCEL">Cancel</button>
+                    <button type="button" id="account-modal-save-button" class="btn btn-primary" data-i18n="SAVE">Save</button>
+                </div>
+            </div>
         </div>
         <div id="initial-balance-panel" style="display: none;">
         </div>

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"bokforing/companies"
 	"bokforing/docstore"
 	"bokforing/storage"
 
@@ -19,6 +18,18 @@ import (
 var (
 	ErrFileNotFound = errors.New("file not found")
 )
+
+func FilesCatalogObjectName(companyId string) string {
+	return fmt.Sprintf("companies/%s/files.pb.br", companyId)
+}
+
+func FileRawObjectName(companyId string, fileId string) string {
+	return fmt.Sprintf("companies/%s/files/%s", companyId, fileId)
+}
+
+func FilesPrefix(companyId string) string {
+	return fmt.Sprintf("companies/%s/files/", companyId)
+}
 
 type FilesClient struct {
 	docstore.Document
@@ -40,13 +51,18 @@ func CreateFilesClient(ctx context.Context, companyId string) (*FilesClient, err
 	}
 	fc.Storage = client
 	fc.BucketName = storage.BucketName
-	fc.ObjectName = companies.FilesCatalogObjectName(companyId)
+	fc.ObjectName = FilesCatalogObjectName(companyId)
 	fc.Handler = &fc
 	fc.ProtoMsg = &fc.data
 	fc.companyId = companyId
 	_ = fc.UpdateFromStorage()
 
 	return &fc, nil
+}
+
+// GetFilesClient returns the FilesClient for a given company ID.
+func GetFilesClient(ctx context.Context, companyId string) (*FilesClient, error) {
+	return CreateFilesClient(ctx, companyId)
 }
 
 // GetFiles returns a copy of all file metadata in the catalog.
@@ -165,7 +181,7 @@ func (f *FilesClient) RunMaintenance(ctx context.Context, minAge time.Duration) 
 		knownFiles[file.FileId] = file
 	}
 
-	prefix := companies.FilesPrefix(f.companyId)
+	prefix := FilesPrefix(f.companyId)
 	storageObjects, err := f.Storage.ListObjects(ctx, f.BucketName, prefix)
 	if err != nil {
 		return 0, fmt.Errorf("failed to list storage objects for maintenance: %w", err)

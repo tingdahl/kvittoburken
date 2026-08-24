@@ -8,7 +8,6 @@ import (
 	"net/http"
 
 	"bokforing/accounting"
-	"bokforing/companies"
 	"bokforing/storage"
 	"bokforing/users"
 
@@ -77,7 +76,7 @@ func handleGetFile(objectNameCreator objectNameCreator, w http.ResponseWriter, r
 }
 
 func handleGetAccountingFile(w http.ResponseWriter, r *http.Request) {
-	handleGetFile(companies.AccountingObjectName, w, r)
+	handleGetFile(accounting.AccountingObjectName, w, r)
 }
 
 func handleCreateTransactions(w http.ResponseWriter, r *http.Request) {

@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 
-	"bokforing/companies"
 	"bokforing/files"
 	"bokforing/storage"
 
@@ -45,7 +44,7 @@ func handleGetFilesCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	objectName := companies.FilesCatalogObjectName(compid)
+	objectName := files.FilesCatalogObjectName(compid)
 	rev, _ := storageClient.GetCurrentRevision(ctx, storage.BucketName, objectName)
 	if rev == "" {
 		// files.pb.br does not exist yet (e.g. existing company); initialize empty catalog in storage
@@ -93,7 +92,7 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fileId := uuid.New().String()
-	rawObjectName := companies.FileRawObjectName(compid, fileId)
+	rawObjectName := files.FileRawObjectName(compid, fileId)
 	contentType := storage.ContentTypeFromKey(req.Name)
 
 	storageClient, err := storage.NewStorageClient()
@@ -216,7 +215,7 @@ func handleGetFileDownloadLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rawObjectName := companies.FileRawObjectName(compid, fileId)
+	rawObjectName := files.FileRawObjectName(compid, fileId)
 	downloadUrl, err := storageClient.GetObjectLink(ctx, storage.BucketName, rawObjectName, 60, "")
 	if err != nil {
 		slog.Error("Failed to generate download link", "error", err, "object", rawObjectName)
@@ -260,7 +259,7 @@ func handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 
 	storageClient, err := storage.NewStorageClient()
 	if err == nil {
-		rawObjectName := companies.FileRawObjectName(compid, fileId)
+		rawObjectName := files.FileRawObjectName(compid, fileId)
 		_ = storageClient.DeleteObject(ctx, storage.BucketName, rawObjectName)
 	}
 

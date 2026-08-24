@@ -8,7 +8,9 @@ import (
 	"sync"
 	"time"
 
+	"bokforing/accounting"
 	"bokforing/docstore"
+	"bokforing/files"
 	"bokforing/storage"
 
 	"github.com/google/uuid"
@@ -25,22 +27,6 @@ const companiesPrefix = "companies"
 
 func companyObjectName(companyId string) string {
 	return fmt.Sprintf("%s/%s/company.pb", companiesPrefix, companyId)
-}
-
-func AccountingObjectName(companyId string) string {
-	return fmt.Sprintf("%s/%s/accounting.pb.br", companiesPrefix, companyId)
-}
-
-func FilesCatalogObjectName(companyId string) string {
-	return fmt.Sprintf("%s/%s/files.pb.br", companiesPrefix, companyId)
-}
-
-func FileRawObjectName(companyId string, fileId string) string {
-	return fmt.Sprintf("%s/%s/files/%s", companiesPrefix, companyId, fileId)
-}
-
-func FilesPrefix(companyId string) string {
-	return fmt.Sprintf("%s/%s/files/", companiesPrefix, companyId)
 }
 
 func Init() {
@@ -134,8 +120,8 @@ func DeleteCompany(ctx context.Context, id string) error {
 
 	// 2. Explicitly ensure primary objects are deleted
 	_ = storageClient.DeleteObject(ctx, bucketName, companyObjectName(id))
-	_ = storageClient.DeleteObject(ctx, bucketName, AccountingObjectName(id))
-	_ = storageClient.DeleteObject(ctx, bucketName, FilesCatalogObjectName(id))
+	_ = storageClient.DeleteObject(ctx, bucketName, accounting.AccountingObjectName(id))
+	_ = storageClient.DeleteObject(ctx, bucketName, files.FilesCatalogObjectName(id))
 	return nil
 }
 
@@ -181,8 +167,51 @@ func UpdateCompany(ctx context.Context, id, name, legalId, vatId string) error {
 	})
 }
 
+// GetAccountingClient returns the AccountingClient for this company.
+func (c *Company) GetAccountingClient(ctx context.Context) (*accounting.AccountingClient, error) {
+	return accounting.GetAccountingClient(ctx, c.Data.Id)
+}
+
+// GetFilesClient returns the FilesClient for this company.
+func (c *Company) GetFilesClient(ctx context.Context) (*files.FilesClient, error) {
+	return files.GetFilesClient(ctx, c.Data.Id)
+}
+
 // SetStorageClientForTest overrides the storage client and bucket name for testing purposes.
 func SetStorageClientForTest(client storage.StorageClient, bucket string) {
 	storageClient = client
 	bucketName = bucket
+}
+
+// RunMaintenance performs maintenance tasks for companies, including per-company accounting and files maintenance.
+func RunMaintenance(ctx context.Context) error {
+	companyList, err := ListCompanies(ctx, true)
+	if err != nil {
+		return fmt.Errorf("failed to list companies for maintenance: %w", err)
+	}
+
+	for _, compRow := range companyList {
+		if compRow.Id == "" {
+			continue
+		}
+		comp := GetCompany(compRow.Id)
+		comp.Data = *compRow
+
+		// 1. Accounting maintenance
+		acc, err := comp.GetAccountingClient(ctx)
+		if err != nil {
+			slog.WarnContext(ctx, "Failed to create accounting client for company maintenance", "companyId", compRow.Id, "error", err)
+		} else if err := acc.RunMaintenance(ctx); err != nil {
+			slog.WarnContext(ctx, "Accounting maintenance error for company", "companyId", compRow.Id, "error", err)
+		}
+
+		// 2. Files maintenance (orphan scan and cleanup)
+		fc, err := comp.GetFilesClient(ctx)
+		if err != nil {
+			slog.WarnContext(ctx, "Failed to create files client for company maintenance", "companyId", compRow.Id, "error", err)
+		} else if _, err := fc.RunMaintenance(ctx, files.DefaultOrphanMinAge); err != nil {
+			slog.WarnContext(ctx, "Files maintenance error for company", "companyId", compRow.Id, "error", err)
+		}
+	}
+	return nil
 }

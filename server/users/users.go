@@ -3,9 +3,11 @@ package users
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
+	"bokforing/companies"
 	"bokforing/docstore"
 	"bokforing/storage"
 
@@ -254,4 +256,63 @@ func (u *Users) ReadFromProto(data []byte) error {
 		user.ProtoReflect().SetUnknown(nil)
 	}
 	return nil
+}
+
+// RunMaintenance scans all users and removes permissions/roles for companies that no longer exist or are deleted.
+func RunMaintenance(ctx context.Context) error {
+	companyList, err := companies.ListCompanies(ctx, false)
+	if err != nil {
+		return fmt.Errorf("failed to list companies for users maintenance: %w", err)
+	}
+
+	validCompanies := make(map[string]bool)
+	for _, comp := range companyList {
+		if comp.Id != "" {
+			validCompanies[comp.Id] = true
+		}
+	}
+
+	u := GetUsers()
+	if err := u.UpdateFromStorage(); err != nil {
+		return fmt.Errorf("failed to load users from storage: %w", err)
+	}
+
+	var hasOrphanRoles bool
+	for _, user := range u.users.Users {
+		for compID := range user.CompanyRoles {
+			if !validCompanies[compID] {
+				hasOrphanRoles = true
+				break
+			}
+		}
+		if hasOrphanRoles {
+			break
+		}
+	}
+
+	if !hasOrphanRoles {
+		return nil
+	}
+
+	return u.Update(ctx, func(msg proto.Message) error {
+		usersProto := msg.(*UsersProto)
+		now := time.Now().UnixMilli()
+		for _, user := range usersProto.Users {
+			if user.CompanyRoles == nil {
+				continue
+			}
+			var removedAny bool
+			for compID := range user.CompanyRoles {
+				if !validCompanies[compID] {
+					delete(user.CompanyRoles, compID)
+					removedAny = true
+					slog.InfoContext(ctx, "Maintenance: removed stale company role from user", "userId", user.Id, "companyId", compID)
+				}
+			}
+			if removedAny {
+				user.UpdatedAtUnixMs = now
+			}
+		}
+		return nil
+	})
 }

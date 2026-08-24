@@ -6,9 +6,11 @@ import (
 	"sync"
 	"testing"
 
+	"bokforing/companies"
 	"bokforing/storage"
 
 	"github.com/aws/smithy-go"
+	"google.golang.org/protobuf/proto"
 )
 
 type mockStorageClient struct {
@@ -361,5 +363,142 @@ func TestAddUser_S3NoSuchKey(t *testing.T) {
 	}
 	if u.users.Users[0].Email != "news3@example.com" {
 		t.Errorf("Expected user email to be news3@example.com, got %s", u.users.Users[0].Email)
+	}
+}
+
+type mockMultiStorageClient struct {
+	mu        sync.Mutex
+	objects   map[string][]byte
+	revisions map[string]string
+	prefixes  []string
+}
+
+func (m *mockMultiStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	data, exists := m.objects[object]
+	if !exists {
+		return nil, "", errors.New("storage: object doesn't exist")
+	}
+	return data, m.revisions[object], nil
+}
+
+func (m *mockMultiStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	currentRev := m.revisions[object]
+	if revision != currentRev {
+		return "", storage.RevisionWriteError
+	}
+	m.objects[object] = data
+	m.revisions[object] = "rev-" + revision + "-new"
+	return m.revisions[object], nil
+}
+
+func (m *mockMultiStorageClient) GetCurrentRevision(ctx context.Context, bucket string, object string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.revisions[object], nil
+}
+
+func (m *mockMultiStorageClient) WriteObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.objects[object] = data
+	m.revisions[object] = "rev-written"
+	return m.revisions[object], nil
+}
+
+func (m *mockMultiStorageClient) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {
+	return "", nil
+}
+
+func (m *mockMultiStorageClient) GetUploadLink(ctx context.Context, bucket string, object string, duration int, contentType string) (string, error) {
+	return "", nil
+}
+
+func (m *mockMultiStorageClient) DeleteObject(ctx context.Context, bucket string, object string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.objects, object)
+	delete(m.revisions, object)
+	return nil
+}
+
+func (m *mockMultiStorageClient) ListPrefixes(ctx context.Context, bucket string, prefix string, delimiter string) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.prefixes, nil
+}
+
+func (m *mockMultiStorageClient) ListObjects(ctx context.Context, bucket string, prefix string) ([]storage.StorageObject, error) {
+	return nil, nil
+}
+
+func TestUsers_RunMaintenance(t *testing.T) {
+	validCompID := "55ae5f1c-5312-4947-a00d-e4133f53e688"
+	staleCompID := "11111111-2222-3333-4444-555555555555"
+
+	multiStore := &mockMultiStorageClient{
+		objects:   make(map[string][]byte),
+		revisions: make(map[string]string),
+		prefixes:  []string{"companies/" + validCompID + "/"},
+	}
+
+	// Setup valid company row
+	validCompData, _ := proto.Marshal(&companies.CompanyProtoRow{
+		Id:              validCompID,
+		Name:            "Active Co",
+		CreatedAtUnixMs: 1000,
+	})
+	multiStore.objects["companies/"+validCompID+"/company.pb"] = validCompData
+	multiStore.revisions["companies/"+validCompID+"/company.pb"] = "rev-valid"
+
+	// Setup users.pb with 1 user possessing roles in both valid and stale company
+	initialUsers := &UsersProto{
+		Users: []*UserProtoRow{
+			{
+				Id:    "user-maint-1",
+				Email: "maint@example.com",
+				CompanyRoles: map[string]UserProtoRow_Role{
+					validCompID: UserProtoRow_ROLE_ADMIN,
+					staleCompID: UserProtoRow_ROLE_CONTRIBUTOR,
+				},
+			},
+		},
+	}
+	rawUsers, _ := proto.Marshal(initialUsers)
+	multiStore.objects["users.pb"] = rawUsers
+	multiStore.revisions["users.pb"] = "rev-u1"
+
+	// Configure globals
+	companies.SetStorageClientForTest(multiStore, "test-bucket")
+	users = Users{}
+	users.Storage = multiStore
+	users.BucketName = "test-bucket"
+	users.ObjectName = "users.pb"
+	users.Handler = &users
+	users.ProtoMsg = &users.users
+	_ = users.UpdateFromStorage()
+
+	// Run maintenance
+	err := RunMaintenance(context.Background())
+	if err != nil {
+		t.Fatalf("RunMaintenance failed: %v", err)
+	}
+
+	u := GetUsers()
+	u.Rwlock.RLock()
+	defer u.Rwlock.RUnlock()
+
+	if len(u.users.Users) != 1 {
+		t.Fatalf("Expected 1 user, got %d", len(u.users.Users))
+	}
+	user := u.users.Users[0]
+	if _, exists := user.CompanyRoles[staleCompID]; exists {
+		t.Errorf("Expected stale company role to be deleted, but still found: %v", user.CompanyRoles)
+	}
+	if role, exists := user.CompanyRoles[validCompID]; !exists || role != UserProtoRow_ROLE_ADMIN {
+		t.Errorf("Expected valid company role to be preserved, got: %v (exists: %v)", role, exists)
 	}
 }

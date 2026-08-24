@@ -1,7 +1,6 @@
 package accounting
 
 import (
-	"bokforing/companies"
 	"context"
 	"testing"
 )
@@ -11,8 +10,8 @@ func TestResetToDefault(t *testing.T) {
 	setupAPIEnv(mockStore)
 
 	compID := "test-company"
-	mockStore.data[companies.AccountingObjectName(compID)] = []byte{}
-	mockStore.revisions[companies.AccountingObjectName(compID)] = ""
+	mockStore.data[AccountingObjectName(compID)] = []byte{}
+	mockStore.revisions[AccountingObjectName(compID)] = ""
 
 	accounting, err := CreateAccountingClient(context.Background(), compID)
 	if err != nil {
@@ -80,8 +79,8 @@ func TestDeleteAccount(t *testing.T) {
 
 	ctx := context.Background()
 	compID := "test-delete-account-comp"
-	mockStore.data[companies.AccountingObjectName(compID)] = []byte{}
-	mockStore.revisions[companies.AccountingObjectName(compID)] = ""
+	mockStore.data[AccountingObjectName(compID)] = []byte{}
+	mockStore.revisions[AccountingObjectName(compID)] = ""
 
 	accounting, err := CreateAccountingClient(ctx, compID)
 	if err != nil {

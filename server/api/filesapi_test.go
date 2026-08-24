@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"bokforing/companies"
 	"bokforing/files"
 	"bokforing/users"
 
@@ -167,5 +166,4 @@ func TestFilesAPI_Permissions(t *testing.T) {
 	if wUnauth.Code != http.StatusUnauthorized {
 		t.Fatalf("Expected 401 Unauthorized for nil user, got %d", wUnauth.Code)
 	}
-	_ = companies.AccountingObjectName
 }

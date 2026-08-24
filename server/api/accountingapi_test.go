@@ -156,8 +156,8 @@ func TestHandleGetFiles(t *testing.T) {
 
 	// Populate mock accounting file in store
 	accountingData := []byte("mock accounting protobuf data")
-	mockStore.data[companies.AccountingObjectName(compID)] = accountingData
-	mockStore.revisions[companies.AccountingObjectName(compID)] = "rev-acc"
+	mockStore.data[accounting.AccountingObjectName(compID)] = accountingData
+	mockStore.revisions[accounting.AccountingObjectName(compID)] = "rev-acc"
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
@@ -175,7 +175,7 @@ func TestHandleGetFiles(t *testing.T) {
 	if err := json.Unmarshal(rr1.Body.Bytes(), &res1); err != nil {
 		t.Fatalf("Failed to decode response: %v", err)
 	}
-	expectedLoc1 := "https://mock-s3-link.com/test-bucket/" + companies.AccountingObjectName(compID)
+	expectedLoc1 := "https://mock-s3-link.com/test-bucket/" + accounting.AccountingObjectName(compID)
 	if res1["url"] != expectedLoc1 {
 		t.Errorf("Expected URL %s, got %s", expectedLoc1, res1["url"])
 	}
@@ -644,8 +644,8 @@ func TestHandleDeleteAccount(t *testing.T) {
 	setupAPIEnv(mockStore)
 
 	compID := "delete-account-api-test"
-	mockStore.data[companies.AccountingObjectName(compID)] = []byte{}
-	mockStore.revisions[companies.AccountingObjectName(compID)] = ""
+	mockStore.data[accounting.AccountingObjectName(compID)] = []byte{}
+	mockStore.revisions[accounting.AccountingObjectName(compID)] = ""
 
 	adminUser := &users.User{
 		ID:    "user-account-admin",
@@ -733,8 +733,8 @@ func TestUpdateAccountingSettingsAPI(t *testing.T) {
 	setupAPIEnv(mockStore)
 
 	compID := "settings-comp-1"
-	mockStore.data[companies.AccountingObjectName(compID)] = []byte{}
-	mockStore.revisions[companies.AccountingObjectName(compID)] = ""
+	mockStore.data[accounting.AccountingObjectName(compID)] = []byte{}
+	mockStore.revisions[accounting.AccountingObjectName(compID)] = ""
 
 	adminUser := &users.User{
 		ID:    "user-settings-admin",

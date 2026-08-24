@@ -6,7 +6,6 @@ import (
 	"sync"
 
 	"bokforing/storage"
-	"bokforing/users"
 )
 
 type mockStorageClient struct {
@@ -112,7 +111,4 @@ func setupAPIEnv(mockStore *mockStorageClient) {
 		return mockStore, nil
 	})
 	storage.BucketName = "test-bucket"
-	mockStore.data["users.pb"] = []byte{}
-	mockStore.revisions["users.pb"] = ""
-	users.Init()
 }

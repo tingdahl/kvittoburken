@@ -2,10 +2,10 @@ package accounting
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
-	"bokforing/companies"
 	"bokforing/docstore"
 	"bokforing/storage"
 
@@ -13,6 +13,10 @@ import (
 )
 
 const InitialBalanceTransactionID int32 = 0
+
+func AccountingObjectName(companyId string) string {
+	return fmt.Sprintf("companies/%s/accounting.pb.br", companyId)
+}
 
 type AccountingClient struct {
 	docstore.Document
@@ -26,21 +30,26 @@ func (a *AccountingClient) ReadFromProto(data []byte) error {
 
 // CreateAccountingClient initializes the Accounting document for a given company ID.
 func CreateAccountingClient(ctx context.Context, companyId string) (*AccountingClient, error) {
-	var accounting AccountingClient
+	var acc AccountingClient
 	client, err := storage.NewStorageClient()
 	if err != nil {
 		slog.Error("Failed to create storage client for accounting", "error", err)
 		return nil, err
 	}
-	accounting.Storage = client
-	accounting.BucketName = storage.BucketName
-	accounting.ObjectName = companies.AccountingObjectName(companyId)
-	accounting.Handler = &accounting
-	accounting.ProtoMsg = &accounting.data
-	accounting.companyId = companyId
-	_ = accounting.UpdateFromStorage()
+	acc.Storage = client
+	acc.BucketName = storage.BucketName
+	acc.ObjectName = AccountingObjectName(companyId)
+	acc.Handler = &acc
+	acc.ProtoMsg = &acc.data
+	acc.companyId = companyId
+	_ = acc.UpdateFromStorage()
 
-	return &accounting, nil
+	return &acc, nil
+}
+
+// GetAccountingClient returns the AccountingClient for a given company ID.
+func GetAccountingClient(ctx context.Context, companyId string) (*AccountingClient, error) {
+	return CreateAccountingClient(ctx, companyId)
 }
 
 // ResetToDefault clears all accounts and transactions, populating the default Swedish BAS kontoplan.
@@ -108,4 +117,9 @@ func (a *AccountingClient) UpdateSettings(ctx context.Context, settings *Account
 		return nil, err
 	}
 	return savedSettings, nil
+}
+
+// RunMaintenance performs periodic maintenance on this company's accounting ledger.
+func (a *AccountingClient) RunMaintenance(ctx context.Context) error {
+	return nil
 }

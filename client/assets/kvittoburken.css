@@ -721,7 +721,8 @@ button#delete-company-button:hover {
    ========================================================================== */
 #load-company-section,
 #create-company-section,
-.transaction-workflow-form {
+.transaction-workflow-form,
+.financial-report-card {
     background-color: var(--bg-secondary);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -1546,6 +1547,155 @@ tr:hover td {
     display: flex;
     flex-direction: column;
 }
+
+/* ==========================================================================
+   Financial Reports
+   ========================================================================== */
+.report-section {
+    margin-bottom: 2rem;
+}
+
+.report-section-header {
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.report-section-header h2 {
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin: 0;
+}
+
+.report-tree-row {
+    display: flex;
+    align-items: center;
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+    font-size: 0.95rem;
+    color: var(--text-primary);
+    transition: background-color var(--transition-fast);
+}
+
+.report-tree-row.class-row {
+    font-weight: 600;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.02);
+}
+
+.report-tree-row.group-row {
+    font-weight: 500;
+    padding-left: 2rem;
+    cursor: pointer;
+}
+
+.report-tree-row.account-row {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    padding-left: 3.75rem;
+}
+
+.report-tree-row.class-row:hover,
+.report-tree-row.group-row:hover,
+.report-tree-row.account-row:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.report-tree-toggle {
+    width: 18px;
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.report-col-code {
+    width: 95px;
+    font-variant-numeric: tabular-nums;
+    color: #60a5fa;
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+.report-tree-row.account-row .report-col-code {
+    color: var(--text-muted);
+    font-weight: normal;
+}
+
+.report-col-name {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-right: 1rem;
+}
+
+.report-col-amount {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+    font-weight: 600;
+    min-width: 140px;
+}
+
+.report-tree-row.account-row .report-col-amount {
+    font-weight: normal;
+    color: var(--text-secondary);
+}
+
+.report-summary-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.75rem;
+    font-weight: 700;
+}
+
+.report-summary-row.subtotal {
+    border-top: 1px dashed var(--border);
+    color: var(--text-primary);
+}
+
+.report-summary-row.grand-total {
+    border-top: 1px solid var(--border);
+    border-bottom: 3px double var(--border);
+    font-size: 1.05rem;
+    color: #93c5fd;
+    margin-top: 0.5rem;
+}
+
+.report-highlight-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.85rem 1.25rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    margin: 1.25rem 0;
+    font-weight: 700;
+}
+
+.report-grand-total-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem 1.25rem;
+    background: rgba(59, 130, 246, 0.08);
+    border: 2px solid rgba(59, 130, 246, 0.3);
+    border-radius: var(--radius-md);
+    margin-top: 1.5rem;
+    font-weight: 800;
+    font-size: 1.1rem;
+}
+
+.text-positive {
+    color: var(--success) !important;
+}
+
+.text-negative {
+    color: var(--error) !important;
+}
+
 
 
 

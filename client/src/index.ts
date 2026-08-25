@@ -60,6 +60,16 @@ pageManager.registerPage('add-transaction-panel', async () => {
     return new AddTransactionPage(companyManager.getAccountingManager(), pageManager);
 });
 
+pageManager.registerPage('balance-sheet-panel', async () => {
+    const { BalanceSheetPage } = await import('./features/accounting/reports/balance_sheet_page.js');
+    return new BalanceSheetPage(companyManager.getAccountingManager());
+});
+
+pageManager.registerPage('pnl-sheet-panel', async () => {
+    const { PnLPage } = await import('./features/accounting/reports/pnl_page.js');
+    return new PnLPage(companyManager.getAccountingManager());
+});
+
 pageManager.registerPage('initial-balance-panel', async () => {
     const { InitialBalancePage } = await import('./features/accounting/initial_balance/initial_balance_page.js');
     return new InitialBalancePage(companyManager.getAccountingManager(), pageManager);

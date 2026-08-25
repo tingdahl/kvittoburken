@@ -64,10 +64,6 @@ export class AuthManager {
         if (signInLink) {
             signInLink.addEventListener('click', () => this.signinRedirect());
         }
-        else {
-            console.error("Sign-in link not found: sign-in-link");
-            this.onError("Login failed. Please try again.");
-        }
     }
 
     async signinCallback(): Promise<void> {

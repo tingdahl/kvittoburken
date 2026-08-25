@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="sv">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dokumentvisning</title>
+    <link rel="stylesheet" href="/kvittoburken.css">
+    <script type="importmap"></script>
+    <script src="/viewfile.js" type="module"></script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+        body.viewfile-body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            background-color: var(--bg-primary, #0f172a);
+            color: var(--text-primary, #f8fafc);
+            overflow: hidden;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+        }
+
+        .viewfile-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.75rem 1.25rem;
+            background: var(--bg-secondary, #1e293b);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            z-index: 10;
+            min-height: 48px;
+            box-sizing: border-box;
+        }
+
+        .viewfile-title-area {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            min-width: 0;
+        }
+
+        .viewfile-doc-icon {
+            font-size: 1.25rem;
+            flex-shrink: 0;
+        }
+
+        .viewfile-doc-title {
+            font-size: 1rem;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 50vw;
+        }
+
+        .viewfile-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .viewfile-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.45rem 0.9rem;
+            font-size: 0.875rem;
+            font-weight: 500;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            background: var(--btn-secondary-bg, #334155);
+            color: #fff;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .viewfile-btn:hover {
+            background: var(--btn-secondary-hover, #475569);
+        }
+
+        .viewfile-main {
+            flex: 1;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: calc(100vh - 48px);
+            background: #121824;
+            overflow: auto;
+        }
+
+        .viewfile-loader {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+            color: #94a3b8;
+            font-size: 0.95rem;
+        }
+
+        .viewfile-spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            border-top-color: #38bdf8;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .viewfile-error {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.75rem;
+            max-width: 420px;
+            text-align: center;
+            padding: 2rem;
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            border-radius: 8px;
+            color: #fca5a5;
+        }
+
+        .viewfile-content {
+            display: none;
+            width: 100%;
+            height: 100%;
+        }
+
+        .viewfile-iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+            display: block;
+        }
+
+        .viewfile-image-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: auto;
+            padding: 1rem;
+            box-sizing: border-box;
+        }
+
+        .viewfile-img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+            border-radius: 4px;
+        }
+
+        .viewfile-fallback-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+            padding: 3rem;
+            background: #1e293b;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            text-align: center;
+            max-width: 480px;
+        }
+
+        .viewfile-fallback-icon {
+            font-size: 3.5rem;
+        }
+    </style>
+</head>
+
+<body class="viewfile-body">
+    <header class="viewfile-header">
+        <div class="viewfile-title-area">
+            <span class="viewfile-doc-icon">📄</span>
+            <span id="doc-title" class="viewfile-doc-title">Laddar dokument...</span>
+        </div>
+        <div class="viewfile-actions">
+            <a id="doc-download-btn" class="viewfile-btn" href="#" download="" style="display: none;">
+                <span>⬇️</span>
+                <span>Ladda ner</span>
+            </a>
+        </div>
+    </header>
+
+    <main class="viewfile-main">
+        <div id="viewfile-loader" class="viewfile-loader">
+            <div class="viewfile-spinner"></div>
+            <span>Hämtar fil...</span>
+        </div>
+
+        <div id="viewfile-error" class="viewfile-error">
+            <span style="font-size: 2rem;">⚠️</span>
+            <strong id="error-title">Kunde inte öppna filen</strong>
+            <span id="error-message">Du saknar behörighet eller så har länken upphört att gälla.</span>
+        </div>
+
+        <div id="viewfile-content" class="viewfile-content"></div>
+    </main>
+</body>
+
+</html>

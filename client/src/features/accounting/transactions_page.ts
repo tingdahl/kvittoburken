@@ -342,10 +342,10 @@ export class TransactionPage extends PanelHandler {
                 const nameEl = card.querySelector('.attachment-name');
                 const deleteBtn = card.querySelector('.attachment-delete-btn');
 
-                const openDownload = async (e: Event) => {
+                const openDownload = (e: Event) => {
                     e.stopPropagation();
                     try {
-                        const url = await filesManager.getDownloadUrl(fileId);
+                        const url = filesManager.getViewFileUrl(fileId);
                         window.open(url, '_blank');
                     } catch (err: any) {
                         console.error("Failed to open file:", err);

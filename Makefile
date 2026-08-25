@@ -18,6 +18,10 @@ build-proto-js:
 build-assets: build-proto
 	@echo "Compiling frontend assets..."
 	cd client && npm run build
+	@echo "Copying vendor assets..."
+	mkdir -p client/public/vendor/pdfjs
+	cp client/node_modules/pdfjs-dist/build/pdf.min.mjs client/public/vendor/pdfjs/pdf.min.mjs
+	cp client/node_modules/pdfjs-dist/build/pdf.worker.min.mjs client/public/vendor/pdfjs/pdf.worker.min.mjs
 	@echo "Copying static assets..."
 	mkdir -p client/public
 	cp -r client/assets/* client/public/

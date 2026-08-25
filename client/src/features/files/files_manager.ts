@@ -224,4 +224,12 @@ export class FilesManager {
         const data = await response.json();
         return data.url;
     }
+
+    getViewFileUrl(fileId: string): string {
+        const companyId = this.companyManager.getCompanyDetails()?.id;
+        if (!companyId) {
+            throw new Error("No company selected");
+        }
+        return `/viewfile/${companyId}/${fileId}`;
+    }
 }

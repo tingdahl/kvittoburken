@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log/slog"
+	"mime"
 	"net/http"
 	"os"
 	"strings"
@@ -13,6 +14,14 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 )
+
+func init() {
+	_ = mime.AddExtensionType(".js", "application/javascript")
+	_ = mime.AddExtensionType(".mjs", "application/javascript")
+	_ = mime.AddExtensionType(".wasm", "application/wasm")
+	_ = mime.AddExtensionType(".json", "application/json")
+	_ = mime.AddExtensionType(".css", "text/css")
+}
 
 type webServer struct {
 	oidcIssuer       string
@@ -79,6 +88,12 @@ func getSessionAndTraceFromRequest(r *http.Request) (string, string) {
 func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	fs := http.FileServer(http.Dir(s.publicDir))
+
+	// Handle dedicated file viewer routes (/viewfile, /viewfile/{companyId}/{fileId})
+	if path == "/viewfile" || strings.HasPrefix(path, "/viewfile/") {
+		http.ServeFile(w, r, s.publicDir+"/viewfile.html")
+		return
+	}
 
 	// Try serving a matching .html file for clean/extensionless URLs
 	if path != "/" && !strings.Contains(path, ".") && !strings.HasPrefix(path, "/api/") {

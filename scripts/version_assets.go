@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/ioutil"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,7 +22,7 @@ func main() {
 	importMapPath := filepath.Join(sourceDir, "importmap.json")
 
 	// 0. Cleanup: remove ONLY existing hashed files to avoid accumulation
-	hashedRegex := regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|css|js\.map)$`)
+	hashedRegex := regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|mjs|css|js\.map|mjs\.map)$`)
 	err := filepath.Walk(publicDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil
@@ -53,7 +54,7 @@ func main() {
 		}
 
 		ext := filepath.Ext(info.Name())
-		if ext != ".js" && ext != ".css" && !strings.HasSuffix(info.Name(), ".js.map") {
+		if ext != ".js" && ext != ".mjs" && ext != ".css" && !strings.HasSuffix(info.Name(), ".js.map") && !strings.HasSuffix(info.Name(), ".mjs.map") {
 			return nil
 		}
 		if hashedRegex.MatchString(info.Name()) {
@@ -148,21 +149,28 @@ func main() {
 	}
 
 
-	// 3. Remove unhashed original JS and map files
+	// 3. Remove unhashed original JS, MJS and map files
 	for _, info := range assetMap {
-		if strings.HasSuffix(info.OriginalName, ".js") || strings.HasSuffix(info.OriginalName, ".js.map") {
+		if strings.HasSuffix(info.OriginalName, ".js") || strings.HasSuffix(info.OriginalName, ".mjs") || strings.HasSuffix(info.OriginalName, ".js.map") || strings.HasSuffix(info.OriginalName, ".mjs.map") {
 			os.Remove(info.OriginalPath)
 		}
 	}
 
-	// 4. Build versioned import map content if importmap.json exists
+	// 4. Build versioned import map content and compute SRI for external CDN dependencies
 	var versionedImportMapJSON string
+	var modulePreloads []string
+
 	if importMapBytes, err := ioutil.ReadFile(importMapPath); err == nil {
 		var rawMap map[string]interface{}
 		if err := json.Unmarshal(importMapBytes, &rawMap); err == nil {
 			if imports, ok := rawMap["imports"].(map[string]interface{}); ok {
 				for modName, target := range imports {
-					if targetStr, ok := target.(string); ok && strings.HasPrefix(targetStr, "/") {
+					targetStr, isStr := target.(string)
+					if !isStr {
+						continue
+					}
+
+					if strings.HasPrefix(targetStr, "/") {
 						cleanUrl := strings.TrimPrefix(targetStr, "/")
 						for relPath, info := range assetMap {
 							if relPath == cleanUrl || filepath.Base(cleanUrl) == info.OriginalName {
@@ -175,11 +183,31 @@ func main() {
 								break
 							}
 						}
+					} else if strings.HasPrefix(targetStr, "https://") || strings.HasPrefix(targetStr, "http://") {
+						// External CDN module: fetch and compute cryptographic SRI hash
+						log.Printf("Fetching external CDN dependency %s (%s) for SRI computation...", modName, targetStr)
+						resp, err := http.Get(targetStr)
+						if err == nil && resp.StatusCode == 200 {
+							body, err := ioutil.ReadAll(resp.Body)
+							resp.Body.Close()
+							if err == nil {
+								sum := sha256.Sum256(body)
+								sri := base64.StdEncoding.EncodeToString(sum[:])
+								preloadTag := fmt.Sprintf(`    <link rel="modulepreload" href="%s" integrity="sha256-%s" crossorigin="anonymous">`, targetStr, sri)
+								modulePreloads = append(modulePreloads, preloadTag)
+								log.Printf("Calculated SRI for %s -> sha256-%s", targetStr, sri)
+							}
+						} else {
+							log.Printf("Warning: Failed to fetch CDN dependency %s for SRI: %v", targetStr, err)
+						}
 					}
 				}
 			}
 			prettyJSON, _ := json.MarshalIndent(rawMap, "      ", "  ")
 			versionedImportMapJSON = fmt.Sprintf("    <script type=\"importmap\">\n      %s\n    </script>", string(prettyJSON))
+			if len(modulePreloads) > 0 {
+				versionedImportMapJSON += "\n" + strings.Join(modulePreloads, "\n")
+			}
 		}
 	}
 
@@ -205,7 +233,7 @@ func main() {
 
 		content := string(contentBytes)
 
-		// Inject versioned import map
+		// Inject versioned import map and SRI preloads
 		if versionedImportMapJSON != "" {
 			content = reImportMapTag.ReplaceAllString(content, versionedImportMapJSON)
 		}

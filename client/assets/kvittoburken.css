@@ -138,12 +138,35 @@ body.site-wrapper {
 .main-footer {
     grid-area: footer;
     text-align: center;
-    padding: 1rem;
+    padding: 0.75rem 1.5rem;
     background-color: var(--bg-secondary);
     border-top: 1px solid var(--border);
     font-size: 0.85rem;
     color: var(--text-muted);
     z-index: 20;
+}
+
+.footer-content {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.footer-divider {
+    opacity: 0.4;
+}
+
+.footer-link {
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: color var(--transition-fast);
+}
+
+.footer-link:hover {
+    color: var(--accent-blue, #60a5fa);
+    text-decoration: underline;
 }
 
 /* Sidebar Menu */

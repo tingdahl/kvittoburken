@@ -104,7 +104,7 @@ async function init(): Promise<void> {
             try {
                 const companiesList = await companyManager.getCompanies(true);
 
-                if (!companiesList || companiesList.length === 0 || companiesList.length > 1) {
+                if (!companiesList || companiesList.length === 0 || !companyManager.getCompanyDetails()) {
                     menuManager.disableMenus(true);
                     await pageManager.showPanel(companyManager.selectCompanyPanelId);
                     return;

@@ -3,6 +3,8 @@ import { I18n } from "../../core/i18n.js";
 import { AccountingManager } from "../accounting/accounting_manager.js";
 import { FilesManager } from "../files/files_manager.js";
 
+const LAST_COMPANY_ID_KEY = 'kvittoburken_last_company_id';
+
 export class CompanyManager {
     public readonly companySummaryPanelId = 'company-summary-panel';
     public readonly settingsPanelId = 'company-settings-panel';
@@ -26,6 +28,9 @@ export class CompanyManager {
         this.companyDetails = this.cachedCompanies?.find(company => company.id === companyId) || null;
         this.accountingManager = null;
         this.filesManager = null;
+        try {
+            localStorage.setItem(LAST_COMPANY_ID_KEY, companyId);
+        } catch {}
         this.onCompanyChangedCallback(companyId);
     }
 
@@ -43,6 +48,9 @@ export class CompanyManager {
 
         if (this.companyDetails?.id === companyId) {
             this.companyDetails = null;
+            try {
+                localStorage.removeItem(LAST_COMPANY_ID_KEY);
+            } catch {}
         }
 
         if (this.cachedCompanies) {
@@ -71,10 +79,19 @@ export class CompanyManager {
         if (!this.cachedCompanies || forceRefresh) {
             this.cachedCompanies = await this.fetchCompaniesFromApi();
 
-            if (this.cachedCompanies && this.cachedCompanies.length === 1) {
-                this.selectCompany(this.cachedCompanies[0].id!);
-            }
+            if (this.cachedCompanies && this.cachedCompanies.length > 0) {
+                let savedId: string | null = null;
+                try {
+                    savedId = localStorage.getItem(LAST_COMPANY_ID_KEY);
+                } catch {}
 
+                const matching = savedId ? this.cachedCompanies.find(c => c.id === savedId) : null;
+                if (matching?.id) {
+                    this.selectCompany(matching.id);
+                } else if (this.cachedCompanies.length === 1 && this.cachedCompanies[0].id) {
+                    this.selectCompany(this.cachedCompanies[0].id);
+                }
+            }
         }
 
         return this.cachedCompanies;

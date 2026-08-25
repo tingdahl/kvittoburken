@@ -171,5 +171,6 @@
     "VIEW_DOCUMENT": "Visa underlag",
     "DOWNLOAD_DOCUMENT": "Ladda ner",
     "ATTACH_UNASSIGNED_RECEIPT": "Koppla befintligt kvitto",
-    "UNASSIGNED_RECEIPTS": "Ej kopplade kvitton"
+    "UNASSIGNED_RECEIPTS": "Ej kopplade kvitton",
+    "PRIVACY_POLICY": "Integritetspolicy"
 }

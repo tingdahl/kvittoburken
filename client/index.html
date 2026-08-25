@@ -79,6 +79,7 @@
         <div id="company-summary-panel" style="display: none;">
             <h1 data-i18n="COMPANY_SUMMARY">Company Summary</h1>
         </div>
+        <div id="inbox-panel" style="display: none;"></div>
         <div id="add-transaction-panel" style="display: none;">
             <h1 data-i18n="ADD_TRANSACTION">Add Transaction</h1>
         </div>
@@ -226,6 +227,22 @@
                 </div>
             </div>
         </div>
+
+        <div id="unassigned-files-modal" class="modal-overlay" style="display: none;">
+            <div class="modal-card modal-card-lg">
+                <div class="modal-header">
+                    <h2 data-i18n="SELECT_FROM_INBOX">Välj från inkorgen</h2>
+                    <button type="button" id="unassigned-files-modal-close" class="modal-close-btn">&times;</button>
+                </div>
+                <div class="modal-body" id="unassigned-files-modal-body">
+                    <!-- Dynamic unassigned receipts grid -->
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="unassigned-files-modal-cancel" class="btn btn-secondary" data-i18n="CANCEL">Avbryt</button>
+                </div>
+            </div>
+        </div>
+
         <div id="initial-balance-panel" style="display: none;">
         </div>
         <div id="export-panel" style="display: none;">

@@ -29,6 +29,11 @@ pageManager.registerPage('select-company-panel', async () => {
     return new CompanySelectionPage(companyManager);
 });
 
+pageManager.registerPage('inbox-panel', async () => {
+    const { InboxPage } = await import('./features/files/inbox_page.js');
+    return new InboxPage(companyManager.getFilesManager(), pageManager);
+});
+
 pageManager.registerPage('company-settings-panel', async () => {
     const { CompanySettingsPage } = await import('./features/company/company_settings_page.js');
     return new CompanySettingsPage(companyManager);

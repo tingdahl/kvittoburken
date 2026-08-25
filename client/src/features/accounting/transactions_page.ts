@@ -6,6 +6,7 @@ import { I18n } from "../../core/i18n.js";
 import { TransactionDraft } from "./add_transaction/transaction_draft.js";
 import { TransactionEditor } from "./transaction_editor/transaction_editor.js";
 import { thumbnailToDataUrl } from "../files/thumbnail_utils.js";
+import { showUnassignedFilesModal } from "../files/unassigned_files_modal.js";
 
 export class TransactionPage extends PanelHandler {
     private accountingManager: AccountingManager;
@@ -274,7 +275,7 @@ export class TransactionPage extends PanelHandler {
                                 <span class="attachment-size">${sizeText}</span>
                             </div>
                             ${!isDeleted && !isLocked ? `
-                                <button type="button" class="attachment-delete-btn" title="${I18n.t('DELETE')}">🗑️</button>
+                                <button type="button" class="attachment-delete-btn attachment-detach-btn" title="${I18n.t('DETACH_FILE')}">✕</button>
                             ` : ''}
                         </div>
                     `;
@@ -312,9 +313,14 @@ export class TransactionPage extends PanelHandler {
                             ${attachmentsHtml}
                         </div>
                         ${!isDeleted && !isLocked ? `
-                            <div class="attachment-upload-box">
-                                <span>➕ ${I18n.t('DROP_FILES_HERE')}</span>
-                                <input type="file" class="attachment-file-input" style="display: none;" multiple accept="image/*,application/pdf" />
+                            <div class="attachment-actions-row">
+                                <div class="attachment-upload-box">
+                                    <span>➕ ${I18n.t('DROP_FILES_HERE')}</span>
+                                    <input type="file" class="attachment-file-input" style="display: none;" multiple accept="image/*,application/pdf" />
+                                </div>
+                                <button type="button" class="btn btn-secondary btn-sm attach-unassigned-btn">
+                                    <span>📎 ${I18n.t('ATTACH_UNASSIGNED_RECEIPT')}</span>
+                                </button>
                             </div>
                         ` : ''}
                     </div>
@@ -360,81 +366,100 @@ export class TransactionPage extends PanelHandler {
                     deleteBtn.addEventListener('click', async (e) => {
                         e.stopPropagation();
                         const confirmed = await showConfirmationDialog({
-                            title: I18n.t('CONFIRM_DELETE_FILE'),
-                            message: I18n.t('CONFIRM_DELETE_FILE'),
-                            confirmText: I18n.t('DELETE'),
+                            title: I18n.t('DETACH_FILE'),
+                            message: I18n.t('CONFIRM_DETACH_FILE'),
+                            confirmText: I18n.t('DETACH_FILE'),
                             cancelText: I18n.t('CANCEL')
                         });
                         if (!confirmed) return;
 
                         try {
-                            await filesManager.deleteFile(fileId);
+                            await filesManager.setFileReference(fileId, {
+                                type: files.ReferenceType.UNASSIGNED,
+                                id: 0
+                            });
                             await this.renderReadOnlyDetail(detailCell, transaction, isDeleted);
                         } catch (err: any) {
-                            console.error("Failed to delete file:", err);
-                            alert(err?.message || I18n.t('ERROR_DELETE_FAILED'));
+                            console.error("Failed to detach file from transaction:", err);
+                            alert(err?.message || I18n.t('ERROR_SAVE_FAILED'));
                         }
                     });
                 }
             });
 
-            // Bind attachment uploader
+            // Bind attachment uploader and unassigned selector
             if (!isDeleted && !isLocked) {
                 const uploadBox = detailCell.querySelector('.attachment-upload-box') as HTMLElement | null;
                 const fileInput = detailCell.querySelector('.attachment-file-input') as HTMLInputElement | null;
+                const attachUnassignedBtn = detailCell.querySelector('.attach-unassigned-btn') as HTMLButtonElement | null;
 
-                if (uploadBox && fileInput && transaction.transactionId) {
+                if (transaction.transactionId) {
                     const txId = transaction.transactionId;
 
-                    const handleFiles = async (filesList: FileList | null) => {
-                        if (!filesList || filesList.length === 0) return;
-                        uploadBox.textContent = `⏳ ${I18n.t('UPLOADING')}...`;
-
-                        for (let i = 0; i < filesList.length; i++) {
-                            const file = filesList[i];
-                            try {
-                                await filesManager.uploadFile(file, {
+                    if (attachUnassignedBtn) {
+                        attachUnassignedBtn.addEventListener('click', async (e) => {
+                            e.stopPropagation();
+                            await showUnassignedFilesModal(filesManager, async (fileId) => {
+                                await filesManager.setFileReference(fileId, {
                                     type: files.ReferenceType.TRANSACTION,
                                     id: txId
                                 });
-                            } catch (err: any) {
-                                console.error("Failed to upload file:", err);
-                                alert(err?.message || I18n.t('ERROR_UPLOAD_FAILED'));
+                                await this.renderReadOnlyDetail(detailCell, transaction, isDeleted);
+                            });
+                        });
+                    }
+
+                    if (uploadBox && fileInput) {
+                        const handleFiles = async (filesList: FileList | null) => {
+                            if (!filesList || filesList.length === 0) return;
+                            uploadBox.textContent = `⏳ ${I18n.t('UPLOADING')}...`;
+
+                            for (let i = 0; i < filesList.length; i++) {
+                                const file = filesList[i];
+                                try {
+                                    await filesManager.uploadFile(file, {
+                                        type: files.ReferenceType.TRANSACTION,
+                                        id: txId
+                                    });
+                                } catch (err: any) {
+                                    console.error("Failed to upload file:", err);
+                                    alert(err?.message || I18n.t('ERROR_UPLOAD_FAILED'));
+                                }
                             }
-                        }
-                        await this.renderReadOnlyDetail(detailCell, transaction, isDeleted);
-                    };
+                            await this.renderReadOnlyDetail(detailCell, transaction, isDeleted);
+                        };
 
-                    uploadBox.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        fileInput.click();
-                    });
+                        uploadBox.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            fileInput.click();
+                        });
 
-                    fileInput.addEventListener('change', (e) => {
-                        e.stopPropagation();
-                        handleFiles(fileInput.files);
-                    });
+                        fileInput.addEventListener('change', (e) => {
+                            e.stopPropagation();
+                            handleFiles(fileInput.files);
+                        });
 
-                    uploadBox.addEventListener('dragover', (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        uploadBox.classList.add('dragover');
-                    });
+                        uploadBox.addEventListener('dragover', (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            uploadBox.classList.add('dragover');
+                        });
 
-                    uploadBox.addEventListener('dragleave', (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        uploadBox.classList.remove('dragover');
-                    });
+                        uploadBox.addEventListener('dragleave', (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            uploadBox.classList.remove('dragover');
+                        });
 
-                    uploadBox.addEventListener('drop', (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        uploadBox.classList.remove('dragover');
-                        if (e.dataTransfer?.files) {
-                            handleFiles(e.dataTransfer.files);
-                        }
-                    });
+                        uploadBox.addEventListener('drop', (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            uploadBox.classList.remove('dragover');
+                            if (e.dataTransfer?.files) {
+                                handleFiles(e.dataTransfer.files);
+                            }
+                        });
+                    }
                 }
             }
 

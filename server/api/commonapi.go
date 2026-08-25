@@ -29,20 +29,28 @@ func WriteValidationError(w http.ResponseWriter, errorKey, fallbackMessage strin
 }
 
 // GetCompanyID extracts the company ID from the request path parameter {compid}.
-// If missing, it writes an HTTP 400 Bad Request error response to w and returns ("", false).
-func GetCompanyID(w http.ResponseWriter, r *http.Request) (string, bool) {
-	compID := r.PathValue("compid")
-	if compID == "" {
+// If missing or not an integer, it writes an HTTP 400 Bad Request error response to w and returns (0, "", false).
+func GetCompanyID(w http.ResponseWriter, r *http.Request) (int64, string, bool) {
+	compIDStr := r.PathValue("compid")
+	if compIDStr == "" {
 		http.Error(w, "Missing company ID", http.StatusBadRequest)
-		return "", false
+		return 0, "", false
 	}
-	return compID, true
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
+	if err != nil {
+		http.Error(w, "Invalid company ID", http.StatusBadRequest)
+		return 0, "", false
+	}
+	return compID, compIDStr, true
 }
 
 // GetTransactionID extracts the integer transaction ID from the request path parameter {transactionid}.
 // If missing or invalid, it writes an HTTP 400 Bad Request error response to w and returns (0, false).
 func GetTransactionID(w http.ResponseWriter, r *http.Request) (int32, bool) {
 	txIDStr := r.PathValue("transactionid")
+	if txIDStr == "" {
+		txIDStr = r.PathValue("txid")
+	}
 	if txIDStr == "" {
 		http.Error(w, "Missing transaction ID", http.StatusBadRequest)
 		return 0, false
@@ -71,6 +79,22 @@ func GetAccountID(w http.ResponseWriter, r *http.Request) (int32, bool) {
 	return int32(accID), true
 }
 
+// GetFileID extracts the integer file ID from the request path parameter {fileid}.
+// If missing or invalid, it writes an HTTP 400 Bad Request error response to w and returns (0, false).
+func GetFileID(w http.ResponseWriter, r *http.Request) (int32, bool) {
+	fileIDStr := r.PathValue("fileid")
+	if fileIDStr == "" {
+		http.Error(w, "Missing file ID", http.StatusBadRequest)
+		return 0, false
+	}
+	fileID, err := strconv.Atoi(fileIDStr)
+	if err != nil {
+		http.Error(w, "Invalid file ID", http.StatusBadRequest)
+		return 0, false
+	}
+	return int32(fileID), true
+}
+
 // WriteDomainValidationError writes an HTTP 422 validation error if err is a *accounting.ValidationError.
 // Returns true if a domain validation error was handled and written, false otherwise.
 func WriteDomainValidationError(w http.ResponseWriter, err error) bool {
@@ -83,7 +107,7 @@ func WriteDomainValidationError(w http.ResponseWriter, err error) bool {
 }
 
 // hasCompanyReadPermission checks if the user has read permission to the company.
-// Returns true, company ID and user ID if permission is granted, otherwise returns false and writes an error to the response.
+// Returns true, company ID string and user ID if permission is granted, otherwise returns false and writes an error to the response.
 func hasCompanyReadPermission(w http.ResponseWriter, r *http.Request) (ok bool, compid string, userid string) {
 	ctx := r.Context()
 	user := users.GetUser(ctx)
@@ -92,22 +116,21 @@ func hasCompanyReadPermission(w http.ResponseWriter, r *http.Request) (ok bool, 
 		return false, "", ""
 	}
 
-	compid, ok = GetCompanyID(w, r)
+	compIDInt, compIDStr, ok := GetCompanyID(w, r)
 	if !ok {
-		http.Error(w, "Invalid company ID", http.StatusBadRequest)
 		return false, "", ""
 	}
 
-	if !user.MayReadCompany(compid) {
+	if !user.MayReadCompany(compIDInt) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return false, "", ""
 	}
 
-	return true, compid, user.ID
+	return true, compIDStr, user.ID
 }
 
 // hasCompanyWritePermission checks if the user has write permission to the company.
-// Returns true, company ID and user ID if permission is granted, otherwise returns false and writes an error to the response.
+// Returns true, company ID string and user ID if permission is granted, otherwise returns false and writes an error to the response.
 func hasCompanyWritePermission(w http.ResponseWriter, r *http.Request) (ok bool, compid string, userid string) {
 	ctx := r.Context()
 	user := users.GetUser(ctx)
@@ -116,16 +139,15 @@ func hasCompanyWritePermission(w http.ResponseWriter, r *http.Request) (ok bool,
 		return false, "", ""
 	}
 
-	compid, ok = GetCompanyID(w, r)
+	compIDInt, compIDStr, ok := GetCompanyID(w, r)
 	if !ok {
-		http.Error(w, "Invalid company ID", http.StatusBadRequest)
 		return false, "", ""
 	}
 
-	if !user.MayWriteCompany(compid) {
+	if !user.MayWriteCompany(compIDInt) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return false, "", ""
 	}
 
-	return true, compid, user.ID
+	return true, compIDStr, user.ID
 }

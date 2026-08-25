@@ -9,7 +9,7 @@ enum ReferenceType {
 
 message FileReferenceProto {
   ReferenceType type = 1;
-  int64 id = 2; // e.g. transaction_id
+  int32 id = 2; // e.g. transaction_id
 }
 
 message FileMetadataProto {
@@ -18,7 +18,7 @@ message FileMetadataProto {
   bytes created_by = 3;
   bytes modified_by = 4;
 
-  string file_id = 5;              // Unique UUID in object storage
+  int32 file_id = 5;               // Sequential integer ID starting from 0
   string name = 6;                 // Original filename (e.g. "Kvitto ICA.jpg")
   int64 size_bytes = 7;            // File size in bytes
   bytes thumbnail = 8;             // Inlined micro-thumbnail (WebP/JPEG)
@@ -37,11 +37,11 @@ message RequestFileUploadRequestProto {
 }
 
 message RequestFileUploadResponseProto {
-  string file_id = 1;
+  int32 file_id = 1;
   string upload_url = 2;
 }
 
 message UpdateFileReferenceRequestProto {
   ReferenceType type = 1;
-  int64 id = 2;
+  int32 id = 2;
 }

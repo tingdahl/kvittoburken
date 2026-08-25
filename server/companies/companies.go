@@ -2,8 +2,12 @@ package companies
 
 import (
 	"context"
+	crand "crypto/rand"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -13,7 +17,6 @@ import (
 	"bokforing/files"
 	"bokforing/storage"
 
-	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -25,8 +28,8 @@ var (
 
 const companiesPrefix = "companies"
 
-func companyObjectName(companyId string) string {
-	return fmt.Sprintf("%s/%s/company.pb", companiesPrefix, companyId)
+func companyObjectName(companyId int64) string {
+	return fmt.Sprintf("%s/%d/company.pb", companiesPrefix, companyId)
 }
 
 func Init() {
@@ -54,9 +57,16 @@ func (c *Company) ReadFromProto(data []byte) error {
 	return nil
 }
 
-// GetCompany returns a Company instance for the given ID.
-// It does not load the data from storage immediately; call UpdateFromStorage() if needed.
-func GetCompany(id string) *Company {
+// GetCurrency returns the company currency code (defaults to "SEK" if unset).
+func (c *Company) GetCurrency() string {
+	if c.Data.Currency != "" {
+		return c.Data.Currency
+	}
+	return "SEK"
+}
+
+// GetCompany returns a Company instance for the given integer ID.
+func GetCompany(id int64) *Company {
 	objectName := companyObjectName(id)
 	comp := &Company{
 		Document: docstore.Document{
@@ -70,35 +80,61 @@ func GetCompany(id string) *Company {
 	return comp
 }
 
-// CreateCompany creates a new company in storage and returns its UUID.
-func CreateCompany(ctx context.Context, name string, legalId string, companyType CompanyProtoRow_CompanyType) (string, error) {
-	newID := uuid.New().String()
-
-	data := &CompanyProtoRow{
-		Id:              newID,
-		Name:            name,
-		LegalId:         legalId,
-		CompanyType:     companyType,
-		CreatedAtUnixMs: time.Now().UnixMilli(),
-		UpdatedAtUnixMs: time.Now().UnixMilli(),
-	}
-
-	marshaled, err := proto.Marshal(data)
-	if err != nil {
-		return "", err
-	}
-
-	companyFileName := companyObjectName(newID)
-
-	_, err = storageClient.WriteObjectIfRevisionMatch(ctx, bucketName, companyFileName, marshaled, "")
-	if err != nil {
-		return "", err
-	}
-
-	return newID, nil
+// GetCompanyByString returns a Company instance by parsing the decimal string ID.
+func GetCompanyByString(idStr string) *Company {
+	id, _ := strconv.ParseInt(idStr, 10, 64)
+	return GetCompany(id)
 }
 
-func SoftDeleteCompany(ctx context.Context, id string) error {
+// generateRandomCompanyID generates a cryptographically secure random positive int64 >= 100000.
+func generateRandomCompanyID() (int64, error) {
+	var b [8]byte
+	if _, err := crand.Read(b[:]); err != nil {
+		return 0, err
+	}
+	val := int64(binary.BigEndian.Uint64(b[:]) & 0x7fffffffffffffff)
+	if val < 100000 {
+		val += 100000
+	}
+	return val, nil
+}
+
+// CreateCompany creates a new company in storage with a random positive int64 ID, retrying on collision.
+func CreateCompany(ctx context.Context, name string, legalId string, companyType CompanyProtoRow_CompanyType) (int64, error) {
+	for attempt := 0; attempt < 20; attempt++ {
+		newID, err := generateRandomCompanyID()
+		if err != nil {
+			return 0, err
+		}
+
+		data := &CompanyProtoRow{
+			Id:              newID,
+			Name:            name,
+			LegalId:         legalId,
+			CompanyType:     companyType,
+			Currency:        "SEK",
+			CreatedAtUnixMs: time.Now().UnixMilli(),
+			UpdatedAtUnixMs: time.Now().UnixMilli(),
+		}
+
+		marshaled, err := proto.Marshal(data)
+		if err != nil {
+			return 0, err
+		}
+
+		companyFileName := companyObjectName(newID)
+
+		_, err = storageClient.WriteObjectIfRevisionMatch(ctx, bucketName, companyFileName, marshaled, "")
+		if err == nil {
+			return newID, nil
+		}
+		// On revision conflict or collision, loop with another random int64
+	}
+
+	return 0, errors.New("failed to allocate a unique company ID after multiple attempts")
+}
+
+func SoftDeleteCompany(ctx context.Context, id int64) error {
 	comp := GetCompany(id)
 	return comp.Update(ctx, func(msg proto.Message) error {
 		data := msg.(*CompanyProtoRow)
@@ -108,9 +144,10 @@ func SoftDeleteCompany(ctx context.Context, id string) error {
 }
 
 // DeleteCompany deletes a company and all its related data (accounting, files, raw uploads) from the storage bucket.
-func DeleteCompany(ctx context.Context, id string) error {
+func DeleteCompany(ctx context.Context, id int64) error {
+	idStr := strconv.FormatInt(id, 10)
 	// 1. Delete all raw files and documents under companies/{id}/ prefix
-	companyPrefix := fmt.Sprintf("%s/%s/", companiesPrefix, id)
+	companyPrefix := fmt.Sprintf("%s/%s/", companiesPrefix, idStr)
 	objects, err := storageClient.ListObjects(ctx, bucketName, companyPrefix)
 	if err == nil {
 		for _, obj := range objects {
@@ -120,14 +157,13 @@ func DeleteCompany(ctx context.Context, id string) error {
 
 	// 2. Explicitly ensure primary objects are deleted
 	_ = storageClient.DeleteObject(ctx, bucketName, companyObjectName(id))
-	_ = storageClient.DeleteObject(ctx, bucketName, accounting.AccountingObjectName(id))
-	_ = storageClient.DeleteObject(ctx, bucketName, files.FilesCatalogObjectName(id))
+	_ = storageClient.DeleteObject(ctx, bucketName, accounting.AccountingObjectName(idStr))
+	_ = storageClient.DeleteObject(ctx, bucketName, files.FilesCatalogObjectName(idStr))
 	return nil
 }
 
 // ListCompanies discovers all companies in the storage bucket.
 func ListCompanies(ctx context.Context, includeSoftDeleted bool) ([]*CompanyProtoRow, error) {
-	// List prefixes (directories) in the bucket under 'companies/'
 	prefixes, err := storageClient.ListPrefixes(ctx, bucketName, companiesPrefix+"/", "/")
 	if err != nil {
 		return nil, err
@@ -135,10 +171,10 @@ func ListCompanies(ctx context.Context, includeSoftDeleted bool) ([]*CompanyProt
 
 	var result []*CompanyProtoRow
 	for _, p := range prefixes {
-		id := strings.TrimPrefix(p, companiesPrefix+"/")
-		id = strings.TrimSuffix(id, "/")
-		// Simple validation: must be a UUID
-		if _, err := uuid.Parse(id); err != nil {
+		idStr := strings.TrimPrefix(p, companiesPrefix+"/")
+		idStr = strings.TrimSuffix(idStr, "/")
+		id, err := strconv.ParseInt(idStr, 10, 64)
+		if err != nil {
 			continue
 		}
 
@@ -155,7 +191,7 @@ func ListCompanies(ctx context.Context, includeSoftDeleted bool) ([]*CompanyProt
 
 // UpdateCompany updates mutable fields of an existing company.
 // Uses optimistic concurrency: retries on generation mismatch.
-func UpdateCompany(ctx context.Context, id, name, legalId, vatId string) error {
+func UpdateCompany(ctx context.Context, id int64, name, legalId, vatId string) error {
 	comp := GetCompany(id)
 	return comp.Update(ctx, func(msg proto.Message) error {
 		data := msg.(*CompanyProtoRow)
@@ -169,12 +205,12 @@ func UpdateCompany(ctx context.Context, id, name, legalId, vatId string) error {
 
 // GetAccountingClient returns the AccountingClient for this company.
 func (c *Company) GetAccountingClient(ctx context.Context) (*accounting.AccountingClient, error) {
-	return accounting.GetAccountingClient(ctx, c.Data.Id)
+	return accounting.GetAccountingClient(ctx, strconv.FormatInt(c.Data.Id, 10))
 }
 
 // GetFilesClient returns the FilesClient for this company.
 func (c *Company) GetFilesClient(ctx context.Context) (*files.FilesClient, error) {
-	return files.GetFilesClient(ctx, c.Data.Id)
+	return files.GetFilesClient(ctx, strconv.FormatInt(c.Data.Id, 10))
 }
 
 // SetStorageClientForTest overrides the storage client and bucket name for testing purposes.
@@ -191,7 +227,7 @@ func RunMaintenance(ctx context.Context) error {
 	}
 
 	for _, compRow := range companyList {
-		if compRow.Id == "" {
+		if compRow.Id == 0 {
 			continue
 		}
 		comp := GetCompany(compRow.Id)

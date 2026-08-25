@@ -150,7 +150,7 @@ export class FilesManager {
         return newMeta;
     }
 
-    async setFileReference(fileId: string, reference: files.IFileReferenceProto): Promise<void> {
+    async setFileReference(fileId: number | string, reference: files.IFileReferenceProto): Promise<void> {
         const companyId = this.companyManager.getCompanyDetails()?.id;
         if (!companyId) {
             throw new Error("No company selected");
@@ -178,14 +178,15 @@ export class FilesManager {
         }
 
         if (this.cache?.files) {
-            const found = this.cache.files.find(f => f.fileId === fileId);
+            const numId = Number(fileId);
+            const found = this.cache.files.find(f => f.fileId === numId);
             if (found) {
                 found.reference = reference;
             }
         }
     }
 
-    async deleteFile(fileId: string): Promise<void> {
+    async deleteFile(fileId: number | string): Promise<void> {
         const companyId = this.companyManager.getCompanyDetails()?.id;
         if (!companyId) {
             throw new Error("No company selected");
@@ -203,11 +204,12 @@ export class FilesManager {
         }
 
         if (this.cache?.files) {
-            this.cache.files = this.cache.files.filter(f => f.fileId !== fileId);
+            const numId = Number(fileId);
+            this.cache.files = this.cache.files.filter(f => f.fileId !== numId);
         }
     }
 
-    async getDownloadUrl(fileId: string): Promise<string> {
+    async getDownloadUrl(fileId: number | string): Promise<string> {
         const companyId = this.companyManager.getCompanyDetails()?.id;
         if (!companyId) {
             throw new Error("No company selected");
@@ -225,7 +227,7 @@ export class FilesManager {
         return data.url;
     }
 
-    getViewFileUrl(fileId: string): string {
+    getViewFileUrl(fileId: number | string): string {
         const companyId = this.companyManager.getCompanyDetails()?.id;
         if (!companyId) {
             throw new Error("No company selected");

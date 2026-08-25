@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -143,7 +144,8 @@ func TestHandleGetFiles(t *testing.T) {
 	mockStore := newMockStorageClient()
 	setupAPIEnv(mockStore)
 
-	compID := "company-abc"
+	var compID int64 = 100001
+	compIDStr := fmt.Sprintf("%d", compID)
 	ctxUser := &users.User{
 		ID:    "user-123",
 		Email: "user@example.com",
@@ -156,14 +158,14 @@ func TestHandleGetFiles(t *testing.T) {
 
 	// Populate mock accounting file in store
 	accountingData := []byte("mock accounting protobuf data")
-	mockStore.data[accounting.AccountingObjectName(compID)] = accountingData
-	mockStore.revisions[accounting.AccountingObjectName(compID)] = "rev-acc"
+	mockStore.data[accounting.AccountingObjectName(compIDStr)] = accountingData
+	mockStore.revisions[accounting.AccountingObjectName(compIDStr)] = "rev-acc"
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
 
 	// 1. Test handleGetAccountingFile (Success)
-	req1 := httptest.NewRequest("GET", "/api/v1/companies/"+compID+"/accounting", nil)
+	req1 := httptest.NewRequest("GET", "/api/v1/companies/"+compIDStr+"/accounting", nil)
 	req1 = req1.WithContext(users.WithUser(req1.Context(), ctxUser))
 	rr1 := httptest.NewRecorder()
 	mux.ServeHTTP(rr1, req1)
@@ -175,7 +177,7 @@ func TestHandleGetFiles(t *testing.T) {
 	if err := json.Unmarshal(rr1.Body.Bytes(), &res1); err != nil {
 		t.Fatalf("Failed to decode response: %v", err)
 	}
-	expectedLoc1 := "https://mock-s3-link.com/test-bucket/" + accounting.AccountingObjectName(compID)
+	expectedLoc1 := "https://mock-s3-link.com/test-bucket/" + accounting.AccountingObjectName(compIDStr)
 	if res1["url"] != expectedLoc1 {
 		t.Errorf("Expected URL %s, got %s", expectedLoc1, res1["url"])
 	}
@@ -187,7 +189,7 @@ func TestHandleGetFiles(t *testing.T) {
 	}
 	_ = users.GetUsers().AddUser(forbiddenUser.Email, forbiddenUser.ID)
 
-	req2 := httptest.NewRequest("GET", "/api/v1/companies/"+compID+"/accounting", nil)
+	req2 := httptest.NewRequest("GET", "/api/v1/companies/"+compIDStr+"/accounting", nil)
 	req2 = req2.WithContext(users.WithUser(req2.Context(), forbiddenUser))
 	rr2 := httptest.NewRecorder()
 	mux.ServeHTTP(rr2, req2)
@@ -197,7 +199,7 @@ func TestHandleGetFiles(t *testing.T) {
 	}
 
 	// 3. Test handleGetAccountingFile (Not Found / Forbidden for nonexistent company)
-	req3 := httptest.NewRequest("GET", "/api/v1/companies/nonexistent/accounting", nil)
+	req3 := httptest.NewRequest("GET", "/api/v1/companies/99999999/accounting", nil)
 	req3 = req3.WithContext(users.WithUser(req3.Context(), ctxUser))
 	rr3 := httptest.NewRecorder()
 	mux.ServeHTTP(rr3, req3)
@@ -211,7 +213,8 @@ func TestHandleCreateTransaction(t *testing.T) {
 	mockStore := newMockStorageClient()
 	setupAPIEnv(mockStore)
 
-	compID := "company-tx-test"
+	var compID int64 = 100002
+	compIDStr := fmt.Sprintf("%d", compID)
 	adminUser := &users.User{
 		ID:    "admin-user-1",
 		Email: "admin@example.com",
@@ -248,7 +251,7 @@ func TestHandleCreateTransaction(t *testing.T) {
 	}
 	payload, _ := proto.Marshal(tableReq1)
 
-	req1 := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(payload))
+	req1 := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/transactions", bytes.NewReader(payload))
 	req1 = req1.WithContext(users.WithUser(req1.Context(), adminUser))
 	rr1 := httptest.NewRecorder()
 	mux.ServeHTTP(rr1, req1)
@@ -296,7 +299,7 @@ func TestHandleCreateTransaction(t *testing.T) {
 		Transactions: []*accounting.TransactionRowProto{validTx2, validTx3},
 	}
 	payload2, _ := proto.Marshal(tableReq2)
-	req2 := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(payload2))
+	req2 := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/transactions", bytes.NewReader(payload2))
 	req2 = req2.WithContext(users.WithUser(req2.Context(), adminUser))
 	rr2 := httptest.NewRecorder()
 	mux.ServeHTTP(rr2, req2)
@@ -327,7 +330,7 @@ func TestHandleCreateTransaction(t *testing.T) {
 	}
 	unbalTable := &accounting.AccountingProto{Transactions: []*accounting.TransactionRowProto{unbalancedTx}}
 	unbalPayload, _ := proto.Marshal(unbalTable)
-	reqUnbal := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(unbalPayload))
+	reqUnbal := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/transactions", bytes.NewReader(unbalPayload))
 	reqUnbal = reqUnbal.WithContext(users.WithUser(reqUnbal.Context(), adminUser))
 	rrUnbal := httptest.NewRecorder()
 	mux.ServeHTTP(rrUnbal, reqUnbal)
@@ -352,7 +355,7 @@ func TestHandleCreateTransaction(t *testing.T) {
 	}
 	noDescTable := &accounting.AccountingProto{Transactions: []*accounting.TransactionRowProto{noDescTx}}
 	noDescPayload, _ := proto.Marshal(noDescTable)
-	reqNoDesc := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(noDescPayload))
+	reqNoDesc := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/transactions", bytes.NewReader(noDescPayload))
 	reqNoDesc = reqNoDesc.WithContext(users.WithUser(reqNoDesc.Context(), adminUser))
 	rrNoDesc := httptest.NewRecorder()
 	mux.ServeHTTP(rrNoDesc, reqNoDesc)
@@ -372,7 +375,7 @@ func TestHandleCreateTransaction(t *testing.T) {
 	}
 	invalidDateTable := &accounting.AccountingProto{Transactions: []*accounting.TransactionRowProto{invalidDateTx}}
 	invalidDatePayload, _ := proto.Marshal(invalidDateTable)
-	reqInvalidDate := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(invalidDatePayload))
+	reqInvalidDate := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/transactions", bytes.NewReader(invalidDatePayload))
 	reqInvalidDate = reqInvalidDate.WithContext(users.WithUser(reqInvalidDate.Context(), adminUser))
 	rrInvalidDate := httptest.NewRecorder()
 	mux.ServeHTTP(rrInvalidDate, reqInvalidDate)
@@ -391,7 +394,7 @@ func TestHandleCreateTransaction(t *testing.T) {
 	}
 	oneSplitTable := &accounting.AccountingProto{Transactions: []*accounting.TransactionRowProto{oneSplitTx}}
 	oneSplitPayload, _ := proto.Marshal(oneSplitTable)
-	reqOneSplit := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(oneSplitPayload))
+	reqOneSplit := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/transactions", bytes.NewReader(oneSplitPayload))
 	reqOneSplit = reqOneSplit.WithContext(users.WithUser(reqOneSplit.Context(), adminUser))
 	rrOneSplit := httptest.NewRecorder()
 	mux.ServeHTTP(rrOneSplit, reqOneSplit)
@@ -401,7 +404,7 @@ func TestHandleCreateTransaction(t *testing.T) {
 	}
 
 	// 7. Forbidden for Reader role
-	reqForbidden := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(payload))
+	reqForbidden := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/transactions", bytes.NewReader(payload))
 	reqForbidden = reqForbidden.WithContext(users.WithUser(reqForbidden.Context(), readerUser))
 	rrForbidden := httptest.NewRecorder()
 	mux.ServeHTTP(rrForbidden, reqForbidden)
@@ -415,7 +418,8 @@ func TestHandleUpdateTransaction(t *testing.T) {
 	mockStore := newMockStorageClient()
 	setupAPIEnv(mockStore)
 
-	compID := "company-update-api-test"
+	var compID int64 = 100003
+	compIDStr := fmt.Sprintf("%d", compID)
 	adminUser := &users.User{
 		ID:    "admin-update-user",
 		Email: "admin@update.com",
@@ -451,7 +455,7 @@ func TestHandleUpdateTransaction(t *testing.T) {
 	tableReq := &accounting.AccountingProto{Transactions: []*accounting.TransactionRowProto{validTx}}
 	createPayload, _ := proto.Marshal(tableReq)
 
-	reqCreate := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(createPayload))
+	reqCreate := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/transactions", bytes.NewReader(createPayload))
 	reqCreate = reqCreate.WithContext(users.WithUser(reqCreate.Context(), adminUser))
 	rrCreate := httptest.NewRecorder()
 	mux.ServeHTTP(rrCreate, reqCreate)
@@ -471,7 +475,7 @@ func TestHandleUpdateTransaction(t *testing.T) {
 		},
 	}
 	metaPayload, _ := proto.Marshal(metaUpdateDraft)
-	reqUpdateMeta := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/20260001", bytes.NewReader(metaPayload))
+	reqUpdateMeta := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/transaction/20260001", bytes.NewReader(metaPayload))
 	reqUpdateMeta = reqUpdateMeta.WithContext(users.WithUser(reqUpdateMeta.Context(), adminUser))
 	rrUpdateMeta := httptest.NewRecorder()
 	mux.ServeHTTP(rrUpdateMeta, reqUpdateMeta)
@@ -499,7 +503,7 @@ func TestHandleUpdateTransaction(t *testing.T) {
 		},
 	}
 	finPayload, _ := proto.Marshal(finUpdateDraft)
-	reqUpdateFin := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/20260001", bytes.NewReader(finPayload))
+	reqUpdateFin := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/transaction/20260001", bytes.NewReader(finPayload))
 	reqUpdateFin = reqUpdateFin.WithContext(users.WithUser(reqUpdateFin.Context(), adminUser))
 	rrUpdateFin := httptest.NewRecorder()
 	mux.ServeHTTP(rrUpdateFin, reqUpdateFin)
@@ -525,7 +529,7 @@ func TestHandleUpdateTransaction(t *testing.T) {
 		},
 	}
 	initPayload, _ := proto.Marshal(initBalDraft)
-	reqUpdateIB := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/0", bytes.NewReader(initPayload))
+	reqUpdateIB := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/transaction/0", bytes.NewReader(initPayload))
 	reqUpdateIB = reqUpdateIB.WithContext(users.WithUser(reqUpdateIB.Context(), adminUser))
 	rrUpdateIB := httptest.NewRecorder()
 	mux.ServeHTTP(rrUpdateIB, reqUpdateIB)
@@ -540,7 +544,7 @@ func TestHandleUpdateTransaction(t *testing.T) {
 	}
 
 	// 4. Forbidden for reader
-	reqForbidden := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/transaction/20260003", bytes.NewReader(finPayload))
+	reqForbidden := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/transaction/20260003", bytes.NewReader(finPayload))
 	reqForbidden = reqForbidden.WithContext(users.WithUser(reqForbidden.Context(), readerUser))
 	rrForbidden := httptest.NewRecorder()
 	mux.ServeHTTP(rrForbidden, reqForbidden)
@@ -554,7 +558,8 @@ func TestHandleDeleteTransaction(t *testing.T) {
 	mockStore := newMockStorageClient()
 	setupAPIEnv(mockStore)
 
-	compID := "company-delete-api-test"
+	var compID int64 = 100004
+	compIDStr := fmt.Sprintf("%d", compID)
 	adminUser := &users.User{
 		ID:    "admin-delete-user",
 		Email: "admin@delete.com",
@@ -590,7 +595,7 @@ func TestHandleDeleteTransaction(t *testing.T) {
 	tableReq := &accounting.AccountingProto{Transactions: []*accounting.TransactionRowProto{validTx}}
 	createPayload, _ := proto.Marshal(tableReq)
 
-	reqCreate := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/transactions", bytes.NewReader(createPayload))
+	reqCreate := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/transactions", bytes.NewReader(createPayload))
 	reqCreate = reqCreate.WithContext(users.WithUser(reqCreate.Context(), adminUser))
 	rrCreate := httptest.NewRecorder()
 	mux.ServeHTTP(rrCreate, reqCreate)
@@ -600,7 +605,7 @@ func TestHandleDeleteTransaction(t *testing.T) {
 	}
 
 	// 1. Successful deletion (cancellation verification generated)
-	reqDelete := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/transaction/20260001", nil)
+	reqDelete := httptest.NewRequest("DELETE", "/api/v1/companies/"+compIDStr+"/transaction/20260001", nil)
 	reqDelete = reqDelete.WithContext(users.WithUser(reqDelete.Context(), adminUser))
 	rrDelete := httptest.NewRecorder()
 	mux.ServeHTTP(rrDelete, reqDelete)
@@ -609,7 +614,7 @@ func TestHandleDeleteTransaction(t *testing.T) {
 		t.Fatalf("Expected 200 OK for delete transaction, got %d. Body: %s", rrDelete.Code, rrDelete.Body.String())
 	}
 
-	txDoc, _ := accounting.CreateAccountingClient(context.Background(), compID)
+	txDoc, _ := accounting.CreateAccountingClient(context.Background(), compIDStr)
 	all := txDoc.GetAllTransactions()
 	if len(all) != 2 {
 		t.Fatalf("Expected 2 rows in docstore (original + cancel), got %d", len(all))
@@ -619,7 +624,7 @@ func TestHandleDeleteTransaction(t *testing.T) {
 	}
 
 	// 2. Not Found error for non-existent transaction
-	reqNotFound := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/transaction/20269999", nil)
+	reqNotFound := httptest.NewRequest("DELETE", "/api/v1/companies/"+compIDStr+"/transaction/20269999", nil)
 	reqNotFound = reqNotFound.WithContext(users.WithUser(reqNotFound.Context(), adminUser))
 	rrNotFound := httptest.NewRecorder()
 	mux.ServeHTTP(rrNotFound, reqNotFound)
@@ -629,7 +634,7 @@ func TestHandleDeleteTransaction(t *testing.T) {
 	}
 
 	// 3. Forbidden for reader
-	reqForbidden := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/transaction/20260001", nil)
+	reqForbidden := httptest.NewRequest("DELETE", "/api/v1/companies/"+compIDStr+"/transaction/20260001", nil)
 	reqForbidden = reqForbidden.WithContext(users.WithUser(reqForbidden.Context(), readerUser))
 	rrForbidden := httptest.NewRecorder()
 	mux.ServeHTTP(rrForbidden, reqForbidden)
@@ -643,9 +648,10 @@ func TestHandleDeleteAccount(t *testing.T) {
 	mockStore := newMockStorageClient()
 	setupAPIEnv(mockStore)
 
-	compID := "delete-account-api-test"
-	mockStore.data[accounting.AccountingObjectName(compID)] = []byte{}
-	mockStore.revisions[accounting.AccountingObjectName(compID)] = ""
+	var compID int64 = 100005
+	compIDStr := fmt.Sprintf("%d", compID)
+	mockStore.data[accounting.AccountingObjectName(compIDStr)] = []byte{}
+	mockStore.revisions[accounting.AccountingObjectName(compIDStr)] = ""
 
 	adminUser := &users.User{
 		ID:    "user-account-admin",
@@ -670,11 +676,11 @@ func TestHandleDeleteAccount(t *testing.T) {
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
 
 	ctx := context.Background()
-	accountingDoc, _ := accounting.CreateAccountingClient(ctx, compID)
+	accountingDoc, _ := accounting.CreateAccountingClient(ctx, compIDStr)
 	_ = accountingDoc.ResetToDefault(ctx, true)
 
 	// 1. Attempt to delete standard account (1930) -> 422
-	reqStd := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/account/1930", nil)
+	reqStd := httptest.NewRequest("DELETE", "/api/v1/companies/"+compIDStr+"/account/1930", nil)
 	reqStd = reqStd.WithContext(users.WithUser(reqStd.Context(), adminUser))
 	rrStd := httptest.NewRecorder()
 	mux.ServeHTTP(rrStd, reqStd)
@@ -687,7 +693,7 @@ func TestHandleDeleteAccount(t *testing.T) {
 	customAcc := accounting.NewAccount(1999, "Custom Bank", "My bank")
 	_ = accountingDoc.SetAccount(ctx, customAcc)
 
-	reqCustom := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/account/1999", nil)
+	reqCustom := httptest.NewRequest("DELETE", "/api/v1/companies/"+compIDStr+"/account/1999", nil)
 	reqCustom = reqCustom.WithContext(users.WithUser(reqCustom.Context(), adminUser))
 	rrCustom := httptest.NewRecorder()
 	mux.ServeHTTP(rrCustom, reqCustom)
@@ -708,7 +714,7 @@ func TestHandleDeleteAccount(t *testing.T) {
 		},
 	}, adminUser.ID)
 
-	reqWithTx := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/account/1998", nil)
+	reqWithTx := httptest.NewRequest("DELETE", "/api/v1/companies/"+compIDStr+"/account/1998", nil)
 	reqWithTx = reqWithTx.WithContext(users.WithUser(reqWithTx.Context(), adminUser))
 	rrWithTx := httptest.NewRecorder()
 	mux.ServeHTTP(rrWithTx, reqWithTx)
@@ -718,7 +724,7 @@ func TestHandleDeleteAccount(t *testing.T) {
 	}
 
 	// 4. Forbidden for reader
-	reqForbidden := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/account/1998", nil)
+	reqForbidden := httptest.NewRequest("DELETE", "/api/v1/companies/"+compIDStr+"/account/1998", nil)
 	reqForbidden = reqForbidden.WithContext(users.WithUser(reqForbidden.Context(), readerUser))
 	rrForbidden := httptest.NewRecorder()
 	mux.ServeHTTP(rrForbidden, reqForbidden)
@@ -732,9 +738,10 @@ func TestUpdateAccountingSettingsAPI(t *testing.T) {
 	mockStore := newMockStorageClient()
 	setupAPIEnv(mockStore)
 
-	compID := "settings-comp-1"
-	mockStore.data[accounting.AccountingObjectName(compID)] = []byte{}
-	mockStore.revisions[accounting.AccountingObjectName(compID)] = ""
+	var compID int64 = 100006
+	compIDStr := fmt.Sprintf("%d", compID)
+	mockStore.data[accounting.AccountingObjectName(compIDStr)] = []byte{}
+	mockStore.revisions[accounting.AccountingObjectName(compIDStr)] = ""
 
 	adminUser := &users.User{
 		ID:    "user-settings-admin",
@@ -759,7 +766,7 @@ func TestUpdateAccountingSettingsAPI(t *testing.T) {
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
 
 	ctx := context.Background()
-	accountingDoc, _ := accounting.CreateAccountingClient(ctx, compID)
+	accountingDoc, _ := accounting.CreateAccountingClient(ctx, compIDStr)
 	_ = accountingDoc.ResetToDefault(ctx, true)
 
 	// 1. Update settings with admin -> 200 OK
@@ -769,7 +776,7 @@ func TestUpdateAccountingSettingsAPI(t *testing.T) {
 	}
 	payload, _ := proto.Marshal(settingsReq)
 
-	req := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/accounting/settings", bytes.NewReader(payload))
+	req := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/accounting/settings", bytes.NewReader(payload))
 	req = req.WithContext(users.WithUser(req.Context(), adminUser))
 	rr := httptest.NewRecorder()
 	mux.ServeHTTP(rr, req)
@@ -805,7 +812,7 @@ func TestUpdateAccountingSettingsAPI(t *testing.T) {
 	}
 
 	// 2. Forbidden for reader
-	reqReader := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/accounting/settings", bytes.NewReader(payload))
+	reqReader := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/accounting/settings", bytes.NewReader(payload))
 	reqReader = reqReader.WithContext(users.WithUser(reqReader.Context(), readerUser))
 	rrReader := httptest.NewRecorder()
 	mux.ServeHTTP(rrReader, reqReader)
@@ -816,7 +823,8 @@ func TestUpdateAccountingSettingsAPI(t *testing.T) {
 }
 
 func TestSetAccountAPI(t *testing.T) {
-	compID := "comp-set-account-test"
+	var compID int64 = 100007
+	compIDStr := fmt.Sprintf("%d", compID)
 	adminUser := &users.User{
 		ID:    "user-admin-sa",
 		Email: "admin-sa@example.com",
@@ -831,7 +839,7 @@ func TestSetAccountAPI(t *testing.T) {
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
 
 	ctx := context.Background()
-	accountingDoc, _ := accounting.CreateAccountingClient(ctx, compID)
+	accountingDoc, _ := accounting.CreateAccountingClient(ctx, compIDStr)
 	_ = accountingDoc.ResetToDefault(ctx, true)
 
 	// 1. Create a new custom account via PUT /api/v1/companies/{compid}/account/1990
@@ -842,7 +850,7 @@ func TestSetAccountAPI(t *testing.T) {
 	}
 	payload, _ := proto.Marshal(accountReq)
 
-	req := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/account/1990", bytes.NewReader(payload))
+	req := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/account/1990", bytes.NewReader(payload))
 	req = req.WithContext(users.WithUser(req.Context(), adminUser))
 	rr := httptest.NewRecorder()
 	mux.ServeHTTP(rr, req)
@@ -865,7 +873,7 @@ func TestSetAccountAPI(t *testing.T) {
 		Name:   "Mismatch",
 	}
 	mismatchPayload, _ := proto.Marshal(mismatchReq)
-	reqMismatch := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/account/1990", bytes.NewReader(mismatchPayload))
+	reqMismatch := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/account/1990", bytes.NewReader(mismatchPayload))
 	reqMismatch = reqMismatch.WithContext(users.WithUser(reqMismatch.Context(), adminUser))
 	rrMismatch := httptest.NewRecorder()
 	mux.ServeHTTP(rrMismatch, reqMismatch)

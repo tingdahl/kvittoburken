@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
@@ -179,13 +180,13 @@ func TestUpdateMethods(t *testing.T) {
 	u.Rwlock.RUnlock()
 
 	// 4. Set company role
-	err = u.SetCompanyRole("user-new-id", "company-123", RoleContributor)
+	err = u.SetCompanyRole("user-new-id", 123, RoleContributor)
 	if err != nil {
 		t.Fatalf("Failed to set company role: %v", err)
 	}
 
 	u.Rwlock.RLock()
-	role, ok := u.users.Users[0].CompanyRoles["company-123"]
+	role, ok := u.users.Users[0].CompanyRoles[123]
 	if !ok || role != UserProtoRow_Role(RoleContributor) {
 		t.Errorf("Company role was not set successfully: %+v", u.users.Users[0])
 	}
@@ -240,13 +241,13 @@ func TestGetUsersRetrieval(t *testing.T) {
 	// Add users
 	_ = u.AddUser("user1@example.com", "id-1")
 	_ = u.AddUser("user2@example.com", "id-2")
-	_ = u.SetCompanyRole("id-1", "company-1", RoleAdmin)
+	_ = u.SetCompanyRole("id-1", 1001, RoleAdmin)
 
 	user := u.GetUserByID("id-1")
 	if user == nil || user.Email != "user1@example.com" {
 		t.Fatalf("Failed to retrieve user by ID: %v", user)
 	}
-	if len(user.CompanyRights) != 1 || user.CompanyRights[0].CompanyID != "company-1" || user.CompanyRights[0].Role != RoleAdmin {
+	if len(user.CompanyRights) != 1 || user.CompanyRights[0].CompanyID != 1001 || user.CompanyRights[0].Role != RoleAdmin {
 		t.Errorf("Unexpected user rights: %v", user.CompanyRights)
 	}
 
@@ -436,13 +437,15 @@ func (m *mockMultiStorageClient) ListObjects(ctx context.Context, bucket string,
 }
 
 func TestUsers_RunMaintenance(t *testing.T) {
-	validCompID := "55ae5f1c-5312-4947-a00d-e4133f53e688"
-	staleCompID := "11111111-2222-3333-4444-555555555555"
+	var validCompID int64 = 100001
+	var staleCompID int64 = 999999
+
+	validCompStr := fmt.Sprintf("%d", validCompID)
 
 	multiStore := &mockMultiStorageClient{
 		objects:   make(map[string][]byte),
 		revisions: make(map[string]string),
-		prefixes:  []string{"companies/" + validCompID + "/"},
+		prefixes:  []string{"companies/" + validCompStr + "/"},
 	}
 
 	// Setup valid company row
@@ -451,8 +454,8 @@ func TestUsers_RunMaintenance(t *testing.T) {
 		Name:            "Active Co",
 		CreatedAtUnixMs: 1000,
 	})
-	multiStore.objects["companies/"+validCompID+"/company.pb"] = validCompData
-	multiStore.revisions["companies/"+validCompID+"/company.pb"] = "rev-valid"
+	multiStore.objects["companies/"+validCompStr+"/company.pb"] = validCompData
+	multiStore.revisions["companies/"+validCompStr+"/company.pb"] = "rev-valid"
 
 	// Setup users.pb with 1 user possessing roles in both valid and stale company
 	initialUsers := &UsersProto{
@@ -460,7 +463,7 @@ func TestUsers_RunMaintenance(t *testing.T) {
 			{
 				Id:    "user-maint-1",
 				Email: "maint@example.com",
-				CompanyRoles: map[string]UserProtoRow_Role{
+				CompanyRoles: map[int64]UserProtoRow_Role{
 					validCompID: UserProtoRow_ROLE_ADMIN,
 					staleCompID: UserProtoRow_ROLE_CONTRIBUTOR,
 				},

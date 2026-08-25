@@ -1,0 +1,81 @@
+syntax = "proto3";
+package banking;
+option go_package = "./banking";
+
+message BankTransactionProto {
+  int64 created_at_unix_ms = 1;
+  int64 updated_at_unix_ms = 2;
+  bytes created_by = 3;
+  bytes modified_by = 4;
+
+  int32 transaction_id = 5;          // Sequential integer ID starting from 0
+  string bank_transaction_id = 6;     // External bank reference / FITID / AcctSvcrRef / Open Banking ID
+  string import_hash = 7;             // Deterministic deduplication hash
+  int32 date_id = 8;                  // Bokföringsdag (YYYYMMDD)
+  int32 value_date_id = 9;            // Valutadag (YYYYMMDD)
+  int64 amount = 10;                  // Insättning/Uttag in cents/ören; positive for deposit, negative for withdrawal
+  int64 balance_after = 11;           // Bokfört saldo in cents/ören after transaction
+  string text = 12;                   // Referens / payment description
+  string swish_reference = 13;        // Referens Swish
+  string swish_sender = 14;           // Avsändar-id Swish
+  repeated int32 transaction_ids = 15;// Linked accounting transaction IDs
+}
+
+message BankAccountProto {
+  int64 created_at_unix_ms = 1;
+  int64 updated_at_unix_ms = 2;
+  bytes created_by = 3;
+  bytes modified_by = 4;
+
+  int32 account_id = 5;               // Sequential 16-bit integer ID starting from 0
+  string bank_name = 6;              // e.g. "Handelsbanken", "SEB", "Swedbank"
+  string account_name = 7;           // e.g. "Affärskonto", "Företagskonto"
+  string clearing_number = 8;        // Clearingnummer e.g. "6846"
+  string account_number = 9;         // Kontonummer e.g. "470373628"
+  string iban = 10;                  // IBAN e.g. "SE7560000000000470373628"
+  string bic = 11;                   // BIC/SWIFT e.g. "HANDSESS"
+  string currency = 12;              // Valuta e.g. "SEK", must match company currency
+  int32 accounting_account_number = 13; // Linked BAS account number e.g. 1930
+  repeated BankTransactionProto transactions = 14;
+}
+
+message BankingProto {
+  repeated BankAccountProto accounts = 1;
+}
+
+message CreateBankAccountRequestProto {
+  string bank_name = 1;
+  string account_name = 2;
+  string clearing_number = 3;
+  string account_number = 4;
+  string iban = 5;
+  string bic = 6;
+  string currency = 7;
+  int32 accounting_account_number = 8;
+}
+
+message UpdateBankAccountRequestProto {
+  string bank_name = 1;
+  string account_name = 2;
+  string clearing_number = 3;
+  string account_number = 4;
+  string iban = 5;
+  string bic = 6;
+  string currency = 7;
+  int32 accounting_account_number = 8;
+}
+
+message AddBankTransactionsRequestProto {
+  repeated BankTransactionProto transactions = 1;
+}
+
+message ReconcileTransactionsRequestProto {
+  int32 account_id = 1;
+  repeated int32 bank_transaction_ids = 2;
+  repeated int32 accounting_transaction_ids = 3;
+}
+
+message UnlinkBankTransactionsRequestProto {
+  int32 account_id = 1;
+  repeated int32 bank_transaction_ids = 2;
+}

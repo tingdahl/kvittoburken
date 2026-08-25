@@ -3,6 +3,7 @@ package companies
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
@@ -137,7 +138,7 @@ func TestCompanyLifecycle(t *testing.T) {
 
 	// 4. ListCompanies
 	mockStore.prefixes = []string{
-		"companies/" + id + "/",
+		fmt.Sprintf("companies/%d/", id),
 		"companies/invalid-uuid/",
 	}
 

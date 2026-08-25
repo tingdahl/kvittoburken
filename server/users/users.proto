@@ -15,11 +15,9 @@ message UserProtoRow {
         ROLE_EMPLOYEE = 3;
     }
 
-    // Key is the company number, value is the role of the user in that company.
-    // Company number starts at 1000. Lower number are special site-wide roles.
+    // Key is the company ID (int64), value is the role of the user in that company.
     // 1 - is all companies (e.g. for site admins)
-    // 1000 - 9999 are reserved for company roles.
-    map<string, Role> company_roles = 10;
+    map<int64, Role> company_roles = 10;
 }
 
 message UsersProto {

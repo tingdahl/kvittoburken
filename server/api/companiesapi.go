@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -101,7 +102,9 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	acc, err := accounting.CreateAccountingClient(ctx, newID)
+	newIDStr := strconv.FormatInt(newID, 10)
+
+	acc, err := accounting.CreateAccountingClient(ctx, newIDStr)
 	if err != nil {
 		slog.Error("Failed to create accounting document", "error", err)
 		companies.DeleteCompany(ctx, newID)
@@ -118,7 +121,7 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Initialize empty files catalog
-	filesClient, err := files.CreateFilesClient(ctx, newID)
+	filesClient, err := files.CreateFilesClient(ctx, newIDStr)
 	if err == nil {
 		_ = filesClient.Update(ctx, func(msg proto.Message) error {
 			return nil
@@ -137,14 +140,13 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 	// Set user as admin
 	if err := users.GetUsers().SetCompanyRole(ctxUser.ID, newID, users.RoleAdmin); err != nil {
 		slog.Error("Failed to set company role for user", "user_id", ctxUser.ID, "company_id", newID, "error", err)
-		// Note: Company is created, but role failed. This is a partial failure state.
 		http.Error(w, "Internal server error during role assignment", http.StatusInternalServerError)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(map[string]interface{}{"id": newID})
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"id": newID})
 }
 
 func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +157,7 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, ok := GetCompanyID(w, r)
+	id, _, ok := GetCompanyID(w, r)
 	if !ok {
 		return
 	}
@@ -216,7 +218,6 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleDeleteCompany(w http.ResponseWriter, r *http.Request) {
-
 	ctx := r.Context()
 	user := users.GetUser(ctx)
 	if user == nil {
@@ -224,7 +225,7 @@ func (h *Handler) handleDeleteCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, ok := GetCompanyID(w, r)
+	id, _, ok := GetCompanyID(w, r)
 	if !ok {
 		return
 	}
@@ -274,7 +275,7 @@ func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 		for _, right := range user.CompanyRights {
 			if right.CompanyID == comp.Id {
 				userComps = append(userComps, comp)
-				companyIds = append(companyIds, comp.Id)
+				companyIds = append(companyIds, strconv.FormatInt(comp.Id, 10))
 				break
 			}
 		}
@@ -303,7 +304,7 @@ func (h *Handler) handleGetCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, ok := GetCompanyID(w, r)
+	id, _, ok := GetCompanyID(w, r)
 	if !ok {
 		return
 	}

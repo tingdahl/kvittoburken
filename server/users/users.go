@@ -83,7 +83,7 @@ func (r Role) MayAddExpenses() bool {
 }
 
 type CompanyRight struct {
-	CompanyID string
+	CompanyID int64
 	Role      Role
 }
 
@@ -94,7 +94,7 @@ type User struct {
 	CompanyRights []CompanyRight
 }
 
-func (u *User) MayReadCompany(companyID string) bool {
+func (u *User) MayReadCompany(companyID int64) bool {
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayRead() {
 			return true
@@ -103,7 +103,7 @@ func (u *User) MayReadCompany(companyID string) bool {
 	return false
 }
 
-func (u *User) MayWriteCompany(companyID string) bool {
+func (u *User) MayWriteCompany(companyID int64) bool {
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayWrite() {
 			return true
@@ -112,7 +112,7 @@ func (u *User) MayWriteCompany(companyID string) bool {
 	return false
 }
 
-func (u *User) MayDeleteCompany(companyID string) bool {
+func (u *User) MayDeleteCompany(companyID int64) bool {
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayDelete() {
 			return true
@@ -121,7 +121,7 @@ func (u *User) MayDeleteCompany(companyID string) bool {
 	return false
 }
 
-func (u *User) MayAddUsersToCompany(companyID string) bool {
+func (u *User) MayAddUsersToCompany(companyID int64) bool {
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayAddUsers() {
 			return true
@@ -130,7 +130,7 @@ func (u *User) MayAddUsersToCompany(companyID string) bool {
 	return false
 }
 
-func (u *User) MayAddExpensesToCompany(companyID string) bool {
+func (u *User) MayAddExpensesToCompany(companyID int64) bool {
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayAddExpenses() {
 			return true
@@ -225,14 +225,14 @@ func (u *Users) UpdateUserID(email string, newID string) error {
 	})
 }
 
-func (u *Users) SetCompanyRole(userID string, companyID string, role Role) error {
+func (u *Users) SetCompanyRole(userID string, companyID int64, role Role) error {
 	return u.Update(context.Background(), func(msg proto.Message) error {
 		usersProto := msg.(*UsersProto)
 		found := false
 		for _, user := range usersProto.Users {
 			if user.Id == userID {
 				if user.CompanyRoles == nil {
-					user.CompanyRoles = make(map[string]UserProtoRow_Role)
+					user.CompanyRoles = make(map[int64]UserProtoRow_Role)
 				}
 				user.CompanyRoles[companyID] = UserProtoRow_Role(role)
 				user.UpdatedAtUnixMs = time.Now().UnixMilli()
@@ -251,7 +251,6 @@ func (u *Users) ReadFromProto(data []byte) error {
 	if err := proto.Unmarshal(data, &u.users); err != nil {
 		return err
 	}
-	// Clear legacy fields from all users to prevent client-side decoding errors
 	for _, user := range u.users.Users {
 		user.ProtoReflect().SetUnknown(nil)
 	}
@@ -265,9 +264,9 @@ func RunMaintenance(ctx context.Context) error {
 		return fmt.Errorf("failed to list companies for users maintenance: %w", err)
 	}
 
-	validCompanies := make(map[string]bool)
+	validCompanies := make(map[int64]bool)
 	for _, comp := range companyList {
-		if comp.Id != "" {
+		if comp.Id != 0 {
 			validCompanies[comp.Id] = true
 		}
 	}

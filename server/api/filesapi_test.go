@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -18,7 +19,8 @@ func TestFilesAPI_RequestUploadAndDownload(t *testing.T) {
 	mockStore := newMockStorageClient()
 	setupAPIEnv(mockStore)
 
-	compID := "test-comp-files-1"
+	var compID int64 = 100008
+	compIDStr := fmt.Sprintf("%d", compID)
 	userID := "test-user-1"
 	u := &users.User{
 		CompanyRights: []users.CompanyRight{
@@ -44,8 +46,8 @@ func TestFilesAPI_RequestUploadAndDownload(t *testing.T) {
 		t.Fatalf("Failed to marshal request proto: %v", err)
 	}
 
-	req := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/files/request-upload", bytes.NewReader(body))
-	req.SetPathValue("compid", compID)
+	req := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/files/request-upload", bytes.NewReader(body))
+	req.SetPathValue("compid", compIDStr)
 	req = req.WithContext(users.WithUser(context.Background(), u))
 	w := httptest.NewRecorder()
 
@@ -59,9 +61,11 @@ func TestFilesAPI_RequestUploadAndDownload(t *testing.T) {
 		t.Fatalf("Failed to parse upload response proto: %v", err)
 	}
 
-	if resp.FileId == "" || resp.UploadUrl == "" {
-		t.Fatalf("Expected file_id and upload_url, got %+v", resp)
+	if resp.UploadUrl == "" {
+		t.Fatalf("Expected upload_url, got %+v", resp)
 	}
+
+	fileIdStr := fmt.Sprintf("%d", resp.FileId)
 
 	// 2. Update reference using protobuf
 	refPayload := &files.UpdateFileReferenceRequestProto{
@@ -73,9 +77,9 @@ func TestFilesAPI_RequestUploadAndDownload(t *testing.T) {
 		t.Fatalf("Failed to marshal ref proto: %v", err)
 	}
 
-	reqRef := httptest.NewRequest("PUT", "/api/v1/companies/"+compID+"/files/"+resp.FileId+"/reference", bytes.NewReader(refBody))
-	reqRef.SetPathValue("compid", compID)
-	reqRef.SetPathValue("fileid", resp.FileId)
+	reqRef := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/files/"+fileIdStr+"/reference", bytes.NewReader(refBody))
+	reqRef.SetPathValue("compid", compIDStr)
+	reqRef.SetPathValue("fileid", fileIdStr)
 	reqRef = reqRef.WithContext(users.WithUser(context.Background(), u))
 	wRef := httptest.NewRecorder()
 
@@ -85,9 +89,9 @@ func TestFilesAPI_RequestUploadAndDownload(t *testing.T) {
 	}
 
 	// 3. Get download link
-	reqDown := httptest.NewRequest("GET", "/api/v1/companies/"+compID+"/files/"+resp.FileId+"/download", nil)
-	reqDown.SetPathValue("compid", compID)
-	reqDown.SetPathValue("fileid", resp.FileId)
+	reqDown := httptest.NewRequest("GET", "/api/v1/companies/"+compIDStr+"/files/"+fileIdStr+"/download", nil)
+	reqDown.SetPathValue("compid", compIDStr)
+	reqDown.SetPathValue("fileid", fileIdStr)
 	reqDown = reqDown.WithContext(users.WithUser(context.Background(), u))
 	wDown := httptest.NewRecorder()
 
@@ -102,9 +106,9 @@ func TestFilesAPI_RequestUploadAndDownload(t *testing.T) {
 	}
 
 	// 4. Delete file
-	reqDel := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/files/"+resp.FileId, nil)
-	reqDel.SetPathValue("compid", compID)
-	reqDel.SetPathValue("fileid", resp.FileId)
+	reqDel := httptest.NewRequest("DELETE", "/api/v1/companies/"+compIDStr+"/files/"+fileIdStr, nil)
+	reqDel.SetPathValue("compid", compIDStr)
+	reqDel.SetPathValue("fileid", fileIdStr)
 	reqDel = reqDel.WithContext(users.WithUser(context.Background(), u))
 	wDel := httptest.NewRecorder()
 
@@ -114,9 +118,9 @@ func TestFilesAPI_RequestUploadAndDownload(t *testing.T) {
 	}
 
 	// Verify delete on non-existent file returns 404
-	reqDel2 := httptest.NewRequest("DELETE", "/api/v1/companies/"+compID+"/files/"+resp.FileId, nil)
-	reqDel2.SetPathValue("compid", compID)
-	reqDel2.SetPathValue("fileid", resp.FileId)
+	reqDel2 := httptest.NewRequest("DELETE", "/api/v1/companies/"+compIDStr+"/files/"+fileIdStr, nil)
+	reqDel2.SetPathValue("compid", compIDStr)
+	reqDel2.SetPathValue("fileid", fileIdStr)
 	reqDel2 = reqDel2.WithContext(users.WithUser(context.Background(), u))
 	wDel2 := httptest.NewRecorder()
 
@@ -131,7 +135,8 @@ func TestFilesAPI_Permissions(t *testing.T) {
 	mockStore := newMockStorageClient()
 	setupAPIEnv(mockStore)
 
-	compID := "comp-perm-test"
+	var compID int64 = 100009
+	compIDStr := fmt.Sprintf("%d", compID)
 	readOnlyUser := &users.User{
 		CompanyRights: []users.CompanyRight{
 			{CompanyID: compID, Role: users.RoleReader},
@@ -147,8 +152,8 @@ func TestFilesAPI_Permissions(t *testing.T) {
 	}
 	body, _ := proto.Marshal(reqPayload)
 
-	req := httptest.NewRequest("POST", "/api/v1/companies/"+compID+"/files/request-upload", bytes.NewReader(body))
-	req.SetPathValue("compid", compID)
+	req := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/files/request-upload", bytes.NewReader(body))
+	req.SetPathValue("compid", compIDStr)
 	req = req.WithContext(users.WithUser(context.Background(), readOnlyUser))
 	w := httptest.NewRecorder()
 
@@ -158,8 +163,8 @@ func TestFilesAPI_Permissions(t *testing.T) {
 	}
 
 	// Unauthenticated user should be Unauthorized (401)
-	reqUnauth := httptest.NewRequest("GET", "/api/v1/companies/"+compID+"/files", nil)
-	reqUnauth.SetPathValue("compid", compID)
+	reqUnauth := httptest.NewRequest("GET", "/api/v1/companies/"+compIDStr+"/files", nil)
+	reqUnauth.SetPathValue("compid", compIDStr)
 	wUnauth := httptest.NewRecorder()
 
 	mux.ServeHTTP(wUnauth, reqUnauth)

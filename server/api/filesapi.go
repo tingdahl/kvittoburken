@@ -9,7 +9,6 @@ import (
 	"bokforing/files"
 	"bokforing/storage"
 
-	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -64,7 +63,7 @@ func handleGetFilesCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"url": url})
+	_ = json.NewEncoder(w).Encode(map[string]string{"url": url})
 }
 
 func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
@@ -91,8 +90,28 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fileId := uuid.New().String()
-	rawObjectName := files.FileRawObjectName(compid, fileId)
+	filesClient, err := files.CreateFilesClient(ctx, compid)
+	if err != nil {
+		slog.Error("Failed to create files client", "error", err)
+		http.Error(w, "Failed to access files catalog", http.StatusInternalServerError)
+		return
+	}
+
+	meta := &files.FileMetadataProto{
+		Name:      req.Name,
+		SizeBytes: req.SizeBytes,
+		Thumbnail: req.Thumbnail,
+		Reference: req.Reference,
+	}
+
+	registered, err := filesClient.AddFile(ctx, meta, []byte(userid))
+	if err != nil {
+		slog.Error("Failed to register file in catalog", "error", err)
+		http.Error(w, "Failed to register file", http.StatusInternalServerError)
+		return
+	}
+
+	rawObjectName := files.FileRawObjectName(compid, registered.FileId)
 	contentType := storage.ContentTypeFromKey(req.Name)
 
 	storageClient, err := storage.NewStorageClient()
@@ -110,29 +129,8 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filesClient, err := files.CreateFilesClient(ctx, compid)
-	if err != nil {
-		slog.Error("Failed to create files client", "error", err)
-		http.Error(w, "Failed to access files catalog", http.StatusInternalServerError)
-		return
-	}
-
-	meta := &files.FileMetadataProto{
-		FileId:    fileId,
-		Name:      req.Name,
-		SizeBytes: req.SizeBytes,
-		Thumbnail: req.Thumbnail,
-		Reference: req.Reference,
-	}
-
-	if err := filesClient.AddFile(ctx, meta, []byte(userid)); err != nil {
-		slog.Error("Failed to register file in catalog", "error", err)
-		http.Error(w, "Failed to register file", http.StatusInternalServerError)
-		return
-	}
-
 	resp := &files.RequestFileUploadResponseProto{
-		FileId:    fileId,
+		FileId:    registered.FileId,
 		UploadUrl: uploadUrl,
 	}
 	respData, err := proto.Marshal(resp)
@@ -153,9 +151,8 @@ func handleUpdateFileReference(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	fileId := r.PathValue("fileid")
-	if fileId == "" {
-		http.Error(w, "Missing file ID", http.StatusBadRequest)
+	fileId, ok := GetFileID(w, r)
+	if !ok {
 		return
 	}
 
@@ -202,9 +199,8 @@ func handleGetFileDownloadLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	fileId := r.PathValue("fileid")
-	if fileId == "" {
-		http.Error(w, "Missing file ID", http.StatusBadRequest)
+	fileId, ok := GetFileID(w, r)
+	if !ok {
 		return
 	}
 
@@ -224,7 +220,7 @@ func handleGetFileDownloadLink(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"url": downloadUrl})
+	_ = json.NewEncoder(w).Encode(map[string]string{"url": downloadUrl})
 }
 
 func handleDeleteFile(w http.ResponseWriter, r *http.Request) {
@@ -233,9 +229,8 @@ func handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	fileId := r.PathValue("fileid")
-	if fileId == "" {
-		http.Error(w, "Missing file ID", http.StatusBadRequest)
+	fileId, ok := GetFileID(w, r)
+	if !ok {
 		return
 	}
 

@@ -60,9 +60,9 @@ export class CompanySelectionPage extends PanelHandler {
                 const currentCompanyId: string | null = this.companyManager.getCompanyId();
                 companiesList.forEach(company => {
                     const option = document.createElement('option');
-                    option.value = company.id || '';
+                    option.value = company.id != null ? String(company.id) : '';
                     option.text = company.name || 'Unnamed Company';
-                    option.selected = company.id === currentCompanyId;
+                    option.selected = String(company.id) === currentCompanyId;
                     dropdown.appendChild(option);
                 });
             }

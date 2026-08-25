@@ -70,7 +70,7 @@ async function initViewer() {
                 headers: authHeaders
             });
             const catalog = files.FilesCatalogProto.decode(new Uint8Array(catalogBuffer));
-            const fileMeta = catalog.files?.find(f => f.fileId === fileId);
+            const fileMeta = catalog.files?.find(f => String(f.fileId) === String(fileId));
             if (fileMeta?.name) {
                 fileName = fileMeta.name;
             }

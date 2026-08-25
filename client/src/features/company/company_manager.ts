@@ -24,20 +24,22 @@ export class CompanyManager {
         this.onCompanyChangedCallback = onCompanySelected;
     }
 
-    public selectCompany(companyId: string): void {
-        this.companyDetails = this.cachedCompanies?.find(company => company.id === companyId) || null;
+    public selectCompany(companyId: string | number | any): void {
+        const compIdStr = String(companyId);
+        this.companyDetails = this.cachedCompanies?.find(company => String(company.id) === compIdStr) || null;
         this.accountingManager = null;
         this.filesManager = null;
         try {
-            localStorage.setItem(LAST_COMPANY_ID_KEY, companyId);
+            localStorage.setItem(LAST_COMPANY_ID_KEY, compIdStr);
         } catch {}
-        this.onCompanyChangedCallback(companyId);
+        this.onCompanyChangedCallback(compIdStr);
     }
 
-    async deleteCompany(companyId: string): Promise<void> {
+    async deleteCompany(companyId: string | number | any): Promise<void> {
+        const compIdStr = String(companyId);
         const headers = await this.setAuthorizationHeaders({});
 
-        const response = await fetch(`/api/v1/companies/${companyId}`, {
+        const response = await fetch(`/api/v1/companies/${compIdStr}`, {
             method: 'DELETE',
             headers,
         });
@@ -46,7 +48,7 @@ export class CompanyManager {
             throw new Error(I18n.t('ERROR_DELETE_FAILED'));
         }
 
-        if (this.companyDetails?.id === companyId) {
+        if (String(this.companyDetails?.id) === compIdStr) {
             this.companyDetails = null;
             try {
                 localStorage.removeItem(LAST_COMPANY_ID_KEY);
@@ -54,7 +56,7 @@ export class CompanyManager {
         }
 
         if (this.cachedCompanies) {
-            const idx = this.cachedCompanies.findIndex(c => c.id === companyId);
+            const idx = this.cachedCompanies.findIndex(c => String(c.id) === compIdStr);
             if (idx >= 0) {
                 this.cachedCompanies.splice(idx, 1);
             }
@@ -85,10 +87,10 @@ export class CompanyManager {
                     savedId = localStorage.getItem(LAST_COMPANY_ID_KEY);
                 } catch {}
 
-                const matching = savedId ? this.cachedCompanies.find(c => c.id === savedId) : null;
-                if (matching?.id) {
+                const matching = savedId ? this.cachedCompanies.find(c => String(c.id) === savedId) : null;
+                if (matching?.id != null) {
                     this.selectCompany(matching.id);
-                } else if (this.cachedCompanies.length === 1 && this.cachedCompanies[0].id) {
+                } else if (this.cachedCompanies.length === 1 && this.cachedCompanies[0].id != null) {
                     this.selectCompany(this.cachedCompanies[0].id);
                 }
             }
@@ -116,8 +118,8 @@ export class CompanyManager {
         let createdId: string | null = null;
         try {
             const resJson = await response.json();
-            if (resJson?.id) {
-                createdId = resJson.id;
+            if (resJson?.id != null) {
+                createdId = String(resJson.id);
             }
         } catch {
             // Ignore JSON decode errors
@@ -128,7 +130,7 @@ export class CompanyManager {
             this.selectCompany(createdId);
         } else {
             const company = this.cachedCompanies?.find(company => company.name === companyName);
-            if (company?.id) {
+            if (company?.id != null) {
                 this.selectCompany(company.id);
             }
         }
@@ -136,10 +138,11 @@ export class CompanyManager {
 
     async updateCompany(companyName: string, legalId: string, vatId: string): Promise<void> {
         const companyId = this.companyDetails?.id;
-        if (!companyId) {
+        if (companyId == null) {
             throw new Error(I18n.t('ERROR_SAVE_FAILED'));
         }
 
+        const compIdStr = String(companyId);
         const headers = await this.setAuthorizationHeaders({});
 
         const msg = companies.CompanyProtoRow.create({ id: companyId, name: companyName, legalId, vatId });
@@ -149,7 +152,7 @@ export class CompanyManager {
 
         let response: Response;
         try {
-            response = await fetch(`/api/v1/companies/${companyId}`, {
+            response = await fetch(`/api/v1/companies/${compIdStr}`, {
                 method: 'PUT',
                 headers,
                 body: encoded.slice().buffer as ArrayBuffer,
@@ -181,7 +184,7 @@ export class CompanyManager {
             this.companyDetails = updated;
 
             if (this.cachedCompanies) {
-                const idx = this.cachedCompanies.findIndex(c => c.id === companyId);
+                const idx = this.cachedCompanies.findIndex(c => String(c.id) === compIdStr);
                 if (idx >= 0) {
                     this.cachedCompanies[idx] = updated;
                 }
@@ -190,16 +193,15 @@ export class CompanyManager {
             this.cachedCompanies = await this.fetchCompaniesFromApi();
         }
 
-        this.onCompanyChangedCallback(companyId);
+        this.onCompanyChangedCallback(compIdStr);
     }
-
 
     getCompanyDetails(): companies.ICompanyProtoRow | null {
         return this.companyDetails;
     }
 
     getCompanyId(): string | null {
-        return this.companyDetails?.id || null;
+        return this.companyDetails?.id != null ? String(this.companyDetails.id) : null;
     }
 
     private async fetchCompaniesFromApi(): Promise<companies.ICompanyProtoRow[]> {

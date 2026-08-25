@@ -13,7 +13,7 @@ function formatFileSize(bytes?: number | any): string {
 
 export async function showUnassignedFilesModal(
     filesManager: FilesManager,
-    onSelectFile: (fileId: string) => Promise<void>
+    onSelectFile: (fileId: number | string) => Promise<void>
 ): Promise<void> {
     const modal = document.getElementById('unassigned-files-modal');
     const modalBody = document.getElementById('unassigned-files-modal-body');

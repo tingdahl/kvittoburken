@@ -2069,10 +2069,9 @@ body.privacy-page {
     background: rgba(255, 255, 255, 0.15);
 }
 
-
-
-
-
-
-
-
+.label-optional {
+    font-size: 0.8em;
+    font-weight: normal;
+    color: var(--text-muted, #94a3b8);
+    margin-left: 0.35rem;
+}

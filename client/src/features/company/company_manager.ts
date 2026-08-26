@@ -2,6 +2,7 @@ import { companies, common } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
 import { AccountingManager } from "../accounting/accounting_manager.js";
 import { FilesManager } from "../files/files_manager.js";
+import { BankingManager } from "../banking/banking_manager.js";
 
 const LAST_COMPANY_ID_KEY = 'kvittoburken_last_company_id';
 
@@ -15,6 +16,7 @@ export class CompanyManager {
     private companyDetails: companies.ICompanyProtoRow | null = null;
     private accountingManager: AccountingManager | null = null;
     private filesManager: FilesManager | null = null;
+    private bankingManager: BankingManager | null = null;
 
     constructor(
         getToken: () => Promise<string | null>,
@@ -29,6 +31,7 @@ export class CompanyManager {
         this.companyDetails = this.cachedCompanies?.find(company => String(company.id) === compIdStr) || null;
         this.accountingManager = null;
         this.filesManager = null;
+        this.bankingManager = null;
         try {
             localStorage.setItem(LAST_COMPANY_ID_KEY, compIdStr);
         } catch {}
@@ -75,6 +78,17 @@ export class CompanyManager {
             this.filesManager = new FilesManager(this);
         }
         return this.filesManager;
+    }
+
+    public getBankingManager(): BankingManager {
+        if (!this.bankingManager) {
+            this.bankingManager = new BankingManager(this);
+        }
+        return this.bankingManager;
+    }
+
+    public getCurrency(): string {
+        return this.companyDetails?.currency || 'SEK';
     }
 
     async getCompanies(forceRefresh: boolean = false): Promise<companies.ICompanyProtoRow[]> {

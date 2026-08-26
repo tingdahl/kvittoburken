@@ -1,0 +1,180 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { BankingManager } from "./banking_manager.js";
+import { banking, common } from "../../proto/compiled_proto.js";
+
+describe("BankingManager", () => {
+    let mockCompanyManager: any;
+    let bankingManager: BankingManager;
+
+    beforeEach(() => {
+        mockCompanyManager = {
+            getCompanyId: vi.fn().mockReturnValue("123"),
+            getCurrency: vi.fn().mockReturnValue("SEK"),
+            setAuthorizationHeaders: vi.fn().mockImplementation(async (h: Record<string, string>) => {
+                return { ...h, Authorization: "Bearer test-token" };
+            }),
+        };
+        bankingManager = new BankingManager(mockCompanyManager);
+    });
+
+    it("creates a bank account with company currency", async () => {
+        const createdAccountProto = banking.BankAccountProto.create({
+            accountId: 0,
+            bankName: "Handelsbanken",
+            accountName: "Företagskonto",
+            clearingNumber: "6846",
+            accountNumber: "470373628",
+            currency: "SEK",
+            accountingAccountNumber: 1930,
+        });
+        const encodedCreated = banking.BankAccountProto.encode(createdAccountProto).finish();
+
+        const emptyBanking = banking.BankingProto.create({ accounts: [createdAccountProto] });
+        const encodedBanking = banking.BankingProto.encode(emptyBanking).finish();
+
+        const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url: any, options: any) => {
+            if (String(url).includes("/banking/accounts")) {
+                expect(options.method).toBe("POST");
+                expect(options.headers["Content-Type"]).toBe("application/x-protobuf");
+                expect(options.headers["Authorization"]).toBe("Bearer test-token");
+
+                // Verify encoded body
+                const decodedBody = banking.CreateBankAccountRequestProto.decode(new Uint8Array(options.body));
+                expect(decodedBody.bankName).toBe("Handelsbanken");
+                expect(decodedBody.currency).toBe("SEK");
+                expect(decodedBody.accountingAccountNumber).toBe(1930);
+
+                return new Response(encodedCreated, {
+                    status: 201,
+                    headers: { "Content-Type": "application/x-protobuf" },
+                });
+            }
+            if (String(url).includes("/banking")) {
+                return new Response(JSON.stringify({ url: "https://signed.url/data" }), {
+                    status: 200,
+                    headers: { "Content-Type": "application/json" },
+                });
+            }
+            if (String(url).includes("signed.url")) {
+                return new Response(encodedBanking, {
+                    status: 200,
+                });
+            }
+            return new Response("Not found", { status: 404 });
+        });
+
+        const created = await bankingManager.createAccount({
+            bankName: "Handelsbanken",
+            accountName: "Företagskonto",
+            clearingNumber: "6846",
+            accountNumber: "470373628",
+            accountingAccountNumber: 1930,
+        });
+
+        expect(created.bankName).toBe("Handelsbanken");
+        expect(created.accountId).toBe(0);
+        fetchSpy.mockRestore();
+    });
+
+    it("updates a bank account sending company currency", async () => {
+        const updatedAccountProto = banking.BankAccountProto.create({
+            accountId: 1,
+            bankName: "SEB",
+            accountName: "Sparkonto",
+            clearingNumber: "5000",
+            accountNumber: "1234567",
+            currency: "SEK",
+            accountingAccountNumber: 1940,
+        });
+        const encodedUpdated = banking.BankAccountProto.encode(updatedAccountProto).finish();
+
+        const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url: any, options: any) => {
+            if (String(url).includes("/banking/accounts/1")) {
+                expect(options.method).toBe("PUT");
+                expect(options.headers["Content-Type"]).toBe("application/x-protobuf");
+
+                const decodedBody = banking.UpdateBankAccountRequestProto.decode(new Uint8Array(options.body));
+                expect(decodedBody.bankName).toBe("SEB");
+                expect(decodedBody.currency).toBe("SEK");
+                expect(decodedBody.accountingAccountNumber).toBe(1940);
+
+                return new Response(encodedUpdated, {
+                    status: 200,
+                    headers: { "Content-Type": "application/x-protobuf" },
+                });
+            }
+            if (String(url).includes("/banking")) {
+                return new Response(JSON.stringify({ url: "https://signed.url/data" }), {
+                    status: 200,
+                });
+            }
+            if (String(url).includes("signed.url")) {
+                return new Response(new Uint8Array(0), { status: 200 });
+            }
+            return new Response("Not found", { status: 404 });
+        });
+
+        const updated = await bankingManager.updateAccount(1, {
+            bankName: "SEB",
+            accountName: "Sparkonto",
+            clearingNumber: "5000",
+            accountNumber: "1234567",
+            accountingAccountNumber: 1940,
+        });
+
+        expect(updated.bankName).toBe("SEB");
+        expect(updated.accountId).toBe(1);
+        fetchSpy.mockRestore();
+    });
+
+    it("deletes a bank account", async () => {
+        let deleteCalled = false;
+        const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url: any, options: any) => {
+            if (String(url).includes("/banking/accounts/2") && options.method === "DELETE") {
+                deleteCalled = true;
+                return new Response(null, { status: 200 });
+            }
+            if (String(url).includes("/banking")) {
+                return new Response(JSON.stringify({ url: "https://signed.url/data" }), {
+                    status: 200,
+                });
+            }
+            if (String(url).includes("signed.url")) {
+                return new Response(new Uint8Array(0), { status: 200 });
+            }
+            return new Response("Not found", { status: 404 });
+        });
+
+        await bankingManager.deleteAccount(2);
+        expect(deleteCalled).toBe(true);
+        fetchSpy.mockRestore();
+    });
+
+    it("throws error with translated key on 422 ApiError", async () => {
+        const apiError = common.ApiError.create({
+            errorKey: "ERROR_ACCOUNTING_ACCOUNT_ALREADY_LINKED",
+            error: "Account already linked",
+        });
+        const encodedError = common.ApiError.encode(apiError).finish();
+
+        const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url: any) => {
+            if (String(url).includes("/banking/accounts")) {
+                return new Response(encodedError, {
+                    status: 422,
+                    headers: { "Content-Type": "application/x-protobuf" },
+                });
+            }
+            return new Response("Not found", { status: 404 });
+        });
+
+        await expect(bankingManager.createAccount({
+            bankName: "Nordea",
+            accountName: "Huvudkonto",
+            clearingNumber: "3000",
+            accountNumber: "111222333",
+            accountingAccountNumber: 1930,
+        })).rejects.toThrow("ERROR_ACCOUNTING_ACCOUNT_ALREADY_LINKED");
+
+        fetchSpy.mockRestore();
+    });
+});

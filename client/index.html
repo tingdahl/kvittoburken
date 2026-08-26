@@ -60,6 +60,9 @@
                                 Accounts</a>
                         </li>
                         <li class="sidebar-item">
+                            <a href="#" page="bank-accounts-panel" data-i18n="BANK_ACCOUNTS">Bank Accounts</a>
+                        </li>
+                        <li class="sidebar-item">
                             <a href="#" page="initial-balance-panel" data-i18n="INITIAL_BALANCE">Initial Balance</a>
                         </li>
                     </ul>
@@ -133,7 +136,8 @@
                 <label for="new-company-name-input" data-i18n="COMPANY_NAME">Company Name</label>
                 <input type="text" value="" id="new-company-name-input">
                 <div class="radio-group">
-                    <input type="radio" id="sole-proprietorship" name="company-type" value="sole-proprietorship" checked>
+                    <input type="radio" id="sole-proprietorship" name="company-type" value="sole-proprietorship"
+                        checked>
                     <label for="sole-proprietorship" data-i18n="SOLE_PROPRIETORSHIP">Sole Proprietorship</label>
                     <input type="radio" id="corporation" name="company-type" value="corporation">
                     <label for="corporation" data-i18n="CORPORATION">Corporation</label>
@@ -174,7 +178,8 @@
             <label for="locked-until-date-input" data-i18n="LOCKED_UNTIL_DATE">Locked until date:</label>
             <input type="date" id="locked-until-date-input">
             <h2 data-i18n="ACCOUNTING_METHOD">Accounting Method</h2>
-            <p data-i18n="ACCOUNTING_METHOD_HELP">This only affects business logic on new transactions, and you are responsible for the correctness of the books if switching between the methods.</p>
+            <p data-i18n="ACCOUNTING_METHOD_HELP">This only affects business logic on new transactions, and you are
+                responsible for the correctness of the books if switching between the methods.</p>
             <div class="radio-group mb-6">
                 <input type="radio" id="accounting-method-accrual" name="accounting-method" value="accrual" checked>
                 <label for="accounting-method-accrual" data-i18n="ACCRUAL_ACCOUNTING">Accrual accounting</label>
@@ -195,7 +200,8 @@
                 </button>
             </div>
             <div class="accounts-controls">
-                <input id="accounts-filter-input" type="text" placeholder="Sök konto..." data-i18n-placeholder="SEARCH_ACCOUNTS">
+                <input id="accounts-filter-input" type="text" placeholder="Sök konto..."
+                    data-i18n-placeholder="SEARCH_ACCOUNTS">
             </div>
             <table id="chart-of-accounts-table">
                 <thead>
@@ -220,7 +226,7 @@
                 <div class="modal-body">
                     <label for="account-modal-number-input" data-i18n="ACCOUNT_NUMBER">Account Number</label>
                     <input type="number" id="account-modal-number-input" placeholder="e.g. 1930" min="1000" max="9999">
-                    
+
                     <label for="account-modal-name-input" data-i18n="ACCOUNT_NAME">Account Name</label>
                     <input type="text" id="account-modal-name-input" placeholder="e.g. Företagskonto">
 
@@ -230,12 +236,70 @@
                     <p id="account-modal-status" class="settings-status"></p>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" id="account-modal-cancel-button" class="btn btn-secondary" data-i18n="CANCEL">Cancel</button>
-                    <button type="button" id="account-modal-save-button" class="btn btn-primary" data-i18n="SAVE">Save</button>
+                    <button type="button" id="account-modal-cancel-button" class="btn btn-secondary"
+                        data-i18n="CANCEL">Cancel</button>
+                    <button type="button" id="account-modal-save-button" class="btn btn-primary"
+                        data-i18n="SAVE">Save</button>
                 </div>
             </div>
         </div>
+        <div id="bank-accounts-panel" class="hidden">
+            <div class="panel-header-row">
+                <h1 data-i18n="BANK_ACCOUNTS">Bank Accounts</h1>
+                <button type="button" id="add-bank-account-button" class="btn btn-primary">
+                    <span class="btn-icon">+</span> <span data-i18n="ADD_BANK_ACCOUNT">Add Bank Account</span>
+                </button>
+            </div>
+            <table id="bank-accounts-table">
+                <thead>
+                    <tr>
+                        <th data-i18n="BANK_ACCOUNT_NAME">Account Name</th>
+                        <th data-i18n="LINKED_ACCOUNTING_ACCOUNT">Linked Accounting Account</th>
+                        <th data-i18n="ACTIONS">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="bank-accounts-table-body">
+                </tbody>
+            </table>
+        </div>
+        <div id="bank-account-modal" class="modal-overlay hidden">
+            <div class="modal-card">
+                <div class="modal-header">
+                    <h2 id="bank-account-modal-title" data-i18n="ADD_BANK_ACCOUNT">Add Bank Account</h2>
+                    <button type="button" id="bank-account-modal-close-button" class="modal-close-btn">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <label for="bank-account-modal-bank-input"><span data-i18n="BANK_NAME">Bank</span> <span class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
+                    <input type="text" id="bank-account-modal-bank-input" placeholder="e.g. Handelsbanken">
 
+                    <label for="bank-account-modal-name-input" data-i18n="BANK_ACCOUNT_NAME">Account Name</label>
+                    <input type="text" id="bank-account-modal-name-input" placeholder="e.g. Företagskonto">
+
+                    <label for="bank-account-modal-clearing-input"><span data-i18n="CLEARING_NUMBER">Clearing Number</span> <span class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
+                    <input type="text" id="bank-account-modal-clearing-input" placeholder="e.g. 6846">
+
+                    <label for="bank-account-modal-number-input"><span data-i18n="ACCOUNT_NUMBER">Account Number</span> <span class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
+                    <input type="text" id="bank-account-modal-number-input" placeholder="e.g. 470 373 628">
+
+                    <label for="bank-account-modal-iban-input"><span data-i18n="IBAN">IBAN</span> <span class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
+                    <input type="text" id="bank-account-modal-iban-input" placeholder="e.g. SE7560000000000470373628">
+
+                    <label for="bank-account-modal-bic-input"><span data-i18n="BIC">BIC/SWIFT</span> <span class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
+                    <input type="text" id="bank-account-modal-bic-input" placeholder="e.g. HANDSESS">
+
+                    <label for="bank-account-modal-accounting-select" data-i18n="LINKED_ACCOUNTING_ACCOUNT">Linked Accounting Account</label>
+                    <select id="bank-account-modal-accounting-select"></select>
+
+                    <p id="bank-account-modal-status" class="settings-status"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="bank-account-modal-cancel-button" class="btn btn-secondary"
+                        data-i18n="CANCEL">Cancel</button>
+                    <button type="button" id="bank-account-modal-save-button" class="btn btn-primary"
+                        data-i18n="SAVE">Save</button>
+                </div>
+            </div>
+        </div>
         <div id="unassigned-files-modal" class="modal-overlay hidden">
             <div class="modal-card modal-card-lg">
                 <div class="modal-header">
@@ -246,7 +310,8 @@
                     <!-- Dynamic unassigned receipts grid -->
                 </div>
                 <div class="modal-footer">
-                    <button type="button" id="unassigned-files-modal-cancel" class="btn btn-secondary" data-i18n="CANCEL">Avbryt</button>
+                    <button type="button" id="unassigned-files-modal-cancel" class="btn btn-secondary"
+                        data-i18n="CANCEL">Avbryt</button>
                 </div>
             </div>
         </div>

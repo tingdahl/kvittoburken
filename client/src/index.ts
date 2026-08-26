@@ -49,6 +49,11 @@ pageManager.registerPage('chart-of-accounts-panel', async () => {
     return new ChartOfAccountsPage(companyManager.getAccountingManager());
 });
 
+pageManager.registerPage('bank-accounts-panel', async () => {
+    const { BankAccountsPage } = await import('./features/banking/bank_accounts_page.js');
+    return new BankAccountsPage(companyManager.getBankingManager(), companyManager.getAccountingManager(), companyManager);
+});
+
 pageManager.registerPage('transactions-panel', async () => {
     const { TransactionPage } = await import('./features/accounting/transactions_page.js');
     return new TransactionPage(companyManager.getAccountingManager(), pageManager);

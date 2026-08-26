@@ -1,8 +1,11 @@
 // @ts-ignore
-import protobuf from "https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/minimal.js/+esm";
+import "../vendor/protobufjs/protobuf.min.js";
 
-export const roots = (protobuf as any).roots || {};
-export const Reader = (protobuf as any).Reader;
-export const Writer = (protobuf as any).Writer;
-export const util = (protobuf as any).util;
+// @ts-ignore
+const protobuf = (globalThis as any).protobuf || (window as any).protobuf || {};
+
+export const roots = protobuf.roots || {};
+export const Reader = protobuf.Reader;
+export const Writer = protobuf.Writer;
+export const util = protobuf.util;
 export default protobuf;

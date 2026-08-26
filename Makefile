@@ -27,6 +27,9 @@ build-assets: build-proto
 	cp client/node_modules/oidc-client-ts/dist/esm/oidc-client-ts.js.map client/public/vendor/oidc/oidc-client-ts.js.map
 	mkdir -p client/public/vendor/jwt-decode
 	cp client/node_modules/jwt-decode/build/esm/index.js client/public/vendor/jwt-decode/index.js
+	mkdir -p client/public/vendor/protobufjs
+	cp client/node_modules/protobufjs/dist/minimal/protobuf.min.js client/public/vendor/protobufjs/protobuf.min.js
+	cp client/node_modules/protobufjs/dist/minimal/protobuf.min.js.map client/public/vendor/protobufjs/protobuf.min.js.map
 	@echo "Copying static assets..."
 	mkdir -p client/public
 	cp -r client/assets/* client/public/

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"log/slog"
@@ -9,6 +11,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -47,6 +51,7 @@ func setupRoutes(auditLogger *slog.Logger, oidcProvider *oidc.Provider, oidcIssu
 		publicDir = "/app/client/public"
 	}
 	cleanPublicDir := filepath.Clean(publicDir)
+	initCSP(cleanPublicDir)
 
 	srv := &webServer{
 		oidcProvider:     oidcProvider,
@@ -74,9 +79,21 @@ func setupRoutes(auditLogger *slog.Logger, oidcProvider *oidc.Provider, oidcIssu
 	// In-memory rate limiter: 30 requests/sec with burst of 60 per IP
 	rateLimiter := observability.NewIPRateLimiter(rate.Limit(30), 60)
 
-	// Final pipeline: RateLimit -> CORS -> SecurityHeaders -> Trace -> Routing
+	// Cache-Control middleware for API endpoints: prevent sensitive financial data caching
+	apiCacheControl := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/api/") {
+				w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, private")
+				w.Header().Set("Pragma", "no-cache")
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+
+	// Final pipeline: RateLimit -> CORS -> SecurityHeaders -> ApiCacheControl -> Trace -> Routing
 	var finalHandler http.Handler = mainMux
 	finalHandler = observability.TraceMiddleware(finalHandler)
+	finalHandler = apiCacheControl(finalHandler)
 	finalHandler = securityHeadersMiddleware(finalHandler)
 	finalHandler = corsMiddleware(finalHandler)
 	finalHandler = rateLimiter.Middleware(finalHandler)
@@ -94,6 +111,9 @@ func (s *webServer) handleAuthToken(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+
+	// Guard against payload DoS by limiting token exchange form body to 64 KB
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "Failed to parse form", http.StatusBadRequest)
@@ -180,6 +200,13 @@ func getSessionAndTraceFromRequest(r *http.Request) (string, string) {
 
 func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
+
+	// Reject null bytes
+	if strings.Contains(path, "\x00") {
+		http.Error(w, "Bad request", http.StatusBadRequest)
+		return
+	}
+
 	cleanPath := filepath.Clean(path)
 	fullPath := filepath.Join(s.publicDir, cleanPath)
 
@@ -189,9 +216,17 @@ func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Block hidden dotfiles and dot-directories (e.g. /.git, /.env, /.DS_Store)
+	for _, segment := range strings.Split(cleanPath, "/") {
+		if strings.HasPrefix(segment, ".") && segment != "." && segment != ".." {
+			http.NotFound(w, r)
+			return
+		}
+	}
+
 	// Block sensitive or backend file extensions from being served
 	lower := strings.ToLower(cleanPath)
-	blockedExts := []string{".ts", ".go", ".env", ".pb", ".git", ".bak", ".mod", ".sum", ".yaml", ".yml"}
+	blockedExts := []string{".ts", ".go", ".env", ".pb", ".git", ".bak", ".mod", ".sum", ".yaml", ".yml", ".toml", ".sh", ".sql"}
 	for _, ext := range blockedExts {
 		if strings.HasSuffix(lower, ext) {
 			http.NotFound(w, r)
@@ -267,6 +302,74 @@ func corsMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+var cspHeaderValue string
+
+func initCSP(publicDir string) {
+	reScript := regexp.MustCompile(`(?s)<script(?:\s+[^>]*)?>(.*?)</script>`)
+	hashes := make(map[string]bool)
+
+	// Scan HTML files in publicDir for inline scripts (e.g. importmap)
+	files, err := os.ReadDir(publicDir)
+	if err == nil {
+		for _, f := range files {
+			if strings.HasSuffix(f.Name(), ".html") {
+				content, err := os.ReadFile(filepath.Join(publicDir, f.Name()))
+				if err == nil {
+					matches := reScript.FindAllSubmatch(content, -1)
+					for _, m := range matches {
+						if len(m) > 1 {
+							scriptContent := string(m[1])
+							if strings.TrimSpace(scriptContent) != "" {
+								sum := sha256.Sum256([]byte(scriptContent))
+								b64 := base64.StdEncoding.EncodeToString(sum[:])
+								hashes[b64] = true
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	var scriptSrcParts []string
+	scriptSrcParts = append(scriptSrcParts, "'self'")
+	var sortedHashes []string
+	for h := range hashes {
+		sortedHashes = append(sortedHashes, h)
+	}
+	sort.Strings(sortedHashes)
+	for _, h := range sortedHashes {
+		scriptSrcParts = append(scriptSrcParts, fmt.Sprintf("'sha256-%s'", h))
+	}
+
+	cspHeaderValue = buildCSP(scriptSrcParts...)
+}
+
+// buildCSP constructs a Content Security Policy string from a slice of directives.
+func buildCSP(scriptSources ...string) string {
+	scriptSrc := "'self'"
+	if len(scriptSources) > 0 {
+		scriptSrc = strings.Join(scriptSources, " ")
+	}
+
+	directives := []string{
+		"default-src 'self'",
+		fmt.Sprintf("script-src %s", scriptSrc),
+		"style-src 'self' https://fonts.googleapis.com",
+		"font-src 'self' https://fonts.gstatic.com",
+		"img-src 'self' data: blob: https://*.googleusercontent.com",
+		"connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://*.scw.cloud https://*.storage.googleapis.com https://*.s3.nl-ams.scw.cloud",
+		"frame-src 'self' blob:",
+		"worker-src 'self' blob:",
+		"object-src 'none'",
+		"base-uri 'self'",
+		"form-action 'self'",
+		"frame-ancestors 'self'",
+	}
+
+	return strings.Join(directives, "; ") + ";"
+}
+
 // securityHeadersMiddleware injects modern defensive HTTP response headers.
 func securityHeadersMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -274,8 +377,18 @@ func securityHeadersMiddleware(next http.Handler) http.Handler {
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("Permissions-Policy", "geolocation=(), camera=(), microphone=()")
-		w.Header().Set("Content-Security-Policy",
-			"default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'self' blob:; frame-ancestors 'self';")
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+
+		if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+			w.Header().Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload")
+		}
+
+		if cspHeaderValue != "" {
+			w.Header().Set("Content-Security-Policy", cspHeaderValue)
+		} else {
+			w.Header().Set("Content-Security-Policy", buildCSP("'self'"))
+		}
 
 		next.ServeHTTP(w, r)
 	})

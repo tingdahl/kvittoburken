@@ -127,7 +127,7 @@ export class InboxPage extends PanelHandler {
         if (!container) return;
 
         try {
-            const unassignedFiles = await this.filesManager.getUnassignedFiles(true);
+            const unassignedFiles = await this.filesManager.getUnassignedFiles();
 
             if (!unassignedFiles || unassignedFiles.length === 0) {
                 container.innerHTML = `

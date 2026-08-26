@@ -1,11 +1,21 @@
 import { accounting, common } from "../../proto/compiled_proto.js";
 import { fetchSignedUrlData } from "../../core/utils.js";
 import { I18n } from "../../core/i18n.js";
+import { CacheSync, CACHE_DOMAIN_ACCOUNTING, CACHE_DOMAIN_ALL } from "../../core/cache_sync.js";
+import {
+    HEADER_CONTENT_TYPE,
+    CONTENT_TYPE_PROTOBUF,
+    HTTP_METHOD_POST,
+    HTTP_METHOD_PUT,
+    HTTP_METHOD_DELETE,
+    HTTP_STATUS_UNPROCESSABLE_ENTITY,
+    getCompanyApiPath,
+} from "../../core/common.js";
 import type { CompanyManager } from "../company/company_manager.js";
 import type { TransactionDraft } from "./add_transaction/transaction_draft.js";
 
 async function parseResponseError(response: Response): Promise<string> {
-    if (response.status === 422) {
+    if (response.status === HTTP_STATUS_UNPROCESSABLE_ENTITY) {
         try {
             const buffer = await response.arrayBuffer();
             const apiError = common.ApiError.decode(new Uint8Array(buffer));
@@ -35,6 +45,13 @@ export class AccountingManager {
     constructor(companyManager: CompanyManager) {
         this.cache = null;
         this.companyManager = companyManager;
+
+        CacheSync.onInvalidate((payload) => {
+            if ((payload.domain === CACHE_DOMAIN_ACCOUNTING || payload.domain === CACHE_DOMAIN_ALL) &&
+                (!payload.companyId || String(payload.companyId) === String(this.companyManager.getCompanyId()))) {
+                this.clearCache();
+            }
+        });
     }
 
     public clearCache(): void {
@@ -92,13 +109,13 @@ export class AccountingManager {
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
-        headers['Content-Type'] = 'application/x-protobuf';
+        headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
 
         const settingsMsg = accounting.AccountingSettingsProto.create(settings);
         const encoded = accounting.AccountingSettingsProto.encode(settingsMsg).finish();
 
-        const response = await fetch(`/api/v1/companies/${companyId}/accounting/settings`, {
-            method: 'PUT',
+        const response = await fetch(getCompanyApiPath(companyId, 'accounting/settings'), {
+            method: HTTP_METHOD_PUT,
             headers,
             body: encoded.slice().buffer as ArrayBuffer
         });
@@ -109,6 +126,7 @@ export class AccountingManager {
         }
 
         await this.fetchAccounting();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId);
         return (await this.getSettings())!;
     }
 
@@ -119,7 +137,7 @@ export class AccountingManager {
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
-        headers['Content-Type'] = 'application/x-protobuf';
+        headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
 
         const rowMsgs = drafts.map(draft => accounting.TransactionRowProto.create({
             dateId: draft.getDateId(),
@@ -130,8 +148,8 @@ export class AccountingManager {
         const accountingMsg = accounting.AccountingProto.create({ transactions: rowMsgs });
         const encoded = accounting.AccountingProto.encode(accountingMsg).finish();
 
-        const response = await fetch(`/api/v1/companies/${companyId}/transactions`, {
-            method: 'POST',
+        const response = await fetch(getCompanyApiPath(companyId, 'transactions'), {
+            method: HTTP_METHOD_POST,
             headers,
             body: encoded.slice().buffer as ArrayBuffer
         });
@@ -145,6 +163,7 @@ export class AccountingManager {
         const respMsg = accounting.AccountingProto.decode(new Uint8Array(buffer));
 
         await this.fetchAccounting();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId);
         return respMsg.transactions || [];
     }
 
@@ -155,7 +174,7 @@ export class AccountingManager {
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
-        headers['Content-Type'] = 'application/x-protobuf';
+        headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
 
         const rowMsg = accounting.TransactionRowProto.create({
             transactionId,
@@ -166,8 +185,8 @@ export class AccountingManager {
 
         const encoded = accounting.TransactionRowProto.encode(rowMsg).finish();
 
-        const response = await fetch(`/api/v1/companies/${companyId}/transaction/${transactionId}`, {
-            method: 'PUT',
+        const response = await fetch(getCompanyApiPath(companyId, `transaction/${transactionId}`), {
+            method: HTTP_METHOD_PUT,
             headers,
             body: encoded.slice().buffer as ArrayBuffer
         });
@@ -178,6 +197,7 @@ export class AccountingManager {
         }
 
         await this.fetchAccounting();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId);
     }
 
     async deleteTransaction(transactionId: number): Promise<void> {
@@ -188,8 +208,8 @@ export class AccountingManager {
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
 
-        const response = await fetch(`/api/v1/companies/${companyId}/transaction/${transactionId}`, {
-            method: 'DELETE',
+        const response = await fetch(getCompanyApiPath(companyId, `transaction/${transactionId}`), {
+            method: HTTP_METHOD_DELETE,
             headers
         });
 
@@ -199,6 +219,7 @@ export class AccountingManager {
         }
 
         await this.fetchAccounting();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId);
     }
 
     async saveInitialBalance(draft: TransactionDraft): Promise<void> {
@@ -208,7 +229,7 @@ export class AccountingManager {
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
-        headers['Content-Type'] = 'application/x-protobuf';
+        headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
 
         const rowMsg = accounting.TransactionRowProto.create({
             transactionId: 0,
@@ -219,8 +240,8 @@ export class AccountingManager {
 
         const encoded = accounting.TransactionRowProto.encode(rowMsg).finish();
 
-        const response = await fetch(`/api/v1/companies/${companyId}/transaction/0`, {
-            method: 'PUT',
+        const response = await fetch(getCompanyApiPath(companyId, 'transaction/0'), {
+            method: HTTP_METHOD_PUT,
             headers,
             body: encoded.slice().buffer as ArrayBuffer
         });
@@ -231,6 +252,7 @@ export class AccountingManager {
         }
 
         await this.fetchAccounting();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId);
     }
 
     async setAccount(account: accounting.IAccountProto): Promise<void> {
@@ -243,9 +265,9 @@ export class AccountingManager {
         const msg = accounting.AccountProto.create(account);
         const encoded = accounting.AccountProto.encode(msg).finish();
 
-        headers['Content-Type'] = 'application/x-protobuf';
-        const response = await fetch(`/api/v1/companies/${companyId}/account/${account.number}`, {
-            method: 'PUT',
+        headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
+        const response = await fetch(getCompanyApiPath(companyId, `account/${account.number}`), {
+            method: HTTP_METHOD_PUT,
             headers,
             body: encoded.slice().buffer as ArrayBuffer
         });
@@ -256,6 +278,7 @@ export class AccountingManager {
         }
 
         await this.fetchAccounting();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId);
     }
 
     async deleteAccount(accountNumber: number): Promise<void> {
@@ -265,8 +288,8 @@ export class AccountingManager {
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
-        const response = await fetch(`/api/v1/companies/${companyId}/account/${accountNumber}`, {
-            method: 'DELETE',
+        const response = await fetch(getCompanyApiPath(companyId, `account/${accountNumber}`), {
+            method: HTTP_METHOD_DELETE,
             headers
         });
 
@@ -276,6 +299,7 @@ export class AccountingManager {
         }
 
         await this.fetchAccounting();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId);
     }
 
     async fetchAccounting(): Promise<accounting.IAccountingProto> {
@@ -287,7 +311,7 @@ export class AccountingManager {
 
         try {
             const headers = await this.companyManager.setAuthorizationHeaders({});
-            const buffer = await fetchSignedUrlData(`/api/v1/companies/${companyId}/accounting`, { headers });
+            const buffer = await fetchSignedUrlData(getCompanyApiPath(companyId, 'accounting'), { headers });
             const payload = new Uint8Array(buffer);
             this.cache = accounting.AccountingProto.decode(payload);
         } catch (error) {

@@ -2,6 +2,7 @@ import { User, UserManager, WebStorageStateStore } from "oidc-client-ts";
 import { PanelHandler } from "./pagemanager.js";
 import { users } from "../proto/compiled_proto.js";
 import { I18n } from "./i18n.js";
+import { getAuthBearerString, HEADER_AUTHORIZATION } from "./common.js";
 
 interface OIDCConfig {
     authority: string;
@@ -145,7 +146,7 @@ export class AuthManager {
             const token = await this.getIdToken();
             const headers: Record<string, string> = {};
             if (token) {
-                headers['Authorization'] = `Bearer ${token}`;
+                headers[HEADER_AUTHORIZATION] = getAuthBearerString(token);
             }
 
             const response = await fetch('/api/v1/users/me', { headers });

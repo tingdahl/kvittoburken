@@ -2,6 +2,7 @@ import { AuthManager } from "./core/auth.js";
 import { I18n } from "./core/i18n.js";
 import { fetchSignedUrlData } from "./core/utils.js";
 import { files } from "./proto/compiled_proto.js";
+import { getAuthBearerString, getCompanyApiPath, HEADER_AUTHORIZATION } from "./core/common.js";
 
 async function initViewer() {
     const loaderEl = document.getElementById('viewfile-loader');
@@ -59,14 +60,12 @@ async function initViewer() {
             return;
         }
 
-        const authHeaders = {
-            'Authorization': `Bearer ${token}`
-        };
+        const authHeaders = { [HEADER_AUTHORIZATION]: getAuthBearerString(token) };
 
         // 3. Fetch file name and metadata from catalog
         let fileName = 'Dokument';
         try {
-            const catalogBuffer = await fetchSignedUrlData(`/api/v1/companies/${companyId}/files`, {
+            const catalogBuffer = await fetchSignedUrlData(getCompanyApiPath(companyId, 'files'), {
                 headers: authHeaders
             });
             const catalog = files.FilesCatalogProto.decode(new Uint8Array(catalogBuffer));
@@ -82,7 +81,7 @@ async function initViewer() {
         if (titleEl) titleEl.textContent = fileName;
 
         // 4. Request pre-signed S3 download URL
-        const downloadRes = await fetch(`/api/v1/companies/${companyId}/files/${fileId}/download`, {
+        const downloadRes = await fetch(getCompanyApiPath(companyId, `files/${fileId}/download`), {
             headers: authHeaders
         });
 

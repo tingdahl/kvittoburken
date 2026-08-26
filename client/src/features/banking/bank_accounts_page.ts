@@ -56,7 +56,7 @@ export class BankAccountsPage extends PanelHandler {
     async refresh(): Promise<void> {
         try {
             const [bankAccounts, chartAccounts] = await Promise.all([
-                this.bankingManager.getAccounts(true),
+                this.bankingManager.getAccounts(),
                 this.accountingManager.getAccounts(),
             ]);
             this.accountsList = Array.isArray(bankAccounts) ? [...bankAccounts] : [];

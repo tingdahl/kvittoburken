@@ -1,6 +1,16 @@
 import { files } from "../../proto/compiled_proto.js";
 import { fetchSignedUrlData } from "../../core/utils.js";
 import { I18n } from "../../core/i18n.js";
+import { CacheSync, CACHE_DOMAIN_FILES, CACHE_DOMAIN_ALL } from "../../core/cache_sync.js";
+import {
+    HEADER_CONTENT_TYPE,
+    CONTENT_TYPE_PROTOBUF,
+    CONTENT_TYPE_OCTET_STREAM,
+    HTTP_METHOD_POST,
+    HTTP_METHOD_PUT,
+    HTTP_METHOD_DELETE,
+    getCompanyApiPath,
+} from "../../core/common.js";
 import type { CompanyManager } from "../company/company_manager.js";
 import { generateMicroThumbnail } from "./thumbnail_utils.js";
 
@@ -11,6 +21,13 @@ export class FilesManager {
     constructor(companyManager: CompanyManager) {
         this.cache = null;
         this.companyManager = companyManager;
+
+        CacheSync.onInvalidate((payload) => {
+            if ((payload.domain === CACHE_DOMAIN_FILES || payload.domain === CACHE_DOMAIN_ALL) &&
+                (!payload.companyId || String(payload.companyId) === String(this.companyManager.getCompanyDetails()?.id))) {
+                this.clearCache();
+            }
+        });
     }
 
     public clearCache(): void {
@@ -31,7 +48,7 @@ export class FilesManager {
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
-        const apiUrl = `/api/v1/companies/${companyId}/files`;
+        const apiUrl = getCompanyApiPath(companyId, 'files');
 
         try {
             const buffer = await fetchSignedUrlData(apiUrl, { headers });
@@ -61,12 +78,9 @@ export class FilesManager {
     }
 
     async getUnassignedFiles(forceRefresh: boolean = false): Promise<files.IFileMetadataProto[]> {
-        const allFiles = await this.getFiles(forceRefresh);
-        return allFiles.filter(f => 
-            !f.reference || 
-            f.reference.type === files.ReferenceType.UNASSIGNED || 
-            !f.reference.id
-        );
+        const catalog = await this.getFilesCatalog(forceRefresh);
+        if (!catalog.files) return [];
+        return catalog.files.filter(f => !f.reference || f.reference.type === files.ReferenceType.UNASSIGNED);
     }
 
     async uploadFile(file: File, reference?: files.IFileReferenceProto): Promise<files.IFileMetadataProto> {
@@ -81,7 +95,7 @@ export class FilesManager {
 
         // 2. Request pre-signed upload URL from backend
         const headers = await this.companyManager.setAuthorizationHeaders({
-            'Content-Type': 'application/x-protobuf'
+            [HEADER_CONTENT_TYPE]: CONTENT_TYPE_PROTOBUF
         });
 
         const reqMsg = files.RequestFileUploadRequestProto.create({
@@ -95,9 +109,9 @@ export class FilesManager {
         });
         const reqBody = files.RequestFileUploadRequestProto.encode(reqMsg).finish();
 
-        const reqUrl = `/api/v1/companies/${companyId}/files/request-upload`;
+        const reqUrl = getCompanyApiPath(companyId, 'files/request-upload');
         const response = await fetch(reqUrl, {
-            method: 'POST',
+            method: HTTP_METHOD_POST,
             headers,
             body: reqBody.slice().buffer as ArrayBuffer
         });
@@ -117,10 +131,10 @@ export class FilesManager {
 
         // 3. Direct upload binary to S3/GCS
         const uploadResponse = await fetch(uploadUrl, {
-            method: 'PUT',
+            method: HTTP_METHOD_PUT,
             body: file,
             headers: {
-                'Content-Type': file.type || 'application/octet-stream'
+                [HEADER_CONTENT_TYPE]: file.type || CONTENT_TYPE_OCTET_STREAM
             }
         });
 
@@ -147,6 +161,7 @@ export class FilesManager {
             this.cache.files.push(newMeta);
         }
 
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_FILES, companyId);
         return newMeta;
     }
 
@@ -157,7 +172,7 @@ export class FilesManager {
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({
-            'Content-Type': 'application/x-protobuf'
+            [HEADER_CONTENT_TYPE]: CONTENT_TYPE_PROTOBUF
         });
 
         const reqMsg = files.UpdateFileReferenceRequestProto.create({
@@ -166,9 +181,9 @@ export class FilesManager {
         });
         const reqBody = files.UpdateFileReferenceRequestProto.encode(reqMsg).finish();
 
-        const url = `/api/v1/companies/${companyId}/files/${fileId}/reference`;
+        const url = getCompanyApiPath(companyId, `files/${fileId}/reference`);
         const response = await fetch(url, {
-            method: 'PUT',
+            method: HTTP_METHOD_PUT,
             headers,
             body: reqBody.slice().buffer as ArrayBuffer
         });
@@ -184,6 +199,8 @@ export class FilesManager {
                 found.reference = reference;
             }
         }
+
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_FILES, companyId);
     }
 
     async deleteFile(fileId: number | string): Promise<void> {
@@ -193,9 +210,9 @@ export class FilesManager {
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
-        const url = `/api/v1/companies/${companyId}/files/${fileId}`;
+        const url = getCompanyApiPath(companyId, `files/${fileId}`);
         const response = await fetch(url, {
-            method: 'DELETE',
+            method: HTTP_METHOD_DELETE,
             headers
         });
 
@@ -207,6 +224,8 @@ export class FilesManager {
             const numId = Number(fileId);
             this.cache.files = this.cache.files.filter(f => f.fileId !== numId);
         }
+
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_FILES, companyId);
     }
 
     async getDownloadUrl(fileId: number | string): Promise<string> {
@@ -216,7 +235,7 @@ export class FilesManager {
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
-        const url = `/api/v1/companies/${companyId}/files/${fileId}/download`;
+        const url = getCompanyApiPath(companyId, `files/${fileId}/download`);
         const response = await fetch(url, { headers });
 
         if (!response.ok) {

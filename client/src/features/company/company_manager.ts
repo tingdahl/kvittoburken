@@ -1,5 +1,18 @@
 import { companies, common } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
+import { CacheSync, CACHE_DOMAIN_COMPANIES, CACHE_DOMAIN_ALL } from "../../core/cache_sync.js";
+import {
+    HEADER_CONTENT_TYPE,
+    HEADER_AUTHORIZATION,
+    CONTENT_TYPE_PROTOBUF,
+    HTTP_METHOD_POST,
+    HTTP_METHOD_PUT,
+    HTTP_METHOD_DELETE,
+    HTTP_STATUS_UNPROCESSABLE_ENTITY,
+    API_COMPANIES_PATH,
+    getCompanyApiPath,
+    getAuthBearerString,
+} from "../../core/common.js";
 import { AccountingManager } from "../accounting/accounting_manager.js";
 import { FilesManager } from "../files/files_manager.js";
 import { BankingManager } from "../banking/banking_manager.js";
@@ -24,6 +37,12 @@ export class CompanyManager {
     ) {
         this.getToken = getToken;
         this.onCompanyChangedCallback = onCompanySelected;
+
+        CacheSync.onInvalidate((payload) => {
+            if (payload.domain === CACHE_DOMAIN_COMPANIES || payload.domain === CACHE_DOMAIN_ALL) {
+                this.cachedCompanies = null;
+            }
+        });
     }
 
     public selectCompany(companyId: string | number | any): void {
@@ -34,7 +53,7 @@ export class CompanyManager {
         this.bankingManager = null;
         try {
             localStorage.setItem(LAST_COMPANY_ID_KEY, compIdStr);
-        } catch {}
+        } catch { }
         this.onCompanyChangedCallback(compIdStr);
     }
 
@@ -42,8 +61,8 @@ export class CompanyManager {
         const compIdStr = String(companyId);
         const headers = await this.setAuthorizationHeaders({});
 
-        const response = await fetch(`/api/v1/companies/${compIdStr}`, {
-            method: 'DELETE',
+        const response = await fetch(getCompanyApiPath(compIdStr), {
+            method: HTTP_METHOD_DELETE,
             headers,
         });
 
@@ -55,7 +74,7 @@ export class CompanyManager {
             this.companyDetails = null;
             try {
                 localStorage.removeItem(LAST_COMPANY_ID_KEY);
-            } catch {}
+            } catch { }
         }
 
         if (this.cachedCompanies) {
@@ -64,6 +83,8 @@ export class CompanyManager {
                 this.cachedCompanies.splice(idx, 1);
             }
         }
+
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_COMPANIES);
     }
 
     public getAccountingManager(): AccountingManager {
@@ -99,18 +120,16 @@ export class CompanyManager {
                 let savedId: string | null = null;
                 try {
                     savedId = localStorage.getItem(LAST_COMPANY_ID_KEY);
-                } catch {}
+                } catch { }
 
-                const matching = savedId ? this.cachedCompanies.find(c => String(c.id) === savedId) : null;
-                if (matching?.id != null) {
-                    this.selectCompany(matching.id);
-                } else if (this.cachedCompanies.length === 1 && this.cachedCompanies[0].id != null) {
-                    this.selectCompany(this.cachedCompanies[0].id);
+                const foundSaved = savedId ? this.cachedCompanies.find(company => String(company.id) === savedId) : null;
+                const selectedCompany = foundSaved || this.cachedCompanies[0];
+                if (selectedCompany?.id != null) {
+                    this.selectCompany(selectedCompany.id);
                 }
             }
         }
-
-        return this.cachedCompanies;
+        return this.cachedCompanies || [];
     }
 
     async createNewCompany(companyName: string, companyType: companies.CompanyProtoRow.CompanyType): Promise<void> {
@@ -119,9 +138,9 @@ export class CompanyManager {
         const msg = companies.CompanyProtoRow.create({ name: companyName, companyType: companyType });
         const encoded = companies.CompanyProtoRow.encode(msg).finish();
 
-        headers['Content-Type'] = 'application/x-protobuf';
-        const response = await fetch('/api/v1/companies', {
-            method: 'POST',
+        headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
+        const response = await fetch(API_COMPANIES_PATH, {
+            method: HTTP_METHOD_POST,
             headers,
             body: encoded.slice().buffer as ArrayBuffer,
         });
@@ -140,6 +159,7 @@ export class CompanyManager {
         }
 
         this.cachedCompanies = await this.fetchCompaniesFromApi();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_COMPANIES);
         if (createdId) {
             this.selectCompany(createdId);
         } else {
@@ -162,12 +182,12 @@ export class CompanyManager {
         const msg = companies.CompanyProtoRow.create({ id: companyId, name: companyName, legalId, vatId });
         const encoded = companies.CompanyProtoRow.encode(msg).finish();
 
-        headers['Content-Type'] = 'application/x-protobuf';
+        headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
 
         let response: Response;
         try {
-            response = await fetch(`/api/v1/companies/${compIdStr}`, {
-                method: 'PUT',
+            response = await fetch(getCompanyApiPath(compIdStr), {
+                method: HTTP_METHOD_PUT,
                 headers,
                 body: encoded.slice().buffer as ArrayBuffer,
             });
@@ -175,7 +195,7 @@ export class CompanyManager {
             throw new Error(I18n.t('ERROR_SAVE_NETWORK'));
         }
 
-        if (response.status === 422) {
+        if (response.status === HTTP_STATUS_UNPROCESSABLE_ENTITY) {
             try {
                 const buffer = await response.arrayBuffer();
                 const apiError = common.ApiError.decode(new Uint8Array(buffer));
@@ -207,6 +227,7 @@ export class CompanyManager {
             this.cachedCompanies = await this.fetchCompaniesFromApi();
         }
 
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_COMPANIES);
         this.onCompanyChangedCallback(compIdStr);
     }
 
@@ -221,7 +242,7 @@ export class CompanyManager {
     private async fetchCompaniesFromApi(): Promise<companies.ICompanyProtoRow[]> {
         const headers = await this.setAuthorizationHeaders({});
 
-        const response = await fetch('/api/v1/companies', { headers });
+        const response = await fetch(API_COMPANIES_PATH, { headers });
         if (!response.ok) {
             throw new Error(`Failed to fetch companies: ${response.statusText}`);
         }
@@ -235,7 +256,7 @@ export class CompanyManager {
     async setAuthorizationHeaders(headers: Record<string, string>): Promise<Record<string, string>> {
         const token = await this.getToken();
         if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
+            headers[HEADER_AUTHORIZATION] = getAuthBearerString(token);
         }
         return headers;
     }

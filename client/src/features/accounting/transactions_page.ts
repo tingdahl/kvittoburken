@@ -588,7 +588,7 @@ export class TransactionPage extends PanelHandler {
             this.activeEditor.unmount();
             this.activeEditor = null;
         }
-        const transactions = await this.accountingManager.getTransactions(true);
+        const transactions = await this.accountingManager.getTransactions();
         this.updateYearDropdown(transactions);
         await this.updateTransactionsTable();
     }

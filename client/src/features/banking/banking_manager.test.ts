@@ -1,6 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { BankingManager } from "./banking_manager.js";
 import { banking, common } from "../../proto/compiled_proto.js";
+import {
+    HEADER_CONTENT_TYPE,
+    CONTENT_TYPE_PROTOBUF,
+    CONTENT_TYPE_JSON,
+    HTTP_METHOD_POST,
+    HTTP_METHOD_PUT,
+    HTTP_METHOD_DELETE,
+    HTTP_STATUS_UNPROCESSABLE_ENTITY,
+} from "../../core/common.js";
 
 describe("BankingManager", () => {
     let mockCompanyManager: any;
@@ -34,8 +43,8 @@ describe("BankingManager", () => {
 
         const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url: any, options: any) => {
             if (String(url).includes("/banking/accounts")) {
-                expect(options.method).toBe("POST");
-                expect(options.headers["Content-Type"]).toBe("application/x-protobuf");
+                expect(options.method).toBe(HTTP_METHOD_POST);
+                expect(options.headers[HEADER_CONTENT_TYPE]).toBe(CONTENT_TYPE_PROTOBUF);
                 expect(options.headers["Authorization"]).toBe("Bearer test-token");
 
                 // Verify encoded body
@@ -46,13 +55,13 @@ describe("BankingManager", () => {
 
                 return new Response(encodedCreated, {
                     status: 201,
-                    headers: { "Content-Type": "application/x-protobuf" },
+                    headers: { [HEADER_CONTENT_TYPE]: CONTENT_TYPE_PROTOBUF },
                 });
             }
             if (String(url).includes("/banking")) {
                 return new Response(JSON.stringify({ url: "https://signed.url/data" }), {
                     status: 200,
-                    headers: { "Content-Type": "application/json" },
+                    headers: { [HEADER_CONTENT_TYPE]: CONTENT_TYPE_JSON },
                 });
             }
             if (String(url).includes("signed.url")) {
@@ -90,8 +99,8 @@ describe("BankingManager", () => {
 
         const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url: any, options: any) => {
             if (String(url).includes("/banking/accounts/1")) {
-                expect(options.method).toBe("PUT");
-                expect(options.headers["Content-Type"]).toBe("application/x-protobuf");
+                expect(options.method).toBe(HTTP_METHOD_PUT);
+                expect(options.headers[HEADER_CONTENT_TYPE]).toBe(CONTENT_TYPE_PROTOBUF);
 
                 const decodedBody = banking.UpdateBankAccountRequestProto.decode(new Uint8Array(options.body));
                 expect(decodedBody.bankName).toBe("SEB");
@@ -100,7 +109,7 @@ describe("BankingManager", () => {
 
                 return new Response(encodedUpdated, {
                     status: 200,
-                    headers: { "Content-Type": "application/x-protobuf" },
+                    headers: { [HEADER_CONTENT_TYPE]: CONTENT_TYPE_PROTOBUF },
                 });
             }
             if (String(url).includes("/banking")) {
@@ -130,7 +139,7 @@ describe("BankingManager", () => {
     it("deletes a bank account", async () => {
         let deleteCalled = false;
         const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url: any, options: any) => {
-            if (String(url).includes("/banking/accounts/2") && options.method === "DELETE") {
+            if (String(url).includes("/banking/accounts/2") && options.method === HTTP_METHOD_DELETE) {
                 deleteCalled = true;
                 return new Response(null, { status: 200 });
             }
@@ -160,8 +169,8 @@ describe("BankingManager", () => {
         const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url: any) => {
             if (String(url).includes("/banking/accounts")) {
                 return new Response(encodedError, {
-                    status: 422,
-                    headers: { "Content-Type": "application/x-protobuf" },
+                    status: HTTP_STATUS_UNPROCESSABLE_ENTITY,
+                    headers: { [HEADER_CONTENT_TYPE]: CONTENT_TYPE_PROTOBUF },
                 });
             }
             return new Response("Not found", { status: 404 });

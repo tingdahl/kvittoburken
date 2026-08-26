@@ -1,10 +1,20 @@
 import { banking, common } from "../../proto/compiled_proto.js";
 import { fetchSignedUrlData } from "../../core/utils.js";
 import { I18n } from "../../core/i18n.js";
+import { CacheSync, CACHE_DOMAIN_BANKING, CACHE_DOMAIN_ALL } from "../../core/cache_sync.js";
+import {
+    HEADER_CONTENT_TYPE,
+    CONTENT_TYPE_PROTOBUF,
+    HTTP_METHOD_POST,
+    HTTP_METHOD_PUT,
+    HTTP_METHOD_DELETE,
+    HTTP_STATUS_UNPROCESSABLE_ENTITY,
+    getCompanyApiPath,
+} from "../../core/common.js";
 import type { CompanyManager } from "../company/company_manager.js";
 
 async function parseResponseError(response: Response): Promise<string> {
-    if (response.status === 422) {
+    if (response.status === HTTP_STATUS_UNPROCESSABLE_ENTITY) {
         try {
             const buffer = await response.arrayBuffer();
             const apiError = common.ApiError.decode(new Uint8Array(buffer));
@@ -34,6 +44,13 @@ export class BankingManager {
     constructor(companyManager: CompanyManager) {
         this.cache = null;
         this.companyManager = companyManager;
+
+        CacheSync.onInvalidate((payload) => {
+            if ((payload.domain === CACHE_DOMAIN_BANKING || payload.domain === CACHE_DOMAIN_ALL) &&
+                (!payload.companyId || String(payload.companyId) === String(this.companyManager.getCompanyId()))) {
+                this.clearCache();
+            }
+        });
     }
 
     public clearCache(): void {
@@ -59,7 +76,7 @@ export class BankingManager {
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
-        headers['Content-Type'] = 'application/x-protobuf';
+        headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
 
         // Ensure currency matches company currency
         const reqData: banking.ICreateBankAccountRequestProto = {
@@ -71,8 +88,8 @@ export class BankingManager {
         const encoded = banking.CreateBankAccountRequestProto.encode(msg).finish();
         const bodyBuffer = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength) as ArrayBuffer;
 
-        const response = await fetch(`/api/v1/companies/${companyId}/banking/accounts`, {
-            method: 'POST',
+        const response = await fetch(getCompanyApiPath(companyId, 'banking/accounts'), {
+            method: HTTP_METHOD_POST,
             headers,
             body: bodyBuffer,
         });
@@ -86,6 +103,7 @@ export class BankingManager {
         const createdAccount = banking.BankAccountProto.decode(new Uint8Array(buffer));
 
         await this.fetchBanking();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_BANKING, companyId);
         return createdAccount;
     }
 
@@ -96,7 +114,7 @@ export class BankingManager {
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
-        headers['Content-Type'] = 'application/x-protobuf';
+        headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
 
         // Ensure currency matches company currency
         const reqData: banking.IUpdateBankAccountRequestProto = {
@@ -108,8 +126,8 @@ export class BankingManager {
         const encoded = banking.UpdateBankAccountRequestProto.encode(msg).finish();
         const bodyBuffer = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength) as ArrayBuffer;
 
-        const response = await fetch(`/api/v1/companies/${companyId}/banking/accounts/${accountId}`, {
-            method: 'PUT',
+        const response = await fetch(getCompanyApiPath(companyId, `banking/accounts/${accountId}`), {
+            method: HTTP_METHOD_PUT,
             headers,
             body: bodyBuffer,
         });
@@ -123,6 +141,7 @@ export class BankingManager {
         const updatedAccount = banking.BankAccountProto.decode(new Uint8Array(buffer));
 
         await this.fetchBanking();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_BANKING, companyId);
         return updatedAccount;
     }
 
@@ -134,8 +153,8 @@ export class BankingManager {
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
 
-        const response = await fetch(`/api/v1/companies/${companyId}/banking/accounts/${accountId}`, {
-            method: 'DELETE',
+        const response = await fetch(getCompanyApiPath(companyId, `banking/accounts/${accountId}`), {
+            method: HTTP_METHOD_DELETE,
             headers,
         });
 
@@ -145,6 +164,7 @@ export class BankingManager {
         }
 
         await this.fetchBanking();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_BANKING, companyId);
     }
 
     async fetchBanking(): Promise<banking.IBankingProto> {
@@ -156,7 +176,7 @@ export class BankingManager {
 
         try {
             const headers = await this.companyManager.setAuthorizationHeaders({});
-            const buffer = await fetchSignedUrlData(`/api/v1/companies/${companyId}/banking`, { headers });
+            const buffer = await fetchSignedUrlData(getCompanyApiPath(companyId, 'banking'), { headers });
             const payload = new Uint8Array(buffer);
             this.cache = banking.BankingProto.decode(payload);
         } catch (error) {

@@ -45,7 +45,7 @@ export async function showUnassignedFilesModal(
     };
 
     try {
-        const unassignedFiles = await filesManager.getUnassignedFiles(true);
+        const unassignedFiles = await filesManager.getUnassignedFiles();
 
         if (!unassignedFiles || unassignedFiles.length === 0) {
             modalBody.innerHTML = `

@@ -5,6 +5,7 @@ import { PageManager } from "./core/pagemanager.js";
 import { HeaderHandler } from "./core/header.js";
 import { AuthManager } from "./core/auth.js";
 import { CompanyManager } from "./features/company/company_manager.js";
+import { CacheSync, CACHE_DOMAIN_COMPANIES } from "./core/cache_sync.js";
 import { setupProtoLogging } from "./proto/proto_logger.js";
 
 // Initialize protobuf debug logging
@@ -111,6 +112,17 @@ async function init(): Promise<void> {
         await I18n.load('sv'); // Default to Swedish as requested
         await headerHandler.init();
         await pageManager.init();
+
+        // Listen for cross-tab cache invalidation events
+        CacheSync.onInvalidate(async (payload) => {
+            const currentCompanyId = companyManager.getCompanyId();
+            if (!payload.companyId || String(payload.companyId) === String(currentCompanyId)) {
+                await pageManager.refreshActivePanel();
+                if (payload.domain === CACHE_DOMAIN_COMPANIES) {
+                    headerHandler.refresh();
+                }
+            }
+        });
 
         // Default to disabled menus until authenticated and company selected
         menuManager.disableMenus(true);

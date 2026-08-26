@@ -117,6 +117,22 @@ export class PageManager {
         }
     }
 
+    getActivePanelId(): string | null {
+        return this.activePanelId;
+    }
+
+    async refreshActivePanel(): Promise<void> {
+        if (!this.activePanelId) return;
+        const entry = this.panels.get(this.activePanelId);
+        if (entry?.instance && entry.isInitialized) {
+            try {
+                await entry.instance.refresh();
+            } catch (error) {
+                console.error(`PageManager: Failed to refresh active panel "${this.activePanelId}":`, error);
+            }
+        }
+    }
+
     private updateDomVisibility(id: string): void {
         const parentElement = document.getElementById(this.parentElementId);
         if (parentElement) {

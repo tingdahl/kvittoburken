@@ -200,19 +200,36 @@ export class AddTransactionPage extends PanelHandler {
 
         try {
             const filesToUpload = [...this.draft.pendingFiles];
+            const unassignedToAttach = [...this.draft.attachedUnassignedFiles];
             const created = await this.accountingManager.createTransactions([this.draft]);
             const txId = created[0]?.transactionId;
 
-            if (txId && filesToUpload.length > 0) {
+            if (txId) {
                 const filesManager = this.accountingManager.companyManager.getFilesManager();
-                for (const file of filesToUpload) {
-                    try {
-                        await filesManager.uploadFile(file, {
-                            type: 1, // ReferenceType.TRANSACTION
-                            id: txId
-                        });
-                    } catch (uploadErr) {
-                        console.error("Failed to upload attached file:", uploadErr);
+                if (filesToUpload.length > 0) {
+                    for (const file of filesToUpload) {
+                        try {
+                            await filesManager.uploadFile(file, {
+                                type: 1, // ReferenceType.TRANSACTION
+                                id: txId
+                            });
+                        } catch (uploadErr) {
+                            console.error("Failed to upload attached file:", uploadErr);
+                        }
+                    }
+                }
+                if (unassignedToAttach.length > 0) {
+                    for (const unassigned of unassignedToAttach) {
+                        if (unassigned.fileId !== undefined && unassigned.fileId !== null) {
+                            try {
+                                await filesManager.setFileReference(unassigned.fileId, {
+                                    type: 1, // ReferenceType.TRANSACTION
+                                    id: txId
+                                });
+                            } catch (attachErr) {
+                                console.error("Failed to attach unassigned file:", attachErr);
+                            }
+                        }
                     }
                 }
             }

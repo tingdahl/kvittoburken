@@ -1,4 +1,4 @@
-import { accounting } from "../../../proto/compiled_proto.js";
+import { accounting, files } from "../../../proto/compiled_proto.js";
 
 export interface AccountMutation {
     id: string;
@@ -12,6 +12,7 @@ export class TransactionDraft {
     public description: string;
     public mutations: AccountMutation[];
     public pendingFiles: File[] = [];
+    public attachedUnassignedFiles: files.IFileMetadataProto[] = [];
 
     constructor() {
         const today = new Date();
@@ -22,6 +23,7 @@ export class TransactionDraft {
             { id: crypto.randomUUID(), accountNumber: null, debit: 0, credit: 0 }
         ];
         this.pendingFiles = [];
+        this.attachedUnassignedFiles = [];
     }
 
     reset(): void {
@@ -33,6 +35,7 @@ export class TransactionDraft {
             { id: crypto.randomUUID(), accountNumber: null, debit: 0, credit: 0 }
         ];
         this.pendingFiles = [];
+        this.attachedUnassignedFiles = [];
     }
 
     get totalDebit(): number {
@@ -77,6 +80,7 @@ export class TransactionDraft {
         copy.description = this.description;
         copy.mutations = this.mutations.map(m => ({ ...m }));
         copy.pendingFiles = [...this.pendingFiles];
+        copy.attachedUnassignedFiles = [...this.attachedUnassignedFiles];
         return copy;
     }
 

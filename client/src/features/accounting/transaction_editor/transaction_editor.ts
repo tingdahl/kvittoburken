@@ -2,12 +2,25 @@ import { AccountingManager } from "../accounting_manager.js";
 import { I18n } from "../../../core/i18n.js";
 import { TransactionDraft, AccountMutation } from "../add_transaction/transaction_draft.js";
 import { AccountCombobox, AccountItem } from "../add_transaction/account_combobox.js";
+import { showUnassignedFilesModal } from "../../files/unassigned_files_modal.js";
+import { thumbnailToDataUrl } from "../../files/thumbnail_utils.js";
+import { files } from "../../../proto/compiled_proto.js";
+
+function formatFileSize(bytes?: number | any): string {
+    const num = Number(bytes || 0);
+    if (!num || num === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(num) / Math.log(k));
+    return parseFloat((num / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+}
 
 export interface TransactionEditorOptions {
     mode?: 'create' | 'initial_balance' | 'correction';
     requireChangesToSave?: boolean;
     showDate?: boolean;               // default true
     showDescription?: boolean;        // default true
+    showAttachments?: boolean;        // default true when not initial_balance
     defaultDescription?: string;       // e.g. "Ingående balans"
     warningBannerHtml?: string;        // Optional alert HTML
     renderFooter?: boolean;            // default true
@@ -40,6 +53,12 @@ export class TransactionEditor {
     private cancelButton: HTMLButtonElement | null = null;
     private statusMessageEl: HTMLElement | null = null;
 
+    private attachmentsGalleryEl: HTMLElement | null = null;
+    private attachmentsCountEl: HTMLElement | null = null;
+    private uploadBox: HTMLElement | null = null;
+    private fileInput: HTMLInputElement | null = null;
+    private attachUnassignedBtn: HTMLButtonElement | null = null;
+
     constructor(accountingManager: AccountingManager, draft: TransactionDraft, options: TransactionEditorOptions) {
         this.accountingManager = accountingManager;
         this.draft = draft;
@@ -47,6 +66,7 @@ export class TransactionEditor {
         this.options = {
             showDate: true,
             showDescription: true,
+            showAttachments: options.mode !== 'initial_balance',
             renderFooter: true,
             allowCancel: true,
             saveButtonTextKey: 'BOOK_TRANSACTION',
@@ -239,6 +259,24 @@ export class TransactionEditor {
                     </div>
                 </div>
 
+                ${this.options.showAttachments ? `
+                    <div class="transaction-attachments-section" id="tx-editor-attachments-section">
+                        <div class="attachments-header">
+                            <h4>📎 <span data-i18n="ATTACHMENTS">${I18n.t('ATTACHMENTS')}</span> (<span id="tx-editor-attachments-count">0</span>)</h4>
+                        </div>
+                        <div class="attachment-gallery" id="tx-editor-attachments-gallery"></div>
+                        <div class="attachment-actions-row">
+                            <div class="attachment-upload-box" id="tx-editor-upload-box">
+                                📁 <span data-i18n="DROP_FILES_HERE">${I18n.t('DROP_FILES_HERE')}</span>
+                                <input type="file" id="tx-editor-file-input" class="attachment-file-input hidden" multiple accept="image/*,application/pdf" />
+                            </div>
+                            <button type="button" id="tx-editor-attach-unassigned-btn" class="btn btn-secondary btn-sm attach-unassigned-btn">
+                                📥 <span data-i18n="ATTACH_UNASSIGNED_RECEIPT">${I18n.t('ATTACH_UNASSIGNED_RECEIPT')}</span>
+                            </button>
+                        </div>
+                    </div>
+                ` : ''}
+
                 ${this.options.renderFooter ? `
                     <div id="tx-editor-status-message" class="tx-status-message hidden"></div>
 
@@ -272,10 +310,10 @@ export class TransactionEditor {
             </div>
         `;
 
-
         this.bindElements();
         this.attachEventListeners();
         this.renderMutationRows();
+        this.renderAttachments();
         this.updateSummary();
     }
 
@@ -291,6 +329,137 @@ export class TransactionEditor {
         this.saveButton = this.container.querySelector('#tx-editor-save-btn');
         this.cancelButton = this.container.querySelector('#tx-editor-cancel-btn');
         this.statusMessageEl = this.container.querySelector('#tx-editor-status-message');
+
+        if (this.options.showAttachments) {
+            this.attachmentsGalleryEl = this.container.querySelector('#tx-editor-attachments-gallery');
+            this.attachmentsCountEl = this.container.querySelector('#tx-editor-attachments-count');
+            this.uploadBox = this.container.querySelector('#tx-editor-upload-box');
+            this.fileInput = this.container.querySelector('#tx-editor-file-input');
+            this.attachUnassignedBtn = this.container.querySelector('#tx-editor-attach-unassigned-btn');
+        }
+    }
+
+    private renderAttachments(): void {
+        if (!this.attachmentsGalleryEl || !this.options.showAttachments) return;
+
+        const totalCount = this.draft.pendingFiles.length + this.draft.attachedUnassignedFiles.length;
+        if (this.attachmentsCountEl) {
+            this.attachmentsCountEl.textContent = String(totalCount);
+        }
+
+        if (totalCount === 0) {
+            this.attachmentsGalleryEl.innerHTML = `<p class="text-muted text-muted-sm">${I18n.t('NO_ATTACHMENTS')}</p>`;
+            return;
+        }
+
+        const filesManager = this.accountingManager.companyManager.getFilesManager();
+        let html = '';
+
+        // 1. Attached existing unassigned files from inbox
+        for (let i = 0; i < this.draft.attachedUnassignedFiles.length; i++) {
+            const file = this.draft.attachedUnassignedFiles[i];
+            const thumbUrl = thumbnailToDataUrl(file.thumbnail);
+            const sizeText = formatFileSize(file.sizeBytes);
+            const fileName = file.name || 'Dokument';
+
+            html += `
+                <div class="attachment-card" data-unassigned-idx="${i}">
+                    ${thumbUrl ? `
+                        <img class="attachment-thumb" src="${thumbUrl}" alt="${fileName}" title="${I18n.t('VIEW_DOCUMENT')}" />
+                    ` : `
+                        <div class="attachment-thumb" title="${I18n.t('VIEW_DOCUMENT')}">📄</div>
+                    `}
+                    <div class="attachment-info">
+                        <span class="attachment-name" title="${fileName}">${fileName}</span>
+                        <span class="attachment-size">${sizeText}</span>
+                    </div>
+                    <button type="button" class="attachment-delete-btn attachment-detach-btn" data-unassigned-idx="${i}" title="${I18n.t('DETACH_FILE')}">✕</button>
+                </div>
+            `;
+        }
+
+        // 2. Pending newly uploaded files
+        for (let i = 0; i < this.draft.pendingFiles.length; i++) {
+            const file = this.draft.pendingFiles[i];
+            const isImg = file.type.startsWith('image/');
+            const sizeText = formatFileSize(file.size);
+            const fileName = file.name;
+
+            html += `
+                <div class="attachment-card" data-pending-idx="${i}">
+                    ${isImg ? `
+                        <img class="attachment-thumb" src="${URL.createObjectURL(file)}" alt="${fileName}" title="${I18n.t('VIEW_DOCUMENT')}" />
+                    ` : `
+                        <div class="attachment-thumb" title="${I18n.t('VIEW_DOCUMENT')}">📄</div>
+                    `}
+                    <div class="attachment-info">
+                        <span class="attachment-name" title="${fileName}">${fileName}</span>
+                        <span class="attachment-size">${sizeText} (ny)</span>
+                    </div>
+                    <button type="button" class="attachment-delete-btn attachment-remove-pending-btn" data-pending-idx="${i}" title="${I18n.t('CANCEL')}">✕</button>
+                </div>
+            `;
+        }
+
+        this.attachmentsGalleryEl.innerHTML = html;
+
+        // Bind clicks to view or delete
+        const cards = this.attachmentsGalleryEl.querySelectorAll('.attachment-card');
+        cards.forEach(card => {
+            const unassignedIdx = card.getAttribute('data-unassigned-idx');
+            const pendingIdx = card.getAttribute('data-pending-idx');
+            const detachBtn = card.querySelector('.attachment-delete-btn') as HTMLButtonElement | null;
+            const thumbEl = card.querySelector('.attachment-thumb');
+            const nameEl = card.querySelector('.attachment-name');
+
+            if (unassignedIdx !== null) {
+                const idx = parseInt(unassignedIdx, 10);
+                const file = this.draft.attachedUnassignedFiles[idx];
+                const openViewer = (e: Event) => {
+                    e.stopPropagation();
+                    if (file && file.fileId !== undefined && file.fileId !== null) {
+                        try {
+                            const url = filesManager.getViewFileUrl(file.fileId);
+                            window.open(url, '_blank');
+                        } catch (err: any) {
+                            console.error("Failed to open file:", err);
+                        }
+                    }
+                };
+                if (thumbEl) thumbEl.addEventListener('click', openViewer);
+                if (nameEl) nameEl.addEventListener('click', openViewer);
+
+                if (detachBtn) {
+                    detachBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        this.draft.attachedUnassignedFiles.splice(idx, 1);
+                        this.renderAttachments();
+                        this.notifyChange();
+                    });
+                }
+            } else if (pendingIdx !== null) {
+                const idx = parseInt(pendingIdx, 10);
+                const file = this.draft.pendingFiles[idx];
+                const openViewer = (e: Event) => {
+                    e.stopPropagation();
+                    if (file) {
+                        const url = URL.createObjectURL(file);
+                        window.open(url, '_blank');
+                    }
+                };
+                if (thumbEl) thumbEl.addEventListener('click', openViewer);
+                if (nameEl) nameEl.addEventListener('click', openViewer);
+
+                if (detachBtn) {
+                    detachBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        this.draft.pendingFiles.splice(idx, 1);
+                        this.renderAttachments();
+                        this.notifyChange();
+                    });
+                }
+            }
+        });
     }
 
     private attachEventListeners(): void {
@@ -321,6 +490,70 @@ export class TransactionEditor {
 
         if (this.saveButton) {
             this.saveButton.addEventListener('click', () => this.handleSave());
+        }
+
+        if (this.options.showAttachments) {
+            if (this.attachUnassignedBtn) {
+                this.attachUnassignedBtn.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    const filesManager = this.accountingManager.companyManager.getFilesManager();
+                    await showUnassignedFilesModal(filesManager, async (fileId) => {
+                        const unassignedList = await filesManager.getUnassignedFiles();
+                        const selectedFile = unassignedList.find(f => String(f.fileId) === String(fileId));
+                        if (selectedFile) {
+                            const alreadyAttached = this.draft.attachedUnassignedFiles.some(f => String(f.fileId) === String(selectedFile.fileId));
+                            if (!alreadyAttached) {
+                                this.draft.attachedUnassignedFiles.push(selectedFile);
+                                this.renderAttachments();
+                                this.notifyChange();
+                            }
+                        }
+                    });
+                });
+            }
+
+            if (this.uploadBox && this.fileInput) {
+                const handleFiles = (filesList: FileList | null) => {
+                    if (!filesList || filesList.length === 0) return;
+                    for (let i = 0; i < filesList.length; i++) {
+                        this.draft.pendingFiles.push(filesList[i]);
+                    }
+                    this.renderAttachments();
+                    this.notifyChange();
+                };
+
+                this.uploadBox.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.fileInput?.click();
+                });
+
+                this.fileInput.addEventListener('change', (e) => {
+                    e.stopPropagation();
+                    handleFiles(this.fileInput?.files || null);
+                    if (this.fileInput) this.fileInput.value = '';
+                });
+
+                this.uploadBox.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.uploadBox?.classList.add('dragover');
+                });
+
+                this.uploadBox.addEventListener('dragleave', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.uploadBox?.classList.remove('dragover');
+                });
+
+                this.uploadBox.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.uploadBox?.classList.remove('dragover');
+                    if (e.dataTransfer?.files) {
+                        handleFiles(e.dataTransfer.files);
+                    }
+                });
+            }
         }
     }
 

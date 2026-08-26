@@ -172,15 +172,24 @@ func main() {
 
 					if strings.HasPrefix(targetStr, "/") {
 						cleanUrl := strings.TrimPrefix(targetStr, "/")
-						for relPath, info := range assetMap {
-							if relPath == cleanUrl || filepath.Base(cleanUrl) == info.OriginalName {
-								dir := filepath.Dir(cleanUrl)
-								newUrl := "/" + info.HashedName
-								if dir != "." {
-									newUrl = "/" + filepath.Join(dir, info.HashedName)
+						if info, ok := assetMap[cleanUrl]; ok {
+							dir := filepath.Dir(cleanUrl)
+							newUrl := "/" + info.HashedName
+							if dir != "." {
+								newUrl = "/" + filepath.Join(dir, info.HashedName)
+							}
+							imports[modName] = newUrl
+						} else {
+							for _, info := range assetMap {
+								if filepath.Base(cleanUrl) == info.OriginalName {
+									dir := filepath.Dir(cleanUrl)
+									newUrl := "/" + info.HashedName
+									if dir != "." {
+										newUrl = "/" + filepath.Join(dir, info.HashedName)
+									}
+									imports[modName] = newUrl
+									break
 								}
-								imports[modName] = newUrl
-								break
 							}
 						}
 					} else if strings.HasPrefix(targetStr, "https://") || strings.HasPrefix(targetStr, "http://") {
@@ -244,10 +253,17 @@ func main() {
 			attr := parts[1]
 			url := parts[2]
 
-			// Look up by matching rel path
 			cleanUrl := strings.TrimPrefix(url, "/")
-			for relPath, info := range assetMap {
-				if relPath == cleanUrl || filepath.Base(cleanUrl) == info.OriginalName {
+			if info, ok := assetMap[cleanUrl]; ok {
+				dir := filepath.Dir(cleanUrl)
+				newUrl := "/" + info.HashedName
+				if dir != "." {
+					newUrl = "/" + filepath.Join(dir, info.HashedName)
+				}
+				return fmt.Sprintf(`%s="%s" integrity="sha256-%s"`, attr, newUrl, info.SRI)
+			}
+			for _, info := range assetMap {
+				if filepath.Base(cleanUrl) == info.OriginalName {
 					dir := filepath.Dir(cleanUrl)
 					newUrl := "/" + info.HashedName
 					if dir != "." {

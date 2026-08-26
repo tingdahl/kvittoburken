@@ -486,7 +486,7 @@ func TestHandleUpdateTransaction(t *testing.T) {
 	var respMeta accounting.TransactionRowProto
 	_ = proto.Unmarshal(rrUpdateMeta.Body.Bytes(), &respMeta)
 	if respMeta.Title != "Updated Title" || respMeta.Description != "Uppdaterad beskrivning" {
-		t.Errorf("Meta update fields mismatch: %+v", respMeta)
+		t.Errorf("Meta update fields mismatch: %+v", &respMeta)
 	}
 	if string(respMeta.ModifiedBy) != adminUser.ID {
 		t.Errorf("Expected ModifiedBy %s, got %s", adminUser.ID, string(respMeta.ModifiedBy))
@@ -540,7 +540,7 @@ func TestHandleUpdateTransaction(t *testing.T) {
 	var respIB accounting.TransactionRowProto
 	_ = proto.Unmarshal(rrUpdateIB.Body.Bytes(), &respIB)
 	if respIB.TransactionId != 0 || respIB.Columns[1930] != 1000000 {
-		t.Errorf("Unexpected initial balance response: %+v", respIB)
+		t.Errorf("Unexpected initial balance response: %+v", &respIB)
 	}
 
 	// 4. Forbidden for reader
@@ -864,7 +864,7 @@ func TestSetAccountAPI(t *testing.T) {
 		t.Fatalf("Failed to unmarshal response: %v", err)
 	}
 	if resp.Number != 1990 || resp.Name != "Test Account" {
-		t.Errorf("Unexpected response: %+v", resp)
+		t.Errorf("Unexpected response: %+v", &resp)
 	}
 
 	// 2. Mismatch between path and payload -> 400 Bad Request

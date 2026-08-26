@@ -10,28 +10,32 @@ import (
 )
 
 func TestDOMReferences(t *testing.T) {
-	// Read index.html from client directory (relative to project root)
-	htmlContent, err := ioutil.ReadFile("../../client/index.html")
-	if err != nil {
-		t.Fatalf("Failed to read index.html: %v", err)
+	// Read all HTML files from client directory (relative to project root)
+	htmlFiles := []string{
+		"../../client/index.html",
+		"../../client/viewfile.html",
+		"../../client/privacy.html",
 	}
 
-	htmlStr := string(htmlContent)
-
-	// Extract all id="..." attributes from HTML
-	idRegex := regexp.MustCompile(`id=["']([^"']+)["']`)
-	matches := idRegex.FindAllStringSubmatch(htmlStr, -1)
-
 	validIDs := make(map[string]bool)
-	for _, match := range matches {
-		if len(match) > 1 {
-			validIDs[match[1]] = true
+	idRegex := regexp.MustCompile(`id=["']([^"']+)["']`)
+
+	for _, hf := range htmlFiles {
+		htmlContent, err := os.ReadFile(hf)
+		if err != nil {
+			continue
+		}
+		matches := idRegex.FindAllStringSubmatch(string(htmlContent), -1)
+		for _, match := range matches {
+			if len(match) > 1 {
+				validIDs[match[1]] = true
+			}
 		}
 	}
 
 	// Read all TS files in client/src/ recursively
 	var files []string
-	err = filepath.Walk("../../client/src", func(path string, info os.FileInfo, err error) error {
+	err := filepath.Walk("../../client/src", func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}

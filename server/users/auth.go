@@ -33,7 +33,8 @@ const userContextKey contextKey = "user"
 
 func upsertUser(token *oidc.IDToken) (*User, error) {
 	var claims struct {
-		Email string `json:"email"`
+		Email         string `json:"email"`
+		EmailVerified *bool  `json:"email_verified"`
 	}
 
 	if err := token.Claims(&claims); err != nil {
@@ -42,6 +43,10 @@ func upsertUser(token *oidc.IDToken) (*User, error) {
 
 	if claims.Email == "" {
 		return nil, fmt.Errorf("token payload missing email claim")
+	}
+
+	if claims.EmailVerified != nil && !*claims.EmailVerified {
+		return nil, fmt.Errorf("email address %q is not verified by provider", claims.Email)
 	}
 
 	subjectID := token.Subject

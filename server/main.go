@@ -95,13 +95,19 @@ func main() {
 	ctx := context.Background()
 	oidcIssuer := os.Getenv(EnvOIDCIssuerURL)
 	oidcClientID := os.Getenv(EnvOIDCClientID)
-	oidcClientSecret, err := secrets.GetSecret(ctx, EnvOIDCClientSecret)
-	if err != nil {
-		slog.Error("Failed to get OIDC_CLIENT_SECRET from secrets", "error", err)
-		os.Exit(1)
+	
+	// Load OIDC_CLIENT_SECRET from Secret Manager (Vault/Scaleway/GCP), fallback to env
+	oidcClientSecret := os.Getenv(EnvOIDCClientSecret)
+	if secretVal, err := secrets.GetSecret(ctx, EnvOIDCClientSecret); err == nil && secretVal != "" {
+		oidcClientSecret = secretVal
+		slog.Info("Successfully retrieved OIDC_CLIENT_SECRET from Secret Manager")
 	}
-	if oidcIssuer == "" || oidcClientID == "" || oidcClientSecret == "" {
-		slog.Warn("OIDC_ISSUER_URL or OIDC_CLIENT_ID or OIDC_CLIENT_SECRET not set! Authentication will fail.")
+
+	if oidcIssuer == "" || oidcClientID == "" {
+		slog.Warn("OIDC_ISSUER_URL or OIDC_CLIENT_ID not set! Authentication will fail.")
+	}
+	if oidcClientSecret == "" {
+		slog.Warn("OIDC_CLIENT_SECRET not set! Code exchange with identity providers will fail.")
 	}
 
 	oidcProvider, err := users.InitOIDCProvider(ctx, oidcIssuer)
@@ -116,7 +122,7 @@ func main() {
 	setupRoutes(auditLogger, oidcProvider, oidcIssuer, oidcClientID, oidcClientSecret)
 
 	slog.Info("Starting bokforing secure runtime", "port", port)
-	if err := http.ListenAndServe(":"+port, corsMiddleware(http.DefaultServeMux)); err != nil {
+	if err := http.ListenAndServe(":"+port, nil); err != nil {
 		slog.Error("Server failed", "error", err)
 		os.Exit(1)
 	}

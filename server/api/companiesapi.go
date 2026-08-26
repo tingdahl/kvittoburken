@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -72,9 +71,8 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(r.Body)
+	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
 	if err != nil {
-		http.Error(w, "Failed to read request body", http.StatusInternalServerError)
 		return
 	}
 
@@ -146,7 +144,7 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{"id": newID})
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"id": strconv.FormatInt(newID, 10)})
 }
 
 func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
@@ -167,9 +165,8 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(r.Body)
+	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
 	if err != nil {
-		http.Error(w, "Failed to read request body", http.StatusInternalServerError)
 		return
 	}
 

@@ -47,7 +47,7 @@ export class InboxPage extends PanelHandler {
                     <strong>${I18n.t('UPLOAD_TO_INBOX')}</strong>
                     <p>${I18n.t('DROP_FILES_HERE')}</p>
                 </div>
-                <input type="file" id="inbox-file-input" class="inbox-file-input" multiple accept="image/*,application/pdf" style="display: none;" />
+                <input type="file" id="inbox-file-input" class="inbox-file-input hidden" multiple accept="image/*,application/pdf" />
             </div>
 
             <div id="inbox-gallery-container" class="inbox-gallery-container">
@@ -221,7 +221,7 @@ export class InboxPage extends PanelHandler {
             console.error("Failed to load inbox gallery:", err);
             container.innerHTML = `
                 <div class="inbox-error-message">
-                    <p style="color: #ef4444;">${err?.message || I18n.t('FAILED_TO_LOAD_COMPANIES')}</p>
+                    <p class="text-danger">${err?.message || I18n.t('FAILED_TO_LOAD_COMPANIES')}</p>
                 </div>
             `;
         }

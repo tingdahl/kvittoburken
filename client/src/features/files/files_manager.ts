@@ -111,7 +111,7 @@ export class FilesManager {
         const respMsg = files.RequestFileUploadResponseProto.decode(new Uint8Array(respBuffer));
         const fileId = respMsg.fileId;
         const uploadUrl = respMsg.uploadUrl;
-        if (!uploadUrl || !fileId) {
+        if (!uploadUrl || fileId == null) {
             throw new Error("No upload URL returned from server");
         }
 

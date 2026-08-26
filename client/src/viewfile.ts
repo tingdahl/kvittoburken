@@ -168,8 +168,8 @@ async function initViewer() {
                 fallbackCard.innerHTML = `
                     <div class="viewfile-fallback-icon">📁</div>
                     <h2>${fileName}</h2>
-                    <p style="color: #94a3b8;">Förhandsvisning stöds inte för denna filtyp i webbläsaren.</p>
-                    <button class="viewfile-btn" id="fallback-download-btn" style="margin-top: 0.5rem;">
+                    <p class="text-muted">Förhandsvisning stöds inte för denna filtyp i webbläsaren.</p>
+                    <button class="viewfile-btn mt-2" id="fallback-download-btn">
                         <span>⬇️ Ladda ner och öppna filen</span>
                     </button>
                 `;

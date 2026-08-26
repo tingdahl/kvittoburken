@@ -153,37 +153,77 @@ func (u *Users) GetUserProtoRowByID(id string) *UserProtoRow {
 
 func (u *Users) GetUserByID(id string) *User {
 	u.Rwlock.RLock()
-	defer u.Rwlock.RUnlock()
 	for _, user := range u.users.Users {
 		if user.Id == id {
-			var rights []CompanyRight
+			rights := make([]CompanyRight, 0, len(user.CompanyRoles))
 			for compID, role := range user.CompanyRoles {
 				rights = append(rights, CompanyRight{
 					CompanyID: compID,
 					Role:      Role(role),
 				})
 			}
+			u.Rwlock.RUnlock()
 			return &User{ID: user.Id, Email: user.Email, CompanyRights: rights}
 		}
 	}
+	u.Rwlock.RUnlock()
+
+	// If not found in memory, reload from storage and check once more
+	if err := u.UpdateFromStorage(); err == nil {
+		u.Rwlock.RLock()
+		defer u.Rwlock.RUnlock()
+		for _, user := range u.users.Users {
+			if user.Id == id {
+				rights := make([]CompanyRight, 0, len(user.CompanyRoles))
+				for compID, role := range user.CompanyRoles {
+					rights = append(rights, CompanyRight{
+						CompanyID: compID,
+						Role:      Role(role),
+					})
+				}
+				return &User{ID: user.Id, Email: user.Email, CompanyRights: rights}
+			}
+		}
+	}
+
 	return nil
 }
 
 func (u *Users) GetUserByEmail(email string) *User {
 	u.Rwlock.RLock()
-	defer u.Rwlock.RUnlock()
 	for _, user := range u.users.Users {
 		if user.Email == email {
-			var rights []CompanyRight
+			rights := make([]CompanyRight, 0, len(user.CompanyRoles))
 			for compID, role := range user.CompanyRoles {
 				rights = append(rights, CompanyRight{
 					CompanyID: compID,
 					Role:      Role(role),
 				})
 			}
+			u.Rwlock.RUnlock()
 			return &User{ID: user.Id, Email: user.Email, CompanyRights: rights}
 		}
 	}
+	u.Rwlock.RUnlock()
+
+	// If not found in memory, reload from storage and check once more
+	if err := u.UpdateFromStorage(); err == nil {
+		u.Rwlock.RLock()
+		defer u.Rwlock.RUnlock()
+		for _, user := range u.users.Users {
+			if user.Email == email {
+				rights := make([]CompanyRight, 0, len(user.CompanyRoles))
+				for compID, role := range user.CompanyRoles {
+					rights = append(rights, CompanyRight{
+						CompanyID: compID,
+						Role:      Role(role),
+					})
+				}
+				return &User{ID: user.Id, Email: user.Email, CompanyRights: rights}
+			}
+		}
+	}
+
 	return nil
 }
 
@@ -228,7 +268,6 @@ func (u *Users) UpdateUserID(email string, newID string) error {
 func (u *Users) SetCompanyRole(userID string, companyID int64, role Role) error {
 	return u.Update(context.Background(), func(msg proto.Message) error {
 		usersProto := msg.(*UsersProto)
-		found := false
 		for _, user := range usersProto.Users {
 			if user.Id == userID {
 				if user.CompanyRoles == nil {
@@ -236,18 +275,18 @@ func (u *Users) SetCompanyRole(userID string, companyID int64, role Role) error 
 				}
 				user.CompanyRoles[companyID] = UserProtoRow_Role(role)
 				user.UpdatedAtUnixMs = time.Now().UnixMilli()
-				found = true
-				break
+				return nil
 			}
 		}
-		if !found {
-			return errors.New("user not found")
-		}
-		return nil
+		return errors.New("user not found")
 	})
 }
 
 func (u *Users) ReadFromProto(data []byte) error {
+	proto.Reset(&u.users)
+	if data == nil {
+		return nil
+	}
 	if err := proto.Unmarshal(data, &u.users); err != nil {
 		return err
 	}

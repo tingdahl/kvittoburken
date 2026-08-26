@@ -1,6 +1,6 @@
 export PATH := $(shell go env GOPATH)/bin:$(PATH)
 
-.PHONY: all run-debug bootstrap build-assets build-proto build-proto-go build-proto-js clean
+.PHONY: all run-debug bootstrap build-assets build-proto build-proto-go build-proto-js clean lint lint-go lint-client test check
 
 all: build-proto build-assets
 
@@ -22,6 +22,11 @@ build-assets: build-proto
 	mkdir -p client/public/vendor/pdfjs
 	cp client/node_modules/pdfjs-dist/build/pdf.min.mjs client/public/vendor/pdfjs/pdf.min.mjs
 	cp client/node_modules/pdfjs-dist/build/pdf.worker.min.mjs client/public/vendor/pdfjs/pdf.worker.min.mjs
+	mkdir -p client/public/vendor/oidc
+	cp client/node_modules/oidc-client-ts/dist/esm/oidc-client-ts.js client/public/vendor/oidc/oidc-client-ts.js
+	cp client/node_modules/oidc-client-ts/dist/esm/oidc-client-ts.js.map client/public/vendor/oidc/oidc-client-ts.js.map
+	mkdir -p client/public/vendor/jwt-decode
+	cp client/node_modules/jwt-decode/build/esm/index.js client/public/vendor/jwt-decode/index.js
 	@echo "Copying static assets..."
 	mkdir -p client/public
 	cp -r client/assets/* client/public/
@@ -30,6 +35,26 @@ build-assets: build-proto
 	cp client/locales/*.json client/public/locales/
 	@echo "Injecting SRI hashes into HTML..."
 	go run scripts/version_assets.go
+
+lint: lint-go lint-client
+	@echo "✓ Static code analysis passed."
+
+lint-go:
+	@echo "Running Go static analysis (go vet)..."
+	cd server && go vet ./...
+
+lint-client:
+	@echo "Running TypeScript static analysis (tsc --noEmit)..."
+	cd client && npx tsc --noEmit
+
+test:
+	@echo "Running backend tests..."
+	cd server && go test -count=1 ./...
+	@echo "Running frontend tests..."
+	cd client && npm test
+
+check: lint test
+	@echo "✓ All lint and test checks passed."
 
 clean:
 	@echo "Cleaning up generated artifacts..."

@@ -1,6 +1,7 @@
 {
   "imports": {
-    "oidc-client-ts": "https://cdn.jsdelivr.net/npm/oidc-client-ts@3.0.1/+esm",
+    "oidc-client-ts": "/vendor/oidc/oidc-client-ts.js",
+    "jwt-decode": "/vendor/jwt-decode/index.js",
     "protobufjs/minimal": "/proto/protobuf_shim.js",
     "pdfjs-dist": "/vendor/pdfjs/pdf.min.mjs"
   }

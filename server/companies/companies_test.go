@@ -118,7 +118,7 @@ func TestCompanyLifecycle(t *testing.T) {
 	}
 
 	if comp.Data.Name != companyName || comp.Data.LegalId != legalID || comp.Data.CompanyType != cType {
-		t.Errorf("Mismatched company data: %+v", comp.Data)
+		t.Errorf("Mismatched company data: %+v", &comp.Data)
 	}
 
 	// 3. UpdateCompany
@@ -133,7 +133,7 @@ func TestCompanyLifecycle(t *testing.T) {
 		t.Fatalf("UpdateFromStorage reload failed: %v", err)
 	}
 	if comp.Data.Name != "Updated Name Inc." || comp.Data.VatId != vatID {
-		t.Errorf("Update fields mismatched: %+v", comp.Data)
+		t.Errorf("Update fields mismatched: %+v", &comp.Data)
 	}
 
 	// 4. ListCompanies

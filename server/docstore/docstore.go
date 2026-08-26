@@ -60,6 +60,9 @@ func (d *Document) DoLoad() error {
 	data, revision, err := d.Storage.ReadObject(context.Background(), d.BucketName, d.ObjectName)
 	if err != nil {
 		if isNotFoundError(err) {
+			if d.ProtoMsg != nil {
+				proto.Reset(d.ProtoMsg)
+			}
 			err = d.Handler.ReadFromProto(nil)
 			if err != nil {
 				return err
@@ -71,6 +74,9 @@ func (d *Document) DoLoad() error {
 		return err
 	}
 
+	if d.ProtoMsg != nil {
+		proto.Reset(d.ProtoMsg)
+	}
 	err = d.Handler.ReadFromProto(data)
 	if err != nil {
 		return err
@@ -109,6 +115,9 @@ func (d *Document) Update(ctx context.Context, updateFn DocumentUpdateFunc) erro
 		}
 
 		// Succeeded
+		if d.ProtoMsg != nil {
+			proto.Reset(d.ProtoMsg)
+		}
 		err = d.Handler.ReadFromProto(newProtobuf)
 		if err != nil {
 			return err

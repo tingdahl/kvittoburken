@@ -1,0 +1,111 @@
+package observability
+
+import (
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/time/rate"
+)
+
+type clientVisitor struct {
+	limiter  *rate.Limiter
+	lastSeen time.Time
+}
+
+// IPRateLimiter maintains per-IP rate limiters and cleans up inactive visitors.
+type IPRateLimiter struct {
+	mu       sync.Mutex
+	visitors map[string]*clientVisitor
+	rate     rate.Limit
+	burst    int
+}
+
+// NewIPRateLimiter creates a new rate limiter with the specified rate (events/sec) and burst.
+func NewIPRateLimiter(r rate.Limit, b int) *IPRateLimiter {
+	limiter := &IPRateLimiter{
+		visitors: make(map[string]*clientVisitor),
+		rate:     r,
+		burst:    b,
+	}
+
+	// Periodically remove visitors not seen in the last 5 minutes
+	go limiter.cleanupStaleVisitors(5 * time.Minute)
+
+	return limiter
+}
+
+// getVisitor returns or creates the rate limiter for a specific key (IP or user).
+func (i *IPRateLimiter) getVisitor(key string) *rate.Limiter {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+
+	v, exists := i.visitors[key]
+	if !exists {
+		limiter := rate.NewLimiter(i.rate, i.burst)
+		i.visitors[key] = &clientVisitor{limiter: limiter, lastSeen: time.Now()}
+		return limiter
+	}
+
+	v.lastSeen = time.Now()
+	return v.limiter
+}
+
+func (i *IPRateLimiter) cleanupStaleVisitors(maxIdle time.Duration) {
+	ticker := time.NewTicker(maxIdle)
+	for range ticker.C {
+		i.mu.Lock()
+		for key, v := range i.visitors {
+			if time.Since(v.lastSeen) > maxIdle {
+				delete(i.visitors, key)
+			}
+		}
+		i.mu.Unlock()
+	}
+}
+
+// GetClientIP extracts the real client IP address from standard reverse proxy headers or remote address.
+func GetClientIP(r *http.Request) string {
+	// Check Forwarded / X-Forwarded-For headers
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		parts := strings.Split(xff, ",")
+		if len(parts) > 0 {
+			ip := strings.TrimSpace(parts[0])
+			if net.ParseIP(ip) != nil {
+				return ip
+			}
+		}
+	}
+
+	if xrip := r.Header.Get("X-Real-IP"); xrip != "" {
+		ip := strings.TrimSpace(xrip)
+		if net.ParseIP(ip) != nil {
+			return ip
+		}
+	}
+
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil && net.ParseIP(host) != nil {
+		return host
+	}
+
+	return r.RemoteAddr
+}
+
+// Middleware returns an HTTP middleware that enforces rate limiting per client IP.
+func (i *IPRateLimiter) Middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip := GetClientIP(r)
+		limiter := i.getVisitor(ip)
+
+		if !limiter.Allow() {
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}

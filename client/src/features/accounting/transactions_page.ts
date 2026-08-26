@@ -247,8 +247,8 @@ export class TransactionPage extends PanelHandler {
                 splitRowsHtml += `
                     <tr>
                         <td><strong>${accountNum}</strong> - ${accountName}</td>
-                        <td style="text-align: right;">${debitText}</td>
-                        <td style="text-align: right;">${creditText}</td>
+                        <td class="text-right">${debitText}</td>
+                        <td class="text-right">${creditText}</td>
                     </tr>
                 `;
             }
@@ -281,7 +281,7 @@ export class TransactionPage extends PanelHandler {
                     `;
                 }).join('');
             } else {
-                attachmentsHtml = `<p class="text-muted" style="font-size: 0.85rem;">${I18n.t('NO_ATTACHMENTS')}</p>`;
+                attachmentsHtml = `<p class="text-muted text-muted-sm">${I18n.t('NO_ATTACHMENTS')}</p>`;
             }
 
             detailCell.innerHTML = `
@@ -296,8 +296,8 @@ export class TransactionPage extends PanelHandler {
                         <thead>
                             <tr>
                                 <th>Konto</th>
-                                <th style="text-align: right; width: 150px;">Debet</th>
-                                <th style="text-align: right; width: 150px;">Kredit</th>
+                                <th class="text-right w-150">Debet</th>
+                                <th class="text-right w-150">Kredit</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -316,7 +316,7 @@ export class TransactionPage extends PanelHandler {
                             <div class="attachment-actions-row">
                                 <div class="attachment-upload-box">
                                     <span>➕ ${I18n.t('DROP_FILES_HERE')}</span>
-                                    <input type="file" class="attachment-file-input" style="display: none;" multiple accept="image/*,application/pdf" />
+                                    <input type="file" class="attachment-file-input hidden" multiple accept="image/*,application/pdf" />
                                 </div>
                                 <button type="button" class="btn btn-secondary btn-sm attach-unassigned-btn">
                                     <span>📎 ${I18n.t('ATTACH_UNASSIGNED_RECEIPT')}</span>

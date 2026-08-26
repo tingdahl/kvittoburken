@@ -62,7 +62,7 @@ func TestFilesAPI_RequestUploadAndDownload(t *testing.T) {
 	}
 
 	if resp.UploadUrl == "" {
-		t.Fatalf("Expected upload_url, got %+v", resp)
+		t.Fatalf("Expected upload_url, got %+v", &resp)
 	}
 
 	fileIdStr := fmt.Sprintf("%d", resp.FileId)
@@ -170,5 +170,59 @@ func TestFilesAPI_Permissions(t *testing.T) {
 	mux.ServeHTTP(wUnauth, reqUnauth)
 	if wUnauth.Code != http.StatusUnauthorized {
 		t.Fatalf("Expected 401 Unauthorized for nil user, got %d", wUnauth.Code)
+	}
+}
+
+func TestFilesAPI_Validation(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	var compID int64 = 100010
+	compIDStr := fmt.Sprintf("%d", compID)
+	adminUser := &users.User{
+		ID: "test-admin",
+		CompanyRights: []users.CompanyRight{
+			{CompanyID: compID, Role: users.RoleAdmin},
+		},
+	}
+
+	mux := http.NewServeMux()
+	HandleFilesRoutes(mux, func(next http.Handler) http.Handler { return next })
+
+	testCases := []struct {
+		name         string
+		fileName     string
+		sizeBytes    int64
+		expectedCode int
+	}{
+		{"Invalid empty name", "", 1024, http.StatusUnprocessableEntity},
+		{"Path traversal relative name", "../../etc/passwd", 1024, http.StatusUnprocessableEntity},
+		{"Unsupported extension", "malware.exe", 1024, http.StatusUnprocessableEntity},
+		{"HTML attachment blocked", "xss.html", 1024, http.StatusUnprocessableEntity},
+		{"Zero size", "valid.pdf", 0, http.StatusUnprocessableEntity},
+		{"Negative size", "valid.pdf", -10, http.StatusUnprocessableEntity},
+		{"Oversized file (>50MB)", "valid.pdf", 51 << 20, http.StatusUnprocessableEntity},
+		{"Valid PDF", "invoice_2026.pdf", 2048, http.StatusOK},
+		{"Valid JPEG with path to be cleaned", "folder/subfolder/receipt.jpg", 4096, http.StatusOK},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			reqPayload := &files.RequestFileUploadRequestProto{
+				Name:      tc.fileName,
+				SizeBytes: tc.sizeBytes,
+			}
+			body, _ := proto.Marshal(reqPayload)
+
+			req := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/files/request-upload", bytes.NewReader(body))
+			req.SetPathValue("compid", compIDStr)
+			req = req.WithContext(users.WithUser(context.Background(), adminUser))
+			w := httptest.NewRecorder()
+
+			mux.ServeHTTP(w, req)
+			if w.Code != tc.expectedCode {
+				t.Fatalf("Case %q: expected status %d, got %d: %s", tc.name, tc.expectedCode, w.Code, w.Body.String())
+			}
+		})
 	}
 }

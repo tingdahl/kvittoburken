@@ -113,7 +113,7 @@ export async function showUnassignedFilesModal(
         console.error("Failed to load unassigned files:", err);
         modalBody.innerHTML = `
             <div class="inbox-error-message">
-                <p style="color: #ef4444;">${err?.message || I18n.t('FAILED_TO_LOAD_COMPANIES')}</p>
+                <p class="text-danger">${err?.message || I18n.t('FAILED_TO_LOAD_COMPANIES')}</p>
             </div>
         `;
     }

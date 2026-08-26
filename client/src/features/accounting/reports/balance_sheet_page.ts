@@ -113,7 +113,7 @@ export class BalanceSheetPage extends PanelHandler {
                     </div>
 
                     <!-- Equity and Liabilities Section -->
-                    <div class="report-section" style="margin-top: 2rem;">
+                    <div class="report-section mt-8">
                         <div class="report-section-header">
                             <h2>${I18n.t('EQUITY_AND_LIABILITIES')}</h2>
                         </div>

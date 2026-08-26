@@ -52,7 +52,7 @@ func TestHandleUsersMe(t *testing.T) {
 		t.Fatalf("Failed to unmarshal response: %v", err)
 	}
 	if row.Email != "me@example.com" || row.Id != "my-id" {
-		t.Errorf("Unexpected user row: %+v", row)
+		t.Errorf("Unexpected user row: %+v", &row)
 	}
 
 	// Request when unauthorized (no user context)

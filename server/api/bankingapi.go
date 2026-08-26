@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 
@@ -112,9 +111,8 @@ func handleCreateBankAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	body, err := io.ReadAll(r.Body)
+	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
 	if err != nil {
-		http.Error(w, "Failed to read request body", http.StatusInternalServerError)
 		return
 	}
 
@@ -192,9 +190,8 @@ func handleUpdateBankAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(r.Body)
+	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
 	if err != nil {
-		http.Error(w, "Failed to read request body", http.StatusInternalServerError)
 		return
 	}
 
@@ -302,9 +299,8 @@ func handleAddBankTransactions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(r.Body)
+	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
 	if err != nil {
-		http.Error(w, "Failed to read request body", http.StatusInternalServerError)
 		return
 	}
 
@@ -399,9 +395,8 @@ func handleReconcileBankTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	body, err := io.ReadAll(r.Body)
+	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
 	if err != nil {
-		http.Error(w, "Failed to read request body", http.StatusInternalServerError)
 		return
 	}
 
@@ -455,9 +450,8 @@ func handleUnreconcileBankTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	body, err := io.ReadAll(r.Body)
+	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
 	if err != nil {
-		http.Error(w, "Failed to read request body", http.StatusInternalServerError)
 		return
 	}
 

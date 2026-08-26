@@ -61,7 +61,7 @@ export class AccountCombobox {
                            spellcheck="false" />
                     <span class="combobox-arrow">▼</span>
                 </div>
-                <div class="combobox-dropdown" style="display: none;">
+                <div class="combobox-dropdown hidden">
                     <ul class="combobox-options-list"></ul>
                 </div>
             </div>

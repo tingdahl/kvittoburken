@@ -66,22 +66,24 @@ func handleCron(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	expectedSecret := getCronSecret(ctx)
-	if expectedSecret != "" {
-		provided := ""
-		authHeader := r.Header.Get("Authorization")
-		if strings.HasPrefix(authHeader, "Bearer ") {
-			provided = strings.TrimPrefix(authHeader, "Bearer ")
-		} else if cronKey := r.Header.Get("X-Cron-Key"); cronKey != "" {
-			provided = cronKey
-		} else if queryKey := r.URL.Query().Get("key"); queryKey != "" {
-			provided = queryKey
-		}
+	if expectedSecret == "" {
+		slog.ErrorContext(ctx, "Cron invocation failed: CRON_SECRET is not configured on server")
+		http.Error(w, "Unauthorized: Cron secret not configured", http.StatusUnauthorized)
+		return
+	}
 
-		if subtle.ConstantTimeCompare([]byte(provided), []byte(expectedSecret)) != 1 {
-			slog.WarnContext(ctx, "Unauthorized cron invocation attempt")
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
-			return
-		}
+	provided := ""
+	authHeader := r.Header.Get("Authorization")
+	if strings.HasPrefix(authHeader, "Bearer ") {
+		provided = strings.TrimPrefix(authHeader, "Bearer ")
+	} else if cronKey := r.Header.Get("X-Cron-Key"); cronKey != "" {
+		provided = cronKey
+	}
+
+	if subtle.ConstantTimeCompare([]byte(provided), []byte(expectedSecret)) != 1 {
+		slog.WarnContext(ctx, "Unauthorized cron invocation attempt")
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
 	}
 
 	slog.InfoContext(ctx, "Starting cron maintenance execution")

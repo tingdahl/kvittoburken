@@ -62,7 +62,7 @@ export class AddTransactionPage extends PanelHandler {
                 <div class="workflow-tabs" id="tx-workflow-tabs"></div>
             </div>
 
-            <div id="tx-status-message" class="tx-status-message" style="display: none;"></div>
+            <div id="tx-status-message" class="tx-status-message hidden"></div>
 
             <div id="tx-workflow-container" class="tx-workflow-container"></div>
 

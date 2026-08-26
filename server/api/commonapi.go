@@ -2,6 +2,8 @@ package api
 
 import (
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -11,6 +13,29 @@ import (
 
 	"google.golang.org/protobuf/proto"
 )
+
+// DefaultMaxRequestBodySize limits incoming request bodies to 4 MB to prevent memory exhaustion / DoS.
+const DefaultMaxRequestBodySize int64 = 4 << 20
+
+// ReadLimitedBody reads the request body up to maxBytes. If maxBytes <= 0, DefaultMaxRequestBodySize is used.
+// If the body exceeds the size limit, an HTTP 413 Payload Too Large error is written to w.
+func ReadLimitedBody(w http.ResponseWriter, r *http.Request, maxBytes int64) ([]byte, error) {
+	if maxBytes <= 0 {
+		maxBytes = DefaultMaxRequestBodySize
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			http.Error(w, "Request payload exceeds maximum allowed size", http.StatusRequestEntityTooLarge)
+			return nil, err
+		}
+		http.Error(w, "Failed to read request body", http.StatusBadRequest)
+		return nil, err
+	}
+	return body, nil
+}
 
 // WriteValidationError writes a protobuf-encoded ApiError response with HTTP 422.
 func WriteValidationError(w http.ResponseWriter, errorKey, fallbackMessage string) {
@@ -112,6 +137,7 @@ func hasCompanyReadPermission(w http.ResponseWriter, r *http.Request) (ok bool, 
 	ctx := r.Context()
 	user := users.GetUser(ctx)
 	if user == nil {
+		slog.WarnContext(ctx, "Audit Auth: unauthenticated read request", "path", r.URL.Path)
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return false, "", ""
 	}
@@ -122,6 +148,7 @@ func hasCompanyReadPermission(w http.ResponseWriter, r *http.Request) (ok bool, 
 	}
 
 	if !user.MayReadCompany(compIDInt) {
+		slog.WarnContext(ctx, "Audit Auth: forbidden company read attempt", "userId", user.ID, "companyId", compIDInt, "path", r.URL.Path)
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return false, "", ""
 	}
@@ -135,6 +162,7 @@ func hasCompanyWritePermission(w http.ResponseWriter, r *http.Request) (ok bool,
 	ctx := r.Context()
 	user := users.GetUser(ctx)
 	if user == nil {
+		slog.WarnContext(ctx, "Audit Auth: unauthenticated write request", "path", r.URL.Path)
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return false, "", ""
 	}
@@ -145,6 +173,7 @@ func hasCompanyWritePermission(w http.ResponseWriter, r *http.Request) (ok bool,
 	}
 
 	if !user.MayWriteCompany(compIDInt) {
+		slog.WarnContext(ctx, "Audit Auth: forbidden company write attempt", "userId", user.ID, "companyId", compIDInt, "path", r.URL.Path)
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return false, "", ""
 	}

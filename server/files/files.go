@@ -39,6 +39,10 @@ type FilesClient struct {
 }
 
 func (f *FilesClient) ReadFromProto(data []byte) error {
+	proto.Reset(&f.data)
+	if data == nil {
+		return nil
+	}
 	return proto.Unmarshal(data, &f.data)
 }
 

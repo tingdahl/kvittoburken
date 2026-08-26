@@ -113,7 +113,7 @@ export class PnLPage extends PanelHandler {
                     </div>
 
                     <!-- Operating Costs Section -->
-                    <div class="report-section" style="margin-top: 2rem;">
+                    <div class="report-section mt-8">
                         <div class="report-section-header">
                             <h2>${I18n.t('OPERATING_COSTS')}</h2>
                         </div>
@@ -134,7 +134,7 @@ export class PnLPage extends PanelHandler {
 
                     <!-- Financial Items Section -->
                     ${pnl.financialItems.length > 0 ? `
-                        <div class="report-section" style="margin-top: 2rem;">
+                        <div class="report-section mt-8">
                             <div class="report-section-header">
                                 <h2>${I18n.t('FINANCIAL_ITEMS')}</h2>
                             </div>

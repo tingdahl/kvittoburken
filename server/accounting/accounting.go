@@ -25,6 +25,10 @@ type AccountingClient struct {
 }
 
 func (a *AccountingClient) ReadFromProto(data []byte) error {
+	proto.Reset(&a.data)
+	if data == nil {
+		return nil
+	}
 	return proto.Unmarshal(data, &a.data)
 }
 

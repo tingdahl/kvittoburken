@@ -52,6 +52,10 @@ type BankingClient struct {
 }
 
 func (b *BankingClient) ReadFromProto(data []byte) error {
+	proto.Reset(&b.data)
+	if data == nil {
+		return nil
+	}
 	if err := proto.Unmarshal(data, &b.data); err != nil {
 		return err
 	}

@@ -223,10 +223,10 @@ export class TransactionEditor {
                     <table class="transaction-mutations-table">
                         <thead>
                             <tr>
-                                <th style="width: 45%;" data-i18n="ACCOUNT">${I18n.t('ACCOUNT')}</th>
-                                <th style="width: 25%; text-align: right;" data-i18n="DEBIT">${I18n.t('DEBIT')}</th>
-                                <th style="width: 25%; text-align: right;" data-i18n="CREDIT">${I18n.t('CREDIT')}</th>
-                                <th style="width: 5%; text-align: center;"></th>
+                                <th class="w-45" data-i18n="ACCOUNT">${I18n.t('ACCOUNT')}</th>
+                                <th class="w-25 text-right" data-i18n="DEBIT">${I18n.t('DEBIT')}</th>
+                                <th class="w-25 text-right" data-i18n="CREDIT">${I18n.t('CREDIT')}</th>
+                                <th class="w-5 text-center"></th>
                             </tr>
                         </thead>
                         <tbody id="tx-editor-mutations-body"></tbody>
@@ -240,7 +240,7 @@ export class TransactionEditor {
                 </div>
 
                 ${this.options.renderFooter ? `
-                    <div id="tx-editor-status-message" class="tx-status-message" style="display: none;"></div>
+                    <div id="tx-editor-status-message" class="tx-status-message hidden"></div>
 
                     <div class="transaction-footer-bar">
                         <div class="transaction-totals-group">

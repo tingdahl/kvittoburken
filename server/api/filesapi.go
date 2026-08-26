@@ -2,9 +2,10 @@ package api
 
 import (
 	"encoding/json"
-	"io"
 	"log/slog"
 	"net/http"
+	"path"
+	"strings"
 
 	"bokforing/files"
 	"bokforing/storage"
@@ -66,6 +67,46 @@ func handleGetFilesCatalog(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"url": url})
 }
 
+// MaxFileUploadSizeBytes is the maximum permitted file upload size (50 MB).
+const MaxFileUploadSizeBytes int64 = 50 << 20
+
+// isAllowedFileUploadExtension checks whether a file upload has an approved receipt/document extension.
+func isAllowedFileUploadExtension(name string) bool {
+	lower := strings.ToLower(name)
+	allowedExts := []string{".pdf", ".png", ".jpg", ".jpeg", ".webp", ".txt", ".csv", ".json", ".heic"}
+	for _, ext := range allowedExts {
+		if strings.HasSuffix(lower, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+// sanitizeFileName cleans and validates user-submitted file names to prevent path traversal and control character exploits.
+func sanitizeFileName(name string) (string, bool) {
+	clean := strings.TrimSpace(name)
+	// Normalize backslashes and pull base name
+	clean = strings.ReplaceAll(clean, "\\", "/")
+	for strings.Contains(clean, "//") {
+		clean = strings.ReplaceAll(clean, "//", "/")
+	}
+	clean = path.Base(clean)
+
+	if clean == "" || clean == "." || clean == "/" || clean == ".." {
+		return "", false
+	}
+	if len(clean) > 255 {
+		return "", false
+	}
+	// Check for non-printable control characters
+	for _, r := range clean {
+		if r < 32 || r == 127 {
+			return "", false
+		}
+	}
+	return clean, true
+}
+
 func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 	permitted, compid, userid := hasCompanyWritePermission(w, r)
 	if !permitted {
@@ -73,9 +114,8 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	body, err := io.ReadAll(r.Body)
+	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
 	if err != nil {
-		http.Error(w, "Failed to read request body", http.StatusInternalServerError)
 		return
 	}
 
@@ -85,8 +125,19 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Name == "" {
-		http.Error(w, "File name is required", http.StatusBadRequest)
+	sanitizedName, ok := sanitizeFileName(req.Name)
+	if !ok {
+		WriteValidationError(w, "ERROR_INVALID_FILE_NAME", "Invalid file name")
+		return
+	}
+
+	if !isAllowedFileUploadExtension(sanitizedName) {
+		WriteValidationError(w, "ERROR_INVALID_FILE_TYPE", "Unsupported file type. Allowed: PDF, PNG, JPG, JPEG, WEBP, TXT, CSV, JSON, HEIC")
+		return
+	}
+
+	if req.SizeBytes <= 0 || req.SizeBytes > MaxFileUploadSizeBytes {
+		WriteValidationError(w, "ERROR_INVALID_FILE_SIZE", "File size must be greater than 0 and under 50 MB")
 		return
 	}
 
@@ -98,7 +149,7 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	meta := &files.FileMetadataProto{
-		Name:      req.Name,
+		Name:      sanitizedName,
 		SizeBytes: req.SizeBytes,
 		Thumbnail: req.Thumbnail,
 		Reference: req.Reference,
@@ -112,7 +163,7 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rawObjectName := files.FileRawObjectName(compid, registered.FileId)
-	contentType := storage.ContentTypeFromKey(req.Name)
+	contentType := storage.ContentTypeFromKey(sanitizedName)
 
 	storageClient, err := storage.NewStorageClient()
 	if err != nil {
@@ -156,9 +207,8 @@ func handleUpdateFileReference(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(r.Body)
+	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
 	if err != nil {
-		http.Error(w, "Failed to read request body", http.StatusInternalServerError)
 		return
 	}
 

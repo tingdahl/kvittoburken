@@ -6,7 +6,6 @@ import { I18n } from "./i18n.js";
 interface OIDCConfig {
     authority: string;
     client_id: string;
-    client_secret: string;
 }
 
 export enum Role {
@@ -54,7 +53,9 @@ export class AuthManager {
             post_logout_redirect_uri: window.location.origin + '/',
             response_type: 'code',
             scope: 'openid email profile',
-            client_secret: config.client_secret,
+            metadataSeed: {
+                token_endpoint: window.location.origin + '/api/v1/auth/token',
+            },
             userStore: new WebStorageStateStore({ store: window.localStorage }),
             stateStore: new WebStorageStateStore({ store: window.localStorage }),
             automaticSilentRenew: false,
@@ -62,7 +63,10 @@ export class AuthManager {
 
         const signInLink: HTMLAnchorElement | null = document.getElementById('sign-in-link') as HTMLAnchorElement;
         if (signInLink) {
-            signInLink.addEventListener('click', () => this.signinRedirect());
+            signInLink.addEventListener('click', (e) => {
+                e.preventDefault();
+                this.signinRedirect();
+            });
         }
     }
 
@@ -97,7 +101,7 @@ export class AuthManager {
         return user.id_token || null;
     }
 
-    private async signinRedirect(): Promise<void> {
+    public async signinRedirect(): Promise<void> {
         try {
             await this.userManager?.signinRedirect();
         } catch (err) {
@@ -107,13 +111,17 @@ export class AuthManager {
     }
 
     async establishSession(): Promise<boolean> {
-        // Process OIDC redirect callback if returning from identity provider
-        if (window.location.search.includes("code=") && window.location.search.includes("state=")) {
+        // Process OIDC redirect callback if returning from identity provider (handles both code query params and token hash fragments)
+        if (
+            (window.location.search.includes("code=") && window.location.search.includes("state=")) ||
+            (window.location.hash.includes("id_token=") || window.location.hash.includes("access_token=") || window.location.hash.includes("state="))
+        ) {
             try {
                 await this.userManager?.signinCallback();
-                window.history.replaceState({}, document.title, window.location.pathname);
             } catch (err) {
                 console.error("Error processing OIDC callback:", err);
+            } finally {
+                window.history.replaceState({}, document.title, window.location.pathname);
             }
         }
 
@@ -182,8 +190,20 @@ export class AuthManager {
 
 
 export class SignInPanelHandler extends PanelHandler {
+    private authManager?: AuthManager;
 
-    constructor() {
+    constructor(authManager?: AuthManager) {
         super('sign-in-panel');
+        this.authManager = authManager;
+    }
+
+    override async init(): Promise<void> {
+        const signInLink = document.getElementById('sign-in-link');
+        if (signInLink && this.authManager) {
+            signInLink.onclick = (e) => {
+                e.preventDefault();
+                this.authManager?.signinRedirect();
+            };
+        }
     }
 }

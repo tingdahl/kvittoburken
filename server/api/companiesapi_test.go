@@ -214,7 +214,7 @@ func TestHandleUpdateCompany(t *testing.T) {
 		t.Fatalf("Failed to unmarshal response: %v", err)
 	}
 	if comp.Name != "Updated C Inc" || comp.LegalId != "333-updated" {
-		t.Errorf("Mismatched updated payload: %+v", comp)
+		t.Errorf("Mismatched updated payload: %+v", &comp)
 	}
 }
 

@@ -1696,6 +1696,380 @@ tr:hover td {
     color: var(--error) !important;
 }
 
+/* ==========================================================================
+   Utility Classes & CSP Cleanups
+   ========================================================================== */
+.hidden {
+    display: none;
+}
+
+.text-danger {
+    color: var(--error, #ef4444) !important;
+}
+
+.text-muted-sm {
+    font-size: 0.85rem;
+}
+
+.text-right {
+    text-align: right;
+}
+
+.text-center {
+    text-align: center;
+}
+
+.icon-2xl {
+    font-size: 2rem;
+}
+
+.icon-3xl {
+    font-size: 3.5rem;
+}
+
+.mt-2 {
+    margin-top: 0.5rem;
+}
+
+.mt-8 {
+    margin-top: 2rem;
+}
+
+.mb-6 {
+    margin-bottom: 1.5rem;
+}
+
+.w-45 {
+    width: 45%;
+}
+
+.w-25 {
+    width: 25%;
+}
+
+.w-5 {
+    width: 5%;
+}
+
+.w-150 {
+    width: 150px;
+}
+
+/* ==========================================================================
+   Document Viewer Page (viewfile.html)
+   ========================================================================== */
+body.viewfile-body {
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    background-color: var(--bg-primary, #0f172a);
+    color: var(--text-primary, #f8fafc);
+    overflow: hidden;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+}
+
+.viewfile-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1.25rem;
+    background: var(--bg-secondary, #1e293b);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    z-index: 10;
+    min-height: 48px;
+    box-sizing: border-box;
+}
+
+.viewfile-title-area {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.viewfile-doc-icon {
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.viewfile-doc-title {
+    font-size: 1rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 50vw;
+}
+
+.viewfile-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.viewfile-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.9rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: var(--btn-secondary-bg, #334155);
+    color: #fff;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.viewfile-btn:hover {
+    background: var(--btn-secondary-hover, #475569);
+}
+
+.viewfile-main {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: calc(100vh - 48px);
+    background: #121824;
+    overflow: auto;
+}
+
+.viewfile-loader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    color: #94a3b8;
+    font-size: 0.95rem;
+}
+
+.viewfile-spinner {
+    width: 40px;
+    height: 40px;
+    border: 3px solid rgba(255, 255, 255, 0.1);
+    border-radius: 50%;
+    border-top-color: #38bdf8;
+    animation: spin 0.8s linear infinite;
+}
+
+.viewfile-error {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    max-width: 420px;
+    text-align: center;
+    padding: 2rem;
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    border-radius: 8px;
+    color: #fca5a5;
+}
+
+.viewfile-content {
+    display: none;
+    width: 100%;
+    height: 100%;
+}
+
+.viewfile-iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+}
+
+.viewfile-image-container {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+    padding: 1rem;
+    box-sizing: border-box;
+}
+
+.viewfile-img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    border-radius: 4px;
+}
+
+.viewfile-fallback-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding: 3rem;
+    background: #1e293b;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    text-align: center;
+    max-width: 480px;
+}
+
+.viewfile-fallback-icon {
+    font-size: 3.5rem;
+}
+
+/* ==========================================================================
+   Privacy Policy Page (privacy.html)
+   ========================================================================== */
+body.privacy-page {
+    min-height: 100vh;
+    background-color: var(--bg-primary, #0f172a);
+    color: var(--text-primary, #f8fafc);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+.privacy-header {
+    background-color: var(--bg-secondary, #1e293b);
+    border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+    padding: 1rem 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.privacy-logo {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #fff;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.privacy-container {
+    max-width: 860px;
+    margin: 2rem auto;
+    padding: 0 1.5rem 4rem 1.5rem;
+    line-height: 1.7;
+}
+
+.privacy-card {
+    background: var(--bg-secondary, #1e293b);
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+    border-radius: var(--radius-lg, 0.75rem);
+    padding: 2.5rem;
+    margin-bottom: 2rem;
+    box-shadow: var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.4));
+}
+
+.privacy-card h1 {
+    font-size: 2rem;
+    font-weight: 800;
+    margin-bottom: 0.5rem;
+    background: var(--accent-gradient, linear-gradient(135deg, #60a5fa, #8b5cf6));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.privacy-meta {
+    color: var(--text-muted, #64748b);
+    font-size: 0.875rem;
+    margin-bottom: 2rem;
+    border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+    padding-bottom: 1rem;
+}
+
+.privacy-section {
+    margin-bottom: 2rem;
+}
+
+.privacy-section h2 {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #f1f5f9;
+    margin-top: 1.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.privacy-section p {
+    color: var(--text-secondary, #94a3b8);
+    margin-bottom: 1rem;
+}
+
+.privacy-section ul {
+    margin-left: 1.5rem;
+    margin-bottom: 1rem;
+    color: var(--text-secondary, #94a3b8);
+}
+
+.privacy-section li {
+    margin-bottom: 0.5rem;
+}
+
+.privacy-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1rem 0;
+    font-size: 0.9rem;
+}
+
+.privacy-table th,
+.privacy-table td {
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+    text-align: left;
+}
+
+.privacy-table th {
+    background: rgba(255, 255, 255, 0.05);
+    color: #f1f5f9;
+    font-weight: 600;
+}
+
+.privacy-table td {
+    color: var(--text-secondary, #94a3b8);
+}
+
+.privacy-footer {
+    margin-top: auto;
+    text-align: center;
+    padding: 1.5rem;
+    background: var(--bg-secondary, #1e293b);
+    border-top: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+    color: var(--text-muted, #64748b);
+    font-size: 0.875rem;
+}
+
+.privacy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    border-radius: var(--radius-md, 0.5rem);
+    background: var(--bg-tertiary, #334155);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 500;
+    font-size: 0.9rem;
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
+    transition: background var(--transition-fast, 0.15s ease);
+}
+
+.privacy-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+
 
 
 

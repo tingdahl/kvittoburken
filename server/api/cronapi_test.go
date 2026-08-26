@@ -52,11 +52,21 @@ func TestHandleCron_Authentication(t *testing.T) {
 		t.Fatalf("Expected 200 OK with X-Cron-Key header, got %d: %s", wHeader.Code, wHeader.Body.String())
 	}
 
-	// 5. Request with valid ?key= parameter should succeed (200)
+	// 5. Request with ?key= query parameter should fail (401) as query params are no longer accepted for secrets
 	reqQuery := httptest.NewRequest("GET", "/api/cron?key="+secret, nil)
 	wQuery := httptest.NewRecorder()
 	mux.ServeHTTP(wQuery, reqQuery)
-	if wQuery.Code != http.StatusOK {
-		t.Fatalf("Expected 200 OK with ?key= query parameter, got %d: %s", wQuery.Code, wQuery.Body.String())
+	if wQuery.Code != http.StatusUnauthorized {
+		t.Fatalf("Expected 401 Unauthorized with ?key= query parameter, got %d: %s", wQuery.Code, wQuery.Body.String())
+	}
+
+	// 6. When secret is completely unset on server, request should fail-closed (401)
+	SetCronSecretForTest("")
+	reqNoSecretConfigured := httptest.NewRequest("GET", "/api/cron", nil)
+	reqNoSecretConfigured.Header.Set("Authorization", "Bearer "+secret)
+	wNoSecret := httptest.NewRecorder()
+	mux.ServeHTTP(wNoSecret, reqNoSecretConfigured)
+	if wNoSecret.Code != http.StatusUnauthorized {
+		t.Fatalf("Expected 401 Unauthorized when server has no secret configured, got %d", wNoSecret.Code)
 	}
 }

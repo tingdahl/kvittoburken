@@ -50,6 +50,10 @@ type Company struct {
 }
 
 func (c *Company) ReadFromProto(data []byte) error {
+	proto.Reset(&c.Data)
+	if data == nil {
+		return nil
+	}
 	if err := proto.Unmarshal(data, &c.Data); err != nil {
 		return err
 	}
@@ -86,13 +90,14 @@ func GetCompanyByString(idStr string) *Company {
 	return GetCompany(id)
 }
 
-// generateRandomCompanyID generates a cryptographically secure random positive int64 >= 100000.
+// generateRandomCompanyID generates a cryptographically secure random positive int64 within JavaScript MAX_SAFE_INTEGER.
 func generateRandomCompanyID() (int64, error) {
 	var b [8]byte
 	if _, err := crand.Read(b[:]); err != nil {
 		return 0, err
 	}
-	val := int64(binary.BigEndian.Uint64(b[:]) & 0x7fffffffffffffff)
+	// Mask to 50 bits (max ~1,125,899,906,842,623, well within JS Number.MAX_SAFE_INTEGER = 9,007,199,254,740,991)
+	val := int64(binary.BigEndian.Uint64(b[:]) & 0x0003ffffffffffff)
 	if val < 100000 {
 		val += 100000
 	}
@@ -231,7 +236,8 @@ func RunMaintenance(ctx context.Context) error {
 			continue
 		}
 		comp := GetCompany(compRow.Id)
-		comp.Data = *compRow
+		comp.Data.Reset()
+		proto.Merge(&comp.Data, compRow)
 
 		// 1. Accounting maintenance
 		acc, err := comp.GetAccountingClient(ctx)

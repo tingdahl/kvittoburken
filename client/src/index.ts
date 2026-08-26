@@ -77,9 +77,8 @@ pageManager.registerPage('initial-balance-panel', async () => {
 
 
 pageManager.registerPage(signInPanelId, async () => {
-
     const { SignInPanelHandler } = await import('./core/auth.js');
-    return new SignInPanelHandler();
+    return new SignInPanelHandler(authManager);
 });
 
 function showError(msg?: string): void {
@@ -93,8 +92,6 @@ function showError(msg?: string): void {
 }
 
 async function init(): Promise<void> {
-    await authManager.init();
-
     menuManager.init();
     menuManager.setMenuItemClickedCallback((pageId: string) => {
         pageManager.showPanel(pageId);
@@ -105,6 +102,7 @@ async function init(): Promise<void> {
     };
 
     try {
+        await authManager.init();
         await I18n.load('sv'); // Default to Swedish as requested
         await headerHandler.init();
         await pageManager.init();
@@ -136,9 +134,9 @@ async function init(): Promise<void> {
             await pageManager.showPanel(signInPanelId);
         }
 
-    } catch (e) {
+    } catch (e: any) {
         console.error("Initialization failed:", e);
-        showError();
+        showError(e?.message || undefined);
     }
 }
 

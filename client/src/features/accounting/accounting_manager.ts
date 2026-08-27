@@ -1,7 +1,12 @@
 import { accounting, common } from "../../proto/compiled_proto.js";
 import { fetchSignedUrlData } from "../../core/utils.js";
 import { I18n } from "../../core/i18n.js";
-import { CacheSync, CACHE_DOMAIN_ACCOUNTING, CACHE_DOMAIN_ALL } from "../../core/cache_sync.js";
+import {
+    CacheSync,
+    CACHE_DOMAIN_ACCOUNTING,
+    CACHE_DOMAIN_ALL,
+    CACHE_ENTITY_TRANSACTION,
+} from "../../core/cache_sync.js";
 import {
     HEADER_CONTENT_TYPE,
     CONTENT_TYPE_PROTOBUF,
@@ -197,7 +202,7 @@ export class AccountingManager {
         }
 
         await this.fetchAccounting();
-        CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId);
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId, { entityType: CACHE_ENTITY_TRANSACTION, entityId: transactionId });
     }
 
     async deleteTransaction(transactionId: number): Promise<void> {
@@ -219,7 +224,7 @@ export class AccountingManager {
         }
 
         await this.fetchAccounting();
-        CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId);
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId, { entityType: CACHE_ENTITY_TRANSACTION, entityId: transactionId });
     }
 
     async saveInitialBalance(draft: TransactionDraft): Promise<void> {

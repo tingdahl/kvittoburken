@@ -13,9 +13,29 @@ export type CacheDomain =
     | typeof CACHE_DOMAIN_COMPANIES
     | typeof CACHE_DOMAIN_ALL;
 
+export const CACHE_ENTITY_TRANSACTION = 'transaction' as const;
+export const CACHE_ENTITY_ACCOUNT = 'account' as const;
+export const CACHE_ENTITY_FILE = 'file' as const;
+export const CACHE_ENTITY_BANK_TRANSACTION = 'bank_transaction' as const;
+export const CACHE_ENTITY_ALL = 'all' as const;
+
+export type CacheEntityType =
+    | typeof CACHE_ENTITY_TRANSACTION
+    | typeof CACHE_ENTITY_ACCOUNT
+    | typeof CACHE_ENTITY_FILE
+    | typeof CACHE_ENTITY_BANK_TRANSACTION
+    | typeof CACHE_ENTITY_ALL;
+
+export interface CacheInvalidationMetadata {
+    entityType?: CacheEntityType | string;
+    entityId?: number | string;
+}
+
 export interface CacheInvalidationPayload {
     domain: CacheDomain;
     companyId?: string;
+    entityType?: CacheEntityType | string;
+    entityId?: number | string;
     senderTabId: string;
     timestamp: number;
 }
@@ -43,10 +63,16 @@ class CacheSyncService {
         }
     }
 
-    public broadcastInvalidation(domain: CacheDomain, companyId?: string | number | any): void {
+    public broadcastInvalidation(
+        domain: CacheDomain,
+        companyId?: string | number | any,
+        metadata?: CacheInvalidationMetadata
+    ): void {
         const payload: CacheInvalidationPayload = {
             domain,
             companyId: companyId != null ? String(companyId) : undefined,
+            entityType: metadata?.entityType,
+            entityId: metadata?.entityId,
             senderTabId: this.tabId,
             timestamp: Date.now(),
         };
@@ -58,6 +84,7 @@ class CacheSyncService {
                 console.warn('Failed to broadcast cache invalidation:', e);
             }
         }
+        this.notifyListeners(payload);
     }
 
     public onInvalidate(listener: InvalidationListener): () => void {

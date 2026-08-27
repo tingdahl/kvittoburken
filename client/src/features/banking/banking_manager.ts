@@ -1,7 +1,7 @@
 import { banking, common } from "../../proto/compiled_proto.js";
 import { fetchSignedUrlData } from "../../core/utils.js";
 import { I18n } from "../../core/i18n.js";
-import { CacheSync, CACHE_DOMAIN_BANKING, CACHE_DOMAIN_ALL } from "../../core/cache_sync.js";
+import { CacheSync, CACHE_DOMAIN_BANKING, CACHE_DOMAIN_ACCOUNTING, CACHE_DOMAIN_ALL, CACHE_ENTITY_TRANSACTION } from "../../core/cache_sync.js";
 import {
     HEADER_CONTENT_TYPE,
     CONTENT_TYPE_PROTOBUF,
@@ -53,9 +53,27 @@ export class BankingManager {
         this.companyManager = companyManager;
 
         CacheSync.onInvalidate((payload) => {
-            if ((payload.domain === CACHE_DOMAIN_BANKING || payload.domain === CACHE_DOMAIN_ALL) &&
-                (!payload.companyId || String(payload.companyId) === String(this.companyManager.getCompanyId()))) {
+            const currentCompId = String(this.companyManager.getCompanyId());
+            if (payload.companyId && String(payload.companyId) !== currentCompId) {
+                return;
+            }
+
+            if (payload.domain === CACHE_DOMAIN_BANKING || payload.domain === CACHE_DOMAIN_ALL) {
                 this.clearCache();
+                return;
+            }
+
+            // React to accounting transaction changes if any cached bank transaction is linked
+            if (payload.domain === CACHE_DOMAIN_ACCOUNTING) {
+                if (this.cache && payload.entityType === CACHE_ENTITY_TRANSACTION && payload.entityId != null) {
+                    const txId = Number(payload.entityId);
+                    const hasLinkedBankTx = this.cache.accounts?.some(acc =>
+                        acc.transactions?.some(tx => tx.transactionIds?.includes(txId))
+                    );
+                    if (hasLinkedBankTx) {
+                        this.clearCache();
+                    }
+                }
             }
         });
     }
@@ -252,6 +270,102 @@ export class BankingManager {
 
         await this.fetchBanking();
         CacheSync.broadcastInvalidation(CACHE_DOMAIN_BANKING, companyId);
+    }
+
+    async reconcile(accountId: number, bankTransactionIds: number[], accountingTransactionIds: number[]): Promise<void> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) {
+            throw new Error("No company selected");
+        }
+
+        const headers = await this.companyManager.setAuthorizationHeaders({});
+        headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
+
+        const reqMsg = banking.ReconcileTransactionsRequestProto.create({
+            accountId,
+            bankTransactionIds,
+            accountingTransactionIds,
+        });
+        const encoded = banking.ReconcileTransactionsRequestProto.encode(reqMsg).finish();
+        const bodyBuffer = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength) as ArrayBuffer;
+
+        const response = await fetch(getCompanyApiPath(companyId, 'banking/reconcile'), {
+            method: HTTP_METHOD_POST,
+            headers,
+            body: bodyBuffer,
+        });
+
+        if (!response.ok) {
+            const errorMsg = await parseResponseError(response);
+            throw new Error(errorMsg);
+        }
+
+        await this.fetchBanking();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_BANKING, companyId);
+    }
+
+    async unreconcile(accountId: number, bankTransactionIds: number[]): Promise<void> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) {
+            throw new Error("No company selected");
+        }
+
+        const headers = await this.companyManager.setAuthorizationHeaders({});
+        headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
+
+        const reqMsg = banking.UnlinkBankTransactionsRequestProto.create({
+            accountId,
+            bankTransactionIds,
+        });
+        const encoded = banking.UnlinkBankTransactionsRequestProto.encode(reqMsg).finish();
+        const bodyBuffer = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength) as ArrayBuffer;
+
+        const response = await fetch(getCompanyApiPath(companyId, 'banking/unreconcile'), {
+            method: HTTP_METHOD_POST,
+            headers,
+            body: bodyBuffer,
+        });
+
+        if (!response.ok) {
+            const errorMsg = await parseResponseError(response);
+            throw new Error(errorMsg);
+        }
+
+        await this.fetchBanking();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_BANKING, companyId);
+    }
+
+    async getBankTransactionsForAccountingTransaction(accountingTxId: number, forceRefresh: boolean = false): Promise<UnassociatedBankTransaction[]> {
+        const bankingData = await this.getBanking(forceRefresh);
+        const result: UnassociatedBankTransaction[] = [];
+
+        if (bankingData.accounts) {
+            for (const account of bankingData.accounts) {
+                if (account.transactions && account.accountId != null) {
+                    for (const tx of account.transactions) {
+                        if (tx.transactionIds && tx.transactionIds.includes(accountingTxId)) {
+                            result.push({
+                                accountId: account.accountId,
+                                accountName: account.accountName || '',
+                                bankName: account.bankName || '',
+                                transaction: tx,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    async getUnassociatedTransactionsForAccount(accountId: number, forceRefresh: boolean = false): Promise<banking.IBankTransactionProto[]> {
+        const bankingData = await this.getBanking(forceRefresh);
+        if (!bankingData.accounts) return [];
+
+        const account = bankingData.accounts.find(a => a.accountId === accountId);
+        if (!account || !account.transactions) return [];
+
+        return account.transactions.filter(tx => !tx.transactionIds || tx.transactionIds.length === 0);
     }
 
     async fetchBanking(): Promise<banking.IBankingProto> {

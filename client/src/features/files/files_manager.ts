@@ -1,7 +1,7 @@
 import { files } from "../../proto/compiled_proto.js";
 import { fetchSignedUrlData } from "../../core/utils.js";
 import { I18n } from "../../core/i18n.js";
-import { CacheSync, CACHE_DOMAIN_FILES, CACHE_DOMAIN_ALL } from "../../core/cache_sync.js";
+import { CacheSync, CACHE_DOMAIN_FILES, CACHE_DOMAIN_ACCOUNTING, CACHE_DOMAIN_ALL, CACHE_ENTITY_TRANSACTION } from "../../core/cache_sync.js";
 import {
     HEADER_CONTENT_TYPE,
     CONTENT_TYPE_PROTOBUF,
@@ -23,9 +23,27 @@ export class FilesManager {
         this.companyManager = companyManager;
 
         CacheSync.onInvalidate((payload) => {
-            if ((payload.domain === CACHE_DOMAIN_FILES || payload.domain === CACHE_DOMAIN_ALL) &&
-                (!payload.companyId || String(payload.companyId) === String(this.companyManager.getCompanyDetails()?.id))) {
+            const currentCompId = String(this.companyManager.getCompanyDetails()?.id);
+            if (payload.companyId && String(payload.companyId) !== currentCompId) {
+                return;
+            }
+
+            if (payload.domain === CACHE_DOMAIN_FILES || payload.domain === CACHE_DOMAIN_ALL) {
                 this.clearCache();
+                return;
+            }
+
+            // React to accounting transaction changes if any cached file is linked
+            if (payload.domain === CACHE_DOMAIN_ACCOUNTING) {
+                if (this.cache && payload.entityType === CACHE_ENTITY_TRANSACTION && payload.entityId != null) {
+                    const txId = Number(payload.entityId);
+                    const hasLinkedFile = this.cache.files?.some(
+                        f => f.reference?.type === files.ReferenceType.TRANSACTION && f.reference.id === txId
+                    );
+                    if (hasLinkedFile) {
+                        this.clearCache();
+                    }
+                }
             }
         });
     }

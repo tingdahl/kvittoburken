@@ -28,9 +28,11 @@ export async function showUnassignedFilesModal(
             <p>${I18n.t('INITIALIZING')}</p>
         </div>
     `;
+    modal.classList.remove('hidden');
     modal.style.display = 'flex';
 
     const closeModal = () => {
+        modal.classList.add('hidden');
         modal.style.display = 'none';
         modalBody.innerHTML = '';
         if (closeBtn) closeBtn.onclick = null;

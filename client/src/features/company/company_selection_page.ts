@@ -2,6 +2,7 @@ import { PanelHandler } from "../../core/pagemanager.js";
 import { companies } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
 import { CompanyManager } from "./company_manager.js";
+import { HTTP_EVENT_CLICK } from "../../core/common.js";
 
 export class CompanySelectionPage extends PanelHandler {
     private companyManager: CompanyManager;
@@ -21,11 +22,11 @@ export class CompanySelectionPage extends PanelHandler {
         await super.init();
         const loadBtn = document.getElementById(this.loadCompanyButtonId);
         if (loadBtn) {
-            loadBtn.addEventListener('click', () => this.loadCompany());
+            loadBtn.addEventListener(HTTP_EVENT_CLICK, () => this.loadCompany());
         }
         const createBtn = document.getElementById(this.createCompanyButtonId);
         if (createBtn) {
-            createBtn.addEventListener('click', () => this.createNewCompany());
+            createBtn.addEventListener(HTTP_EVENT_CLICK, () => this.createNewCompany());
         }
     }
 

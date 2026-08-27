@@ -1,3 +1,5 @@
+import { HTTP_EVENT_CLICK } from "./common.js";
+
 /**
  * Helper function to perform a two-step fetch:
  * 1. Request a JSON payload from the API that contains a signed URL (`url` field).
@@ -103,14 +105,14 @@ export function showConfirmationDialog(options: ConfirmationOptions): Promise<bo
         confirmBtn.type = 'button';
         confirmBtn.className = 'btn-danger';
         confirmBtn.textContent = options.confirmText || 'OK';
-        
+
         if (options.requiredPhrase) {
             confirmBtn.disabled = true;
             inputField?.addEventListener('input', () => {
                 confirmBtn.disabled = inputField.value !== options.requiredPhrase;
             });
         }
-        
+
         actions.appendChild(confirmBtn);
         card.appendChild(actions);
         overlay.appendChild(card);
@@ -129,12 +131,12 @@ export function showConfirmationDialog(options: ConfirmationOptions): Promise<bo
             }, 200);
         };
 
-        cancelBtn.addEventListener('click', () => {
+        cancelBtn.addEventListener(HTTP_EVENT_CLICK, () => {
             cleanup();
             resolve(false);
         });
 
-        confirmBtn.addEventListener('click', () => {
+        confirmBtn.addEventListener(HTTP_EVENT_CLICK, () => {
             cleanup();
             resolve(true);
         });

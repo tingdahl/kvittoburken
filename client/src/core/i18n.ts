@@ -1,6 +1,10 @@
 export class I18n {
     private static translations: Record<string, string> = {};
 
+    static setTranslations(dict: Record<string, string>): void {
+        this.translations = { ...dict };
+    }
+
     static async load(lang: string = 'sv'): Promise<void> {
         try {
             const response = await fetch(`/locales/${lang}.json`);
@@ -12,8 +16,14 @@ export class I18n {
         }
     }
 
-    static t(key: string): string {
-        return this.translations[key] || key;
+    static t(key: string, replacements?: Record<string, string | number>): string {
+        let text = this.translations[key] || key;
+        if (replacements) {
+            for (const [k, v] of Object.entries(replacements)) {
+                text = text.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+            }
+        }
+        return text;
     }
 
     static translatePage(): void {

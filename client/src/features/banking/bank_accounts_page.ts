@@ -4,6 +4,7 @@ import { AccountingManager } from "../accounting/accounting_manager.js";
 import { CompanyManager } from "../company/company_manager.js";
 import { banking, accounting } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
+import { HTTP_EVENT_CLICK } from "../../core/common.js";
 
 const bankAccountsPanelId = 'bank-accounts-panel';
 const MIN_BANKING_ACCOUNT_NUMBER = 1900;
@@ -34,22 +35,22 @@ export class BankAccountsPage extends PanelHandler {
 
         const addBtn = document.getElementById('add-bank-account-button');
         if (addBtn) {
-            addBtn.addEventListener('click', () => this.openAddModal());
+            addBtn.addEventListener(HTTP_EVENT_CLICK, () => this.openAddModal());
         }
 
         const closeBtn = document.getElementById('bank-account-modal-close-button');
         if (closeBtn) {
-            closeBtn.addEventListener('click', () => this.closeModal());
+            closeBtn.addEventListener(HTTP_EVENT_CLICK, () => this.closeModal());
         }
 
         const cancelBtn = document.getElementById('bank-account-modal-cancel-button');
         if (cancelBtn) {
-            cancelBtn.addEventListener('click', () => this.closeModal());
+            cancelBtn.addEventListener(HTTP_EVENT_CLICK, () => this.closeModal());
         }
 
         const saveBtn = document.getElementById('bank-account-modal-save-button');
         if (saveBtn) {
-            saveBtn.addEventListener('click', () => this.saveAccountClicked());
+            saveBtn.addEventListener(HTTP_EVENT_CLICK, () => this.saveAccountClicked());
         }
     }
 
@@ -141,7 +142,7 @@ export class BankAccountsPage extends PanelHandler {
             editBtn.className = 'account-action-btn';
             editBtn.title = I18n.t('EDIT_BANK_ACCOUNT');
             editBtn.textContent = '✏️ ' + I18n.t('EDIT');
-            editBtn.addEventListener('click', () => this.openEditModal(account));
+            editBtn.addEventListener(HTTP_EVENT_CLICK, () => this.openEditModal(account));
             actionsContainer.appendChild(editBtn);
 
             // Delete button
@@ -150,7 +151,7 @@ export class BankAccountsPage extends PanelHandler {
             deleteBtn.className = 'account-action-btn';
             deleteBtn.title = I18n.t('DELETE_BANK_ACCOUNT');
             deleteBtn.textContent = '🗑️ ' + I18n.t('DELETE');
-            deleteBtn.addEventListener('click', () => this.deleteAccountClicked(account));
+            deleteBtn.addEventListener(HTTP_EVENT_CLICK, () => this.deleteAccountClicked(account));
             actionsContainer.appendChild(deleteBtn);
 
             actionsCell.appendChild(actionsContainer);

@@ -2,6 +2,7 @@ import { PanelHandler } from "../../core/pagemanager.js";
 import { AccountingManager } from "./accounting_manager.js";
 import { accounting } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
+import { HTTP_EVENT_CLICK } from "../../core/common.js";
 
 const chartOfAccountsPanelId = 'chart-of-accounts-panel';
 
@@ -22,7 +23,7 @@ export class ChartOfAccountsPage extends PanelHandler {
 
         const addBtn = document.getElementById('add-account-button');
         if (addBtn) {
-            addBtn.addEventListener('click', () => this.openAddModal());
+            addBtn.addEventListener(HTTP_EVENT_CLICK, () => this.openAddModal());
         }
 
         const filterInput = document.getElementById('accounts-filter-input') as HTMLInputElement | null;
@@ -35,17 +36,17 @@ export class ChartOfAccountsPage extends PanelHandler {
 
         const closeBtn = document.getElementById('account-modal-close-button');
         if (closeBtn) {
-            closeBtn.addEventListener('click', () => this.closeModal());
+            closeBtn.addEventListener(HTTP_EVENT_CLICK, () => this.closeModal());
         }
 
         const cancelBtn = document.getElementById('account-modal-cancel-button');
         if (cancelBtn) {
-            cancelBtn.addEventListener('click', () => this.closeModal());
+            cancelBtn.addEventListener(HTTP_EVENT_CLICK, () => this.closeModal());
         }
 
         const saveBtn = document.getElementById('account-modal-save-button');
         if (saveBtn) {
-            saveBtn.addEventListener('click', () => this.saveAccountClicked());
+            saveBtn.addEventListener(HTTP_EVENT_CLICK, () => this.saveAccountClicked());
         }
     }
 
@@ -107,7 +108,7 @@ export class ChartOfAccountsPage extends PanelHandler {
             editBtn.className = 'account-action-btn';
             editBtn.title = I18n.t('EDIT_ACCOUNT');
             editBtn.textContent = '✏️ ' + I18n.t('EDIT');
-            editBtn.addEventListener('click', () => this.openEditModal(account));
+            editBtn.addEventListener(HTTP_EVENT_CLICK, () => this.openEditModal(account));
             actionsContainer.appendChild(editBtn);
 
             // Delete button
@@ -121,7 +122,7 @@ export class ChartOfAccountsPage extends PanelHandler {
                 deleteBtn.title = I18n.t('CANNOT_DELETE_STANDARD_ACCOUNT');
             } else {
                 deleteBtn.title = I18n.t('DELETE_ACCOUNT');
-                deleteBtn.addEventListener('click', () => this.deleteAccountClicked(account));
+                deleteBtn.addEventListener(HTTP_EVENT_CLICK, () => this.deleteAccountClicked(account));
             }
             actionsContainer.appendChild(deleteBtn);
 

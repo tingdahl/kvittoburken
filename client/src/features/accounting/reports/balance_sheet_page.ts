@@ -4,6 +4,7 @@ import { AccountingManager } from "../accounting_manager.js";
 import { AccountingCalculator, BalanceSheetReport, AccountClassReport, AccountGroupReport } from "./accounting_calculator.js";
 import { getCurrencyString, getYearFromDateNumber, getDateNumber, dateStringFromDateNumber } from "../../../core/utils.js";
 import { accounting } from "../../../proto/compiled_proto.js";
+import { HTTP_EVENT_CLICK } from "../../../core/common.js";
 
 export class BalanceSheetPage extends PanelHandler {
     private accountingManager: AccountingManager;
@@ -247,7 +248,7 @@ export class BalanceSheetPage extends PanelHandler {
     private bindTreeInteractions(container: HTMLElement): void {
         const rows = container.querySelectorAll('.report-tree-row[data-tree-key]');
         rows.forEach(row => {
-            row.addEventListener('click', (e) => {
+            row.addEventListener(HTTP_EVENT_CLICK, (e) => {
                 e.stopPropagation();
                 const key = row.getAttribute('data-tree-key');
                 if (!key) return;

@@ -172,7 +172,7 @@ export class AccountingManager {
         return respMsg.transactions || [];
     }
 
-    async updateTransaction(transactionId: number, draft: TransactionDraft): Promise<void> {
+    async updateTransaction(transactionId: number, draft: TransactionDraft): Promise<accounting.ITransactionRowProto> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
             throw new Error("No company selected");
@@ -201,8 +201,12 @@ export class AccountingManager {
             throw new Error(errorMsg);
         }
 
+        const buffer = await response.arrayBuffer();
+        const updatedRow = accounting.TransactionRowProto.decode(new Uint8Array(buffer));
+
         await this.fetchAccounting();
         CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId, { entityType: CACHE_ENTITY_TRANSACTION, entityId: transactionId });
+        return updatedRow;
     }
 
     async deleteTransaction(transactionId: number): Promise<void> {

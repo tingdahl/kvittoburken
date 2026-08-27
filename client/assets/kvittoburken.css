@@ -717,6 +717,171 @@ button#delete-company-button:hover {
 }
 
 /* ==========================================================================
+   Coupled Bank Transactions Section & Modal
+   ========================================================================== */
+.transaction-bank-tx-section {
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--border);
+}
+
+.bank-tx-gallery {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: flex-start;
+    margin-bottom: 1rem;
+}
+
+
+
+.attached-bank-table-container {
+    width: 100%;
+    max-width: 100%;
+    background-color: rgba(0, 0, 0, 0.1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    margin: 0;
+    overflow-x: auto;
+}
+
+.attached-bank-tx-table {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+}
+
+.attached-bank-tx-table th,
+.attached-bank-tx-table td {
+    text-align: left;
+    padding: 0.65rem 1rem;
+    vertical-align: middle;
+}
+
+.attached-bank-tx-table th {
+    font-size: 0.8rem;
+    background-color: rgba(255, 255, 255, 0.02);
+    color: var(--text-secondary);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    text-align: left;
+}
+
+.attached-bank-tx-table td {
+    font-size: 0.9rem;
+    color: var(--text-primary);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+    text-align: left;
+}
+
+.attached-bank-tx-table tr:last-child td {
+    border-bottom: none;
+}
+
+.attached-bank-tx-table th:nth-child(1),
+.attached-bank-tx-table td:nth-child(1),
+.attached-bank-tx-table .col-date {
+    text-align: left;
+    width: 120px;
+    white-space: nowrap;
+}
+
+.attached-bank-tx-table th:nth-child(2),
+.attached-bank-tx-table td:nth-child(2),
+.attached-bank-tx-table .col-account {
+    text-align: left;
+    width: 180px;
+}
+
+.attached-bank-tx-table th:nth-child(3),
+.attached-bank-tx-table td:nth-child(3),
+.attached-bank-tx-table .col-description {
+    text-align: left;
+    min-width: 180px;
+}
+
+.attached-bank-tx-table th:nth-child(4),
+.attached-bank-tx-table td:nth-child(4),
+.attached-bank-tx-table .col-amount,
+.attached-bank-tx-table th.col-amount,
+.attached-bank-tx-table td.col-amount,
+.attached-bank-tx-table th.text-right,
+.attached-bank-tx-table td.text-right {
+    text-align: right !important;
+    width: 140px;
+    white-space: nowrap;
+}
+
+.attached-bank-tx-table th:nth-child(5),
+.attached-bank-tx-table td:nth-child(5),
+.attached-bank-tx-table th.col-actions,
+.attached-bank-tx-table td.col-actions {
+    width: 44px;
+    text-align: center;
+    padding-left: 0.25rem;
+    padding-right: 0.5rem;
+}
+
+.attach-modal-header-banner {
+    background: rgba(59, 130, 246, 0.08);
+    border: 1px solid rgba(59, 130, 246, 0.2);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.attach-modal-table-container {
+    max-height: 380px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    margin-bottom: 1rem;
+}
+
+.modal-sum-indicators {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    font-size: 0.9rem;
+}
+
+.sum-indicator-item {
+    color: var(--text-secondary);
+}
+
+.badge-success {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.6rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.badge-warning {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.6rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #f59e0b;
+    background: rgba(245, 158, 11, 0.15);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+/* ==========================================================================
    Cards & Content Panels
    ========================================================================== */
 #load-company-section,

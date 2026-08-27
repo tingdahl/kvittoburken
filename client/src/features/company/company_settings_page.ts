@@ -2,6 +2,7 @@ import { PanelHandler } from "../../core/pagemanager.js";
 import { I18n } from "../../core/i18n.js";
 import { CompanyManager } from "./company_manager.js";
 import { showConfirmationDialog } from "../../core/utils.js";
+import { HTTP_EVENT_CLICK } from "../../core/common.js";
 
 export class CompanySettingsPage extends PanelHandler {
     private companyNameInputId = 'company-name-input';
@@ -24,9 +25,9 @@ export class CompanySettingsPage extends PanelHandler {
         const deleteBtn = document.getElementById(this.deleteBtnId) as HTMLButtonElement;
         const addUserBtn = document.getElementById(this.addUserBtnId) as HTMLButtonElement;
 
-        deleteBtn.addEventListener('click', () => this.deleteCompanyClicked());
-        saveBtn.addEventListener('click', () => this.saveCompanyClicked());
-        addUserBtn.addEventListener('click', () => this.addUserClicked());
+        deleteBtn.addEventListener(HTTP_EVENT_CLICK, () => this.deleteCompanyClicked());
+        saveBtn.addEventListener(HTTP_EVENT_CLICK, () => this.saveCompanyClicked());
+        addUserBtn.addEventListener(HTTP_EVENT_CLICK, () => this.addUserClicked());
     }
 
     async deleteCompanyClicked(): Promise<void> {

@@ -2,7 +2,7 @@ import { User, UserManager, WebStorageStateStore } from "oidc-client-ts";
 import { PanelHandler } from "./pagemanager.js";
 import { users } from "../proto/compiled_proto.js";
 import { I18n } from "./i18n.js";
-import { getAuthBearerString, HEADER_AUTHORIZATION } from "./common.js";
+import { getAuthBearerString, HEADER_AUTHORIZATION, HTTP_EVENT_CLICK } from "./common.js";
 
 interface OIDCConfig {
     authority: string;
@@ -64,7 +64,7 @@ export class AuthManager {
 
         const signInLink: HTMLAnchorElement | null = document.getElementById('sign-in-link') as HTMLAnchorElement;
         if (signInLink) {
-            signInLink.addEventListener('click', (e) => {
+            signInLink.addEventListener(HTTP_EVENT_CLICK, (e) => {
                 e.preventDefault();
                 this.signinRedirect();
             });

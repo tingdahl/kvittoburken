@@ -2,6 +2,7 @@ import { User } from "oidc-client-ts";
 import { CompanyManager } from "../features/company/company_manager.js";
 import { PanelHandler, PageManager } from "./pagemanager.js";
 import { AuthManager, roleToString, Role } from "./auth.js";
+import { HTTP_EVENT_CLICK } from "./common.js";
 
 export class HeaderHandler extends PanelHandler {
     private readonly companyNameKey = 'company-name';
@@ -26,7 +27,7 @@ export class HeaderHandler extends PanelHandler {
 
         const companySettingsEl = document.getElementById(this.companySettingsKey);
         if (companySettingsEl) {
-            companySettingsEl.addEventListener('click', (e) => {
+            companySettingsEl.addEventListener(HTTP_EVENT_CLICK, (e) => {
                 e.preventDefault();
                 this.pageManager.showPanel(this.companyManager.settingsPanelId);
             });

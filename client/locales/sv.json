@@ -247,5 +247,19 @@
     "ERROR_UNRECOGNIZED_STATEMENT_FORMAT": "Kunde inte känna igen filformatet för kontoutdraget.",
     "DELETE_SELECTED": "Ta bort markerade",
     "CONFIRM_DELETE_SELECTED_TRANSACTIONS": "Är du säker på att du vill ta bort {count} markerade bankhändelser?",
-    "CONFIRM_DELETE_TRANSACTION": "Är du säker på att du vill ta bort denna bankhändelse?"
+    "CONFIRM_DELETE_TRANSACTION": "Är du säker på att du vill ta bort denna bankhändelse?",
+    "COUPLE_BANK_TRANSACTIONS": "Koppla bankhändelser",
+    "COUPLED_BANK_TRANSACTIONS": "Kopplade bankhändelser",
+    "ATTACH_BANK_TRANSACTION": "Koppla bankhändelse",
+    "DETACH_BANK_TRANSACTION": "Ta bort koppling",
+    "NO_COUPLED_BANK_TRANSACTIONS": "Inga bankhändelser kopplade.",
+    "NO_UNASSOCIATED_BANK_TX_FOR_ACCOUNT": "Det finns inga okopplade bankhändelser för detta konto.",
+    "AMOUNT_IN_TRANSACTION": "Belopp i verifikationen:",
+    "MATCHING_CONDITION_DESC": "Välj en eller flera bankhändelser vars summa exakt motsvarar beloppet.",
+    "SELECTED_SUM": "Vald summa:",
+    "AMOUNTS_MATCH": "Matchar!",
+    "ID": "ID",
+    "CONFIRM_DETACH_BANK_TRANSACTION": "Är du säker på att du vill ta bort kopplingen till denna bankhändelse?",
+    "BANK_ACCOUNT": "Bankkonto",
+    "ERROR_BANK_TX_SUM_MISMATCH": "Summan av kopplade bankhändelser matchar inte beloppet på konto {account}."
 }

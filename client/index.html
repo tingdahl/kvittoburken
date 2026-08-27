@@ -114,12 +114,12 @@
 
                 <thead>
                     <tr>
+                        <th data-i18n="ID">ID</th>
                         <th data-i18n="DATE">Date</th>
                         <th data-i18n="DESCRIPTION">Description</th>
                         <th data-i18n="AMOUNT">Amount</th>
                         <th data-i18n="ACCOUNTS">Accounts</th>
                     </tr>
-
                 </thead>
                 <tbody id="transactions-table">
                 </tbody>
@@ -312,6 +312,29 @@
                 <div class="modal-footer">
                     <button type="button" id="unassigned-files-modal-cancel" class="btn btn-secondary"
                         data-i18n="CANCEL">Avbryt</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="attach-bank-transactions-modal" class="modal-overlay hidden">
+            <div class="modal-card modal-card-lg">
+                <div class="modal-header">
+                    <h2 id="attach-bank-tx-modal-title" data-i18n="COUPLE_BANK_TRANSACTIONS">Koppla bankhändelser</h2>
+                    <button type="button" id="attach-bank-tx-modal-close" class="modal-close-btn">&times;</button>
+                </div>
+                <div class="modal-body" id="attach-bank-tx-modal-body">
+                    <!-- Dynamic bank transactions table & matcher -->
+                </div>
+                <div class="modal-footer flex-between" id="attach-bank-tx-modal-footer">
+                    <div class="attach-bank-tx-summary" id="attach-bank-tx-summary">
+                        <!-- Target amount, selected amount, diff badge -->
+                    </div>
+                    <div class="modal-footer-actions">
+                        <button type="button" id="attach-bank-tx-modal-cancel" class="btn btn-secondary"
+                            data-i18n="CANCEL">Avbryt</button>
+                        <button type="button" id="attach-bank-tx-modal-confirm" class="btn btn-primary" disabled
+                            data-i18n="ATTACH_SELECTED">Koppla valda</button>
+                    </div>
                 </div>
             </div>
         </div>

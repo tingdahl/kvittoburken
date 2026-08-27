@@ -3,8 +3,11 @@ import { I18n } from "../../../core/i18n.js";
 import { TransactionDraft, AccountMutation } from "../add_transaction/transaction_draft.js";
 import { AccountCombobox, AccountItem } from "../add_transaction/account_combobox.js";
 import { showUnassignedFilesModal } from "../../files/unassigned_files_modal.js";
+import { showAttachBankTransactionsModal } from "../../banking/attach_bank_transactions_modal.js";
 import { thumbnailToDataUrl } from "../../files/thumbnail_utils.js";
-import { files } from "../../../proto/compiled_proto.js";
+import { dateStringFromDateNumber, getCurrencyString } from "../../../core/utils.js";
+import { files, banking } from "../../../proto/compiled_proto.js";
+import { HTTP_EVENT_CLICK } from "../../../core/common.js";
 
 function formatFileSize(bytes?: number | any): string {
     const num = Number(bytes || 0);
@@ -21,6 +24,7 @@ export interface TransactionEditorOptions {
     showDate?: boolean;               // default true
     showDescription?: boolean;        // default true
     showAttachments?: boolean;        // default true when not initial_balance
+    showBankTransactions?: boolean;   // default true when not initial_balance
     defaultDescription?: string;       // e.g. "Ingående balans"
     warningBannerHtml?: string;        // Optional alert HTML
     renderFooter?: boolean;            // default true
@@ -40,6 +44,7 @@ export class TransactionEditor {
     private draft: TransactionDraft;
     private initialDraft: TransactionDraft;
     private accounts: AccountItem[] = [];
+    private bankAccounts: banking.IBankAccountProto[] = [];
     private accountsLoaded: boolean = false;
     private comboboxes: AccountCombobox[] = [];
 
@@ -59,6 +64,11 @@ export class TransactionEditor {
     private fileInput: HTMLInputElement | null = null;
     private attachUnassignedBtn: HTMLButtonElement | null = null;
 
+    private bankTxSectionEl: HTMLElement | null = null;
+    private bankTxGalleryEl: HTMLElement | null = null;
+    private bankTxCountEl: HTMLElement | null = null;
+    private bankTxActionsEl: HTMLElement | null = null;
+
     constructor(accountingManager: AccountingManager, draft: TransactionDraft, options: TransactionEditorOptions) {
         this.accountingManager = accountingManager;
         this.draft = draft;
@@ -67,6 +77,7 @@ export class TransactionEditor {
             showDate: true,
             showDescription: true,
             showAttachments: options.mode !== 'initial_balance',
+            showBankTransactions: options.mode !== 'initial_balance',
             renderFooter: true,
             allowCancel: true,
             saveButtonTextKey: 'BOOK_TRANSACTION',
@@ -164,6 +175,29 @@ export class TransactionEditor {
             return { valid: false, error: I18n.t('ERROR_NOT_BALANCED') };
         }
 
+        // Validate that attached bank transactions match the mutation amounts
+        if (this.draft.attachedBankTransactions && this.draft.attachedBankTransactions.length > 0) {
+            const attachedByAccount = new Map<number, number>();
+            for (const item of this.draft.attachedBankTransactions) {
+                const accId = item.accountId;
+                const bankAcc = this.bankAccounts.find(a => a.accountId === accId);
+                const accNum = bankAcc?.accountingAccountNumber;
+                if (accNum) {
+                    attachedByAccount.set(accNum, (attachedByAccount.get(accNum) || 0) + Number(item.transaction.amount || 0));
+                }
+            }
+
+            for (const [accNum, bankSum] of attachedByAccount.entries()) {
+                const mutationNet = this.getNetMutationAmountForAccount(accNum);
+                if (bankSum !== mutationNet) {
+                    return {
+                        valid: false,
+                        error: I18n.t('ERROR_BANK_TX_SUM_MISMATCH', { account: accNum })
+                    };
+                }
+            }
+        }
+
         return { valid: true };
     }
 
@@ -182,9 +216,10 @@ export class TransactionEditor {
 
     private async loadAccounts(): Promise<void> {
         try {
-            const [list, settings] = await Promise.all([
+            const [list, settings, bankAccounts] = await Promise.all([
                 this.accountingManager.getChartOfAccounts(),
-                this.accountingManager.getSettings()
+                this.accountingManager.getSettings(),
+                this.accountingManager.companyManager.getBankingManager().getAccounts()
             ]);
             this.lockedUntilDateId = settings?.lockedUntilDateId || 0;
             this.accounts = (list || [])
@@ -195,10 +230,12 @@ export class TransactionEditor {
                     description: a.description || ''
                 }))
                 .sort((a, b) => a.number - b.number);
+            this.bankAccounts = bankAccounts || [];
             this.accountsLoaded = true;
         } catch (e) {
-            console.error("Failed to load chart of accounts or settings:", e);
+            console.error("Failed to load chart of accounts, settings, or bank accounts:", e);
             this.accounts = [];
+            this.bankAccounts = [];
         }
     }
 
@@ -263,17 +300,25 @@ export class TransactionEditor {
                     <div class="transaction-attachments-section" id="tx-editor-attachments-section">
                         <div class="attachments-header">
                             <h4>📎 <span data-i18n="ATTACHMENTS">${I18n.t('ATTACHMENTS')}</span> (<span id="tx-editor-attachments-count">0</span>)</h4>
-                        </div>
-                        <div class="attachment-gallery" id="tx-editor-attachments-gallery"></div>
-                        <div class="attachment-actions-row">
-                            <div class="attachment-upload-box" id="tx-editor-upload-box">
-                                📁 <span data-i18n="DROP_FILES_HERE">${I18n.t('DROP_FILES_HERE')}</span>
-                                <input type="file" id="tx-editor-file-input" class="attachment-file-input hidden" multiple accept="image/*,application/pdf" />
-                            </div>
                             <button type="button" id="tx-editor-attach-unassigned-btn" class="btn btn-secondary btn-sm attach-unassigned-btn">
-                                📥 <span data-i18n="ATTACH_UNASSIGNED_RECEIPT">${I18n.t('ATTACH_UNASSIGNED_RECEIPT')}</span>
+                                <span>📎</span> <span data-i18n="ATTACH_UNASSIGNED_RECEIPT">${I18n.t('ATTACH_UNASSIGNED_RECEIPT')}</span>
                             </button>
                         </div>
+                        <div class="attachment-gallery" id="tx-editor-attachments-gallery"></div>
+                        <div class="attachment-upload-box" id="tx-editor-upload-box">
+                            <span>➕ <span data-i18n="DROP_FILES_HERE">${I18n.t('DROP_FILES_HERE')}</span></span>
+                            <input type="file" id="tx-editor-file-input" class="attachment-file-input hidden" multiple accept="image/*,application/pdf" />
+                        </div>
+                    </div>
+                ` : ''}
+
+                ${this.options.showBankTransactions ? `
+                    <div class="transaction-bank-tx-section hidden" id="tx-editor-bank-tx-section">
+                        <div class="attachments-header">
+                            <h4>💳 <span data-i18n="COUPLED_BANK_TRANSACTIONS">${I18n.t('COUPLED_BANK_TRANSACTIONS') || 'Kopplade bankhändelser'}</span> (<span id="tx-editor-bank-tx-count">0</span>)</h4>
+                            <div id="tx-editor-bank-tx-actions"></div>
+                        </div>
+                        <div class="bank-tx-gallery" id="tx-editor-bank-tx-gallery"></div>
                     </div>
                 ` : ''}
 
@@ -298,7 +343,7 @@ export class TransactionEditor {
                         <div class="transaction-actions-group">
                             ${this.options.allowCancel ? `
                                 <button type="button" id="tx-editor-cancel-btn" class="btn btn-secondary">
-                                    ${I18n.t(this.options.cancelButtonTextKey || 'CANCEL')}
+                                     ${I18n.t(this.options.cancelButtonTextKey || 'CANCEL')}
                                 </button>
                             ` : ''}
                             <button type="button" id="tx-editor-save-btn" class="btn btn-primary" disabled>
@@ -314,6 +359,7 @@ export class TransactionEditor {
         this.attachEventListeners();
         this.renderMutationRows();
         this.renderAttachments();
+        this.renderBankTransactions();
         this.updateSummary();
     }
 
@@ -336,6 +382,13 @@ export class TransactionEditor {
             this.uploadBox = this.container.querySelector('#tx-editor-upload-box');
             this.fileInput = this.container.querySelector('#tx-editor-file-input');
             this.attachUnassignedBtn = this.container.querySelector('#tx-editor-attach-unassigned-btn');
+        }
+
+        if (this.options.showBankTransactions) {
+            this.bankTxSectionEl = this.container.querySelector('#tx-editor-bank-tx-section');
+            this.bankTxGalleryEl = this.container.querySelector('#tx-editor-bank-tx-gallery');
+            this.bankTxCountEl = this.container.querySelector('#tx-editor-bank-tx-count');
+            this.bankTxActionsEl = this.container.querySelector('#tx-editor-bank-tx-actions');
         }
     }
 
@@ -426,11 +479,11 @@ export class TransactionEditor {
                         }
                     }
                 };
-                if (thumbEl) thumbEl.addEventListener('click', openViewer);
-                if (nameEl) nameEl.addEventListener('click', openViewer);
+                if (thumbEl) thumbEl.addEventListener(HTTP_EVENT_CLICK, openViewer);
+                if (nameEl) nameEl.addEventListener(HTTP_EVENT_CLICK, openViewer);
 
                 if (detachBtn) {
-                    detachBtn.addEventListener('click', (e) => {
+                    detachBtn.addEventListener(HTTP_EVENT_CLICK, (e) => {
                         e.stopPropagation();
                         this.draft.attachedUnassignedFiles.splice(idx, 1);
                         this.renderAttachments();
@@ -447,11 +500,11 @@ export class TransactionEditor {
                         window.open(url, '_blank');
                     }
                 };
-                if (thumbEl) thumbEl.addEventListener('click', openViewer);
-                if (nameEl) nameEl.addEventListener('click', openViewer);
+                if (thumbEl) thumbEl.addEventListener(HTTP_EVENT_CLICK, openViewer);
+                if (nameEl) nameEl.addEventListener(HTTP_EVENT_CLICK, openViewer);
 
                 if (detachBtn) {
-                    detachBtn.addEventListener('click', (e) => {
+                    detachBtn.addEventListener(HTTP_EVENT_CLICK, (e) => {
                         e.stopPropagation();
                         this.draft.pendingFiles.splice(idx, 1);
                         this.renderAttachments();
@@ -481,20 +534,20 @@ export class TransactionEditor {
 
         const addRowBtn = this.container.querySelector('#tx-editor-add-row-btn');
         if (addRowBtn) {
-            addRowBtn.addEventListener('click', () => this.addNewRowWithAutoBalance());
+            addRowBtn.addEventListener(HTTP_EVENT_CLICK, () => this.addNewRowWithAutoBalance());
         }
 
         if (this.cancelButton && this.options.onCancel) {
-            this.cancelButton.addEventListener('click', () => this.options.onCancel!());
+            this.cancelButton.addEventListener(HTTP_EVENT_CLICK, () => this.options.onCancel!());
         }
 
         if (this.saveButton) {
-            this.saveButton.addEventListener('click', () => this.handleSave());
+            this.saveButton.addEventListener(HTTP_EVENT_CLICK, () => this.handleSave());
         }
 
         if (this.options.showAttachments) {
             if (this.attachUnassignedBtn) {
-                this.attachUnassignedBtn.addEventListener('click', async (e) => {
+                this.attachUnassignedBtn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
                     e.stopPropagation();
                     const filesManager = this.accountingManager.companyManager.getFilesManager();
                     await showUnassignedFilesModal(filesManager, async (fileId) => {
@@ -522,7 +575,7 @@ export class TransactionEditor {
                     this.notifyChange();
                 };
 
-                this.uploadBox.addEventListener('click', (e) => {
+                this.uploadBox.addEventListener(HTTP_EVENT_CLICK, (e) => {
                     e.stopPropagation();
                     this.fileInput?.click();
                 });
@@ -555,6 +608,71 @@ export class TransactionEditor {
                 });
             }
         }
+
+        // Delegated event listener on container for bank and file actions
+        this.container.addEventListener(HTTP_EVENT_CLICK, async (e) => {
+            const target = e.target as HTMLElement | null;
+            if (!target) return;
+
+            // Handle Attach Bank Transaction Button
+            const attachBankBtn = target.closest('.btn-attach-bank-tx') as HTMLButtonElement | null;
+            if (attachBankBtn) {
+                e.stopPropagation();
+                const coupledAccounts = this.getCoupledBankAccounts();
+                if (coupledAccounts.length === 0) return;
+
+                const targets = coupledAccounts.map(acc => ({
+                    bankAccount: acc,
+                    targetAmount: this.getNetMutationAmountForAccount(acc.accountingAccountNumber!)
+                }));
+
+                await showAttachBankTransactionsModal({
+                    bankingManager: this.accountingManager.companyManager.getBankingManager(),
+                    targets,
+                    existingSelected: this.draft.attachedBankTransactions,
+                    onConfirm: (selectedList) => {
+                        this.draft.attachedBankTransactions = selectedList;
+                        this.renderBankTransactions();
+                        this.notifyChange();
+                    }
+                });
+                return;
+            }
+
+            // Handle Attach Unassigned File / Receipt Button
+            const attachFileBtn = target.closest('.attach-unassigned-btn, #tx-editor-attach-unassigned-btn') as HTMLButtonElement | null;
+            if (attachFileBtn) {
+                e.stopPropagation();
+                const filesManager = this.accountingManager.companyManager.getFilesManager();
+                await showUnassignedFilesModal(filesManager, async (fileId) => {
+                    const unassignedList = await filesManager.getUnassignedFiles();
+                    const selectedFile = unassignedList.find(f => String(f.fileId) === String(fileId));
+                    if (selectedFile) {
+                        const alreadyAttached = this.draft.attachedUnassignedFiles.some(f => String(f.fileId) === String(selectedFile.fileId));
+                        if (!alreadyAttached) {
+                            this.draft.attachedUnassignedFiles.push(selectedFile);
+                            this.renderAttachments();
+                            this.notifyChange();
+                        }
+                    }
+                });
+                return;
+            }
+
+            // Handle Detach Bank Transaction Button
+            const detachBtn = target.closest('.btn-detach-bank-tx') as HTMLButtonElement | null;
+            if (detachBtn) {
+                e.stopPropagation();
+                const idxStr = detachBtn.getAttribute('data-bank-tx-idx');
+                if (idxStr !== null) {
+                    const idx = parseInt(idxStr, 10);
+                    this.draft.attachedBankTransactions.splice(idx, 1);
+                    this.renderBankTransactions();
+                    this.notifyChange();
+                }
+                return;
+            }
+        });
     }
 
     private addNewRowWithAutoBalance(): void {
@@ -577,6 +695,7 @@ export class TransactionEditor {
 
         this.draft.mutations.push(newMutation);
         this.renderMutationRows();
+        this.renderBankTransactions();
         this.notifyChange();
     }
 
@@ -599,6 +718,7 @@ export class TransactionEditor {
                 mutation.accountNumber,
                 (accountNumber) => {
                     mutation.accountNumber = accountNumber;
+                    this.renderBankTransactions();
                     this.notifyChange();
                 }
             );
@@ -619,6 +739,7 @@ export class TransactionEditor {
                     if (diff < 0) {
                         debitInput.value = this.formatOren(-diff);
                         mutation.debit = -diff;
+                        this.renderBankTransactions();
                         this.notifyChange();
                     }
                 }
@@ -631,6 +752,7 @@ export class TransactionEditor {
                     mutation.credit = 0;
                     creditInput.value = '';
                 }
+                this.renderBankTransactions();
                 this.notifyChange();
             });
             debitCell.appendChild(debitInput);
@@ -650,6 +772,7 @@ export class TransactionEditor {
                     if (diff > 0) {
                         creditInput.value = this.formatOren(diff);
                         mutation.credit = diff;
+                        this.renderBankTransactions();
                         this.notifyChange();
                     }
                 }
@@ -658,10 +781,11 @@ export class TransactionEditor {
             creditInput.addEventListener('input', () => {
                 const parsed = this.parseOren(creditInput.value);
                 mutation.credit = parsed;
-                if (parsed > 0) {
+                if (parsed > 0 && mutation.debit > 0) {
                     mutation.debit = 0;
                     debitInput.value = '';
                 }
+                this.renderBankTransactions();
                 this.notifyChange();
             });
             creditCell.appendChild(creditInput);
@@ -677,10 +801,11 @@ export class TransactionEditor {
             deleteBtn.title = I18n.t('DELETE_ROW');
             deleteBtn.disabled = this.draft.mutations.length <= 2;
 
-            deleteBtn.addEventListener('click', () => {
+            deleteBtn.addEventListener(HTTP_EVENT_CLICK, () => {
                 if (this.draft.mutations.length <= 2) return;
                 this.draft.mutations.splice(index, 1);
                 this.renderMutationRows();
+                this.renderBankTransactions();
                 this.notifyChange();
             });
             actionCell.appendChild(deleteBtn);
@@ -688,6 +813,100 @@ export class TransactionEditor {
 
             this.tbody!.appendChild(row);
         });
+    }
+
+    private renderBankTransactions(): void {
+        if (!this.options.showBankTransactions) return;
+        if (!this.bankTxSectionEl || !this.bankTxGalleryEl || !this.bankTxActionsEl) return;
+
+        const coupledAccounts = this.getCoupledBankAccounts();
+
+        // If no mutations match any bank account, and no bank transactions attached, hide section
+        if (coupledAccounts.length === 0 && this.draft.attachedBankTransactions.length === 0) {
+            this.bankTxSectionEl.classList.add('hidden');
+            return;
+        }
+        this.bankTxSectionEl.classList.remove('hidden');
+
+        const totalCount = this.draft.attachedBankTransactions.length;
+        if (this.bankTxCountEl) {
+            this.bankTxCountEl.textContent = String(totalCount);
+        }
+
+        // Render attached bank transactions table
+        if (totalCount === 0) {
+            this.bankTxGalleryEl.innerHTML = `<p class="text-muted text-muted-sm">${I18n.t('NO_COUPLED_BANK_TRANSACTIONS') || 'Inga bankhändelser kopplade.'}</p>`;
+        } else {
+            const rowsHtml = this.draft.attachedBankTransactions.map((item, idx) => {
+                const tx = item.transaction;
+                const dateStr = tx.dateId ? dateStringFromDateNumber(tx.dateId) : (tx.valueDateId ? dateStringFromDateNumber(tx.valueDateId) : '-');
+                const rawAmount = Number(tx.amount || 0);
+                const amountFormatted = getCurrencyString(rawAmount);
+                const amountClass = rawAmount >= 0 ? 'text-success font-semibold' : 'text-danger font-semibold';
+                const signPrefix = rawAmount > 0 ? '+' : '';
+                const accountDisplay = item.accountName || item.bankName || `Konto ${item.accountId}`;
+
+                return `
+                    <tr>
+                        <td class="col-date"><span class="table-cell-date">${dateStr}</span></td>
+                        <td class="col-account"><span class="text-secondary font-medium">${accountDisplay}</span></td>
+                        <td class="col-description">
+                            <div>${tx.text || '-'}</div>
+                            ${tx.swishSender ? `<div class="text-muted text-xs">Swish: ${tx.swishSender}</div>` : ''}
+                            ${tx.bankTransactionId ? `<div class="text-muted text-xs">Ref: ${tx.bankTransactionId}</div>` : ''}
+                        </td>
+                        <td class="col-amount text-right ${amountClass}">${signPrefix}${amountFormatted}</td>
+                        <td class="col-actions">
+                            <button type="button" class="attachment-delete-btn btn-detach-bank-tx" data-bank-tx-idx="${idx}" title="${I18n.t('DETACH_BANK_TRANSACTION') || 'Ta bort koppling'}">✕</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            const tableHtml = `
+                <div class="table-responsive attached-bank-table-container">
+                    <table class="table attached-bank-tx-table">
+                        <thead>
+                            <tr>
+                                <th class="col-date">${I18n.t('DATE') || 'Datum'}</th>
+                                <th class="col-account">${I18n.t('BANK_ACCOUNT') || 'Bankkonto'}</th>
+                                <th class="col-description">${I18n.t('TRANSACTION_TEXT') || 'Beskrivning / Referens'}</th>
+                                <th class="col-amount text-right">${I18n.t('AMOUNT') || 'Belopp'}</th>
+                                <th class="col-actions"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rowsHtml}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+
+            this.bankTxGalleryEl.innerHTML = tableHtml;
+        }
+
+        // Render single action button for coupling bank transactions
+        if (coupledAccounts.length > 0) {
+            this.bankTxActionsEl.innerHTML = `
+                <button type="button" class="btn btn-secondary btn-sm btn-attach-bank-tx">
+                    <span>💳</span> ${I18n.t('COUPLE_BANK_TRANSACTIONS') || 'Koppla bankhändelser'}
+                </button>
+            `;
+        } else {
+            this.bankTxActionsEl.innerHTML = '';
+        }
+    }
+
+    private getCoupledBankAccounts(): banking.IBankAccountProto[] {
+        if (!this.bankAccounts || this.bankAccounts.length === 0) return [];
+        const mutationAccounts = new Set(this.draft.mutations.map(m => m.accountNumber).filter(n => n != null));
+        return this.bankAccounts.filter(acc => acc.accountingAccountNumber && mutationAccounts.has(acc.accountingAccountNumber));
+    }
+
+    private getNetMutationAmountForAccount(accountNumber: number): number {
+        return this.draft.mutations
+            .filter(m => m.accountNumber === accountNumber)
+            .reduce((sum, m) => sum + (m.debit || 0) - (m.credit || 0), 0);
     }
 
     public hasChanges(): boolean {
@@ -715,6 +934,14 @@ export class TransactionEditor {
             if (currentCols[Number(k)] !== initialCols[Number(k)]) {
                 return true;
             }
+        }
+
+        if (this.draft.attachedBankTransactions.length !== this.initialDraft.attachedBankTransactions.length) {
+            return true;
+        }
+        const initialBankTxIds = new Set(this.initialDraft.attachedBankTransactions.map(t => t.transaction.transactionId));
+        if (this.draft.attachedBankTransactions.some(t => !initialBankTxIds.has(t.transaction.transactionId))) {
+            return true;
         }
 
         return false;
@@ -806,6 +1033,7 @@ export class TransactionEditor {
     }
 
     private notifyChange(): void {
+        this.renderBankTransactions();
         this.updateSummary();
         if (this.options.onChange) {
             this.options.onChange();

@@ -2,6 +2,7 @@ import { PanelHandler } from "../../core/pagemanager.js";
 import { I18n } from "../../core/i18n.js";
 import { AccountingManager } from "./accounting_manager.js";
 import { dateStringFromDateNumber } from "../../core/utils.js";
+import { HTTP_EVENT_CLICK } from "../../core/common.js";
 
 export class AccountingSettingsPage extends PanelHandler {
     private dateInputId = 'locked-until-date-input';
@@ -23,10 +24,10 @@ export class AccountingSettingsPage extends PanelHandler {
         const clearBtn = document.getElementById(this.clearBtnId) as HTMLButtonElement;
 
         if (saveBtn) {
-            saveBtn.addEventListener('click', () => this.saveSettingsClicked());
+            saveBtn.addEventListener(HTTP_EVENT_CLICK, () => this.saveSettingsClicked());
         }
         if (clearBtn) {
-            clearBtn.addEventListener('click', () => this.clearDateClicked());
+            clearBtn.addEventListener(HTTP_EVENT_CLICK, () => this.clearDateClicked());
         }
     }
 

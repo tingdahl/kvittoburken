@@ -4,6 +4,7 @@ import { AccountingManager } from "../accounting_manager.js";
 import { TransactionDraft } from "./transaction_draft.js";
 import { TransactionWorkflow } from "./workflows/workflow.js";
 import { ManualWorkflow } from "./workflows/manual_workflow.js";
+import { HTTP_EVENT_CLICK } from "../../../core/common.js";
 
 export class AddTransactionPage extends PanelHandler {
     private accountingManager: AccountingManager;
@@ -108,14 +109,14 @@ export class AddTransactionPage extends PanelHandler {
 
     private attachEventListeners(): void {
         if (this.cancelButton) {
-            this.cancelButton.addEventListener('click', () => {
+            this.cancelButton.addEventListener(HTTP_EVENT_CLICK, () => {
                 this.draft.reset();
                 this.pageManager.showPanel('transactions-panel');
             });
         }
 
         if (this.saveButton) {
-            this.saveButton.addEventListener('click', () => this.handleSave());
+            this.saveButton.addEventListener(HTTP_EVENT_CLICK, () => this.handleSave());
         }
 
         this.renderWorkflowTabs();
@@ -132,7 +133,7 @@ export class AddTransactionPage extends PanelHandler {
             btn.textContent = I18n.t(wf.titleKey);
             btn.title = I18n.t(wf.descriptionKey);
 
-            btn.addEventListener('click', async () => {
+            btn.addEventListener(HTTP_EVENT_CLICK, async () => {
                 if (this.activeWorkflow.id !== wf.id) {
                     this.activeWorkflow.unmount();
                     this.activeWorkflow = wf;
@@ -201,11 +202,13 @@ export class AddTransactionPage extends PanelHandler {
         try {
             const filesToUpload = [...this.draft.pendingFiles];
             const unassignedToAttach = [...this.draft.attachedUnassignedFiles];
+            const bankTransactionsToReconcile = [...this.draft.attachedBankTransactions];
             const created = await this.accountingManager.createTransactions([this.draft]);
             const txId = created[0]?.transactionId;
 
             if (txId) {
                 const filesManager = this.accountingManager.companyManager.getFilesManager();
+                const bankingManager = this.accountingManager.companyManager.getBankingManager();
                 if (filesToUpload.length > 0) {
                     for (const file of filesToUpload) {
                         try {
@@ -228,6 +231,26 @@ export class AddTransactionPage extends PanelHandler {
                                 });
                             } catch (attachErr) {
                                 console.error("Failed to attach unassigned file:", attachErr);
+                            }
+                        }
+                    }
+                }
+                if (bankTransactionsToReconcile.length > 0) {
+                    const toLinkByAccount = new Map<number, number[]>();
+                    for (const curr of bankTransactionsToReconcile) {
+                        if (curr.transaction.transactionId != null) {
+                            const accId = curr.accountId ?? 0;
+                            const list = toLinkByAccount.get(accId) || [];
+                            list.push(curr.transaction.transactionId);
+                            toLinkByAccount.set(accId, list);
+                        }
+                    }
+                    for (const [accId, txIds] of toLinkByAccount.entries()) {
+                        if (txIds.length > 0) {
+                            try {
+                                await bankingManager.reconcile(accId, txIds, [txId]);
+                            } catch (reconcileErr) {
+                                console.error("Failed to reconcile bank transactions:", reconcileErr);
                             }
                         }
                     }

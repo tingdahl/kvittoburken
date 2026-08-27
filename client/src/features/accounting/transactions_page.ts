@@ -7,6 +7,8 @@ import { TransactionDraft } from "./add_transaction/transaction_draft.js";
 import { TransactionEditor } from "./transaction_editor/transaction_editor.js";
 import { thumbnailToDataUrl } from "../files/thumbnail_utils.js";
 import { showUnassignedFilesModal } from "../files/unassigned_files_modal.js";
+import { showAttachBankTransactionsModal } from "../banking/attach_bank_transactions_modal.js";
+import { HTTP_EVENT_CLICK } from "../../core/common.js";
 
 export class TransactionPage extends PanelHandler {
     private accountingManager: AccountingManager;
@@ -39,7 +41,7 @@ export class TransactionPage extends PanelHandler {
 
         const createBtn = document.getElementById('create-transaction-button');
         if (createBtn) {
-            createBtn.addEventListener('click', () => {
+            createBtn.addEventListener(HTTP_EVENT_CLICK, () => {
                 if (this.pageManager) {
                     this.pageManager.showPanel('add-transaction-panel');
                 }
@@ -67,6 +69,21 @@ export class TransactionPage extends PanelHandler {
                 }
                 filesByTx.get(txId)!.push(file);
             }
+        }
+
+        const bankingManager = this.accountingManager.companyManager.getBankingManager();
+        const bankTxByGlTx = new Map<number, number>();
+        try {
+            const accounts = await bankingManager.getAccounts(false);
+            for (const acc of accounts) {
+                for (const tx of acc.transactions || []) {
+                    for (const glTxId of tx.transactionIds || []) {
+                        bankTxByGlTx.set(glTxId, (bankTxByGlTx.get(glTxId) || 0) + 1);
+                    }
+                }
+            }
+        } catch (e) {
+            console.warn("Could not load bank transactions for transactions table:", e);
         }
 
         if (this.yearSelect.options.length === 0) {
@@ -114,6 +131,10 @@ export class TransactionPage extends PanelHandler {
                 row.classList.add('cancelled');
             }
 
+            const idCell = row.insertCell();
+            idCell.classList.add('table-cell-id');
+            idCell.textContent = transaction.transactionId ? String(transaction.transactionId) : '-';
+
             const dateCell = row.insertCell();
             dateCell.textContent = dateStringFromDateNumber(transaction.dateId ?? 0);
             const descriptionCell = row.insertCell();
@@ -133,6 +154,15 @@ export class TransactionPage extends PanelHandler {
                 attachBadge.title = `${txFiles.length} ${I18n.t('ATTACHMENTS').toLowerCase()}`;
                 attachBadge.textContent = `📎 ${txFiles.length}`;
                 descriptionCell.appendChild(attachBadge);
+            }
+
+            const bankTxCount = transaction.transactionId ? bankTxByGlTx.get(transaction.transactionId) : undefined;
+            if (bankTxCount && bankTxCount > 0) {
+                const bankBadge = document.createElement('span');
+                bankBadge.className = 'attachment-indicator';
+                bankBadge.title = `${bankTxCount} ${I18n.t('COUPLED_BANK_TRANSACTIONS').toLowerCase()}`;
+                bankBadge.textContent = `💳 ${bankTxCount}`;
+                descriptionCell.appendChild(bankBadge);
             }
 
             let amount: number = 0;
@@ -165,7 +195,7 @@ export class TransactionPage extends PanelHandler {
             accountCell.textContent = accountsSummary;
 
             // Add click listener to toggle detail foldout
-            row.addEventListener('click', () => this.toggleDetailRow(row, transaction, isDeleted));
+            row.addEventListener(HTTP_EVENT_CLICK, () => this.toggleDetailRow(row, transaction, isDeleted));
         }
     }
 
@@ -198,7 +228,7 @@ export class TransactionPage extends PanelHandler {
         detailRow.classList.add('transaction-detail-row');
 
         const detailCell = detailRow.insertCell();
-        detailCell.colSpan = 4; // date, description, amount, account columns
+        detailCell.colSpan = 5; // id, date, description, amount, account columns
         await this.renderReadOnlyDetail(detailCell, transaction, isDeleted);
     }
 
@@ -255,6 +285,16 @@ export class TransactionPage extends PanelHandler {
 
             const isLocked = await accountingManager.isDateLocked(transaction.dateId ?? 0);
             const txFiles = transaction.transactionId ? await filesManager.getFilesForTransaction(transaction.transactionId) : [];
+            const bankingManager = this.accountingManager.companyManager.getBankingManager();
+            const bankAccounts = await bankingManager.getAccounts();
+            const coupledBankTx = transaction.transactionId
+                ? await bankingManager.getBankTransactionsForAccountingTransaction(transaction.transactionId)
+                : [];
+
+            const transactionColumns = transaction.columns || {};
+            const linkedBankAccounts = bankAccounts.filter(acc =>
+                acc.accountingAccountNumber && transactionColumns[acc.accountingAccountNumber] !== undefined
+            );
 
             let attachmentsHtml = '';
             if (txFiles.length > 0) {
@@ -284,6 +324,56 @@ export class TransactionPage extends PanelHandler {
                 attachmentsHtml = `<p class="text-muted text-muted-sm">${I18n.t('NO_ATTACHMENTS')}</p>`;
             }
 
+            let bankTxHtml = '';
+            if (coupledBankTx.length > 0) {
+                const rowsHtml = coupledBankTx.map(item => {
+                    const tx = item.transaction;
+                    const dateStr = tx.dateId ? dateStringFromDateNumber(tx.dateId) : (tx.valueDateId ? dateStringFromDateNumber(tx.valueDateId) : '-');
+                    const rawAmount = Number(tx.amount || 0);
+                    const amountFormatted = getCurrencyString(rawAmount);
+                    const amountClass = rawAmount >= 0 ? 'text-success font-semibold' : 'text-danger font-semibold';
+                    const signPrefix = rawAmount > 0 ? '+' : '';
+                    const accountDisplay = item.accountName || item.bankName || `Konto ${item.accountId}`;
+
+                    return `
+                        <tr data-account-id="${item.accountId}" data-tx-id="${tx.transactionId}">
+                            <td class="col-date"><span class="table-cell-date">${dateStr}</span></td>
+                            <td class="col-account"><span class="text-secondary font-medium">${accountDisplay}</span></td>
+                            <td class="col-description">
+                                <div>${tx.text || '-'}</div>
+                                ${tx.swishSender ? `<div class="text-muted text-xs">Swish: ${tx.swishSender}</div>` : ''}
+                                ${tx.bankTransactionId ? `<div class="text-muted text-xs">Ref: ${tx.bankTransactionId}</div>` : ''}
+                            </td>
+                            <td class="col-amount text-right ${amountClass}">${signPrefix}${amountFormatted}</td>
+                            ${!isDeleted && !isLocked ? `
+                                <td class="col-actions">
+                                    <button type="button" class="attachment-delete-btn bank-tx-detach-btn" title="${I18n.t('DETACH_BANK_TRANSACTION') || 'Ta bort koppling'}">✕</button>
+                                </td>
+                            ` : ''}
+                        </tr>
+                    `;
+                }).join('');
+
+                bankTxHtml = `
+                    <div class="table-responsive attached-bank-table-container">
+                        <table class="table attached-bank-tx-table">
+                            <thead>
+                                <tr>
+                                    <th class="col-date">${I18n.t('DATE') || 'Datum'}</th>
+                                    <th class="col-account">${I18n.t('BANK_ACCOUNT') || 'Bankkonto'}</th>
+                                    <th class="col-description">${I18n.t('TRANSACTION_TEXT') || 'Beskrivning / Referens'}</th>
+                                    <th class="col-amount text-right">${I18n.t('AMOUNT') || 'Belopp'}</th>
+                                    ${!isDeleted && !isLocked ? '<th class="col-actions"></th>' : ''}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${rowsHtml}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+            }
+
             detailCell.innerHTML = `
                 <div class="transaction-detail-container">
                     <div class="transaction-detail-meta">
@@ -305,22 +395,36 @@ export class TransactionPage extends PanelHandler {
                         </tbody>
                     </table>
 
+                    <div class="transaction-bank-tx-section">
+                        <div class="attachments-header">
+                            <h4>💳 ${I18n.t('COUPLED_BANK_TRANSACTIONS') || 'Kopplade bankhändelser'} (${coupledBankTx.length})</h4>
+                            ${!isDeleted && !isLocked && linkedBankAccounts.length > 0 ? `
+                                <button type="button" class="btn btn-secondary btn-sm btn-attach-bank-tx">
+                                    <span>💳</span> ${I18n.t('COUPLE_BANK_TRANSACTIONS') || 'Koppla bankhändelser'}
+                                </button>
+                            ` : ''}
+                        </div>
+                        <div class="bank-tx-gallery">
+                            ${coupledBankTx.length > 0 ? bankTxHtml : `<p class="text-muted text-muted-sm">${I18n.t('NO_COUPLED_BANK_TRANSACTIONS') || 'Inga bankhändelser kopplade.'}</p>`}
+                        </div>
+                    </div>
+
                     <div class="transaction-attachments-section">
                         <div class="attachments-header">
                             <h4>📎 ${I18n.t('ATTACHMENTS')} (${txFiles.length})</h4>
+                            ${!isDeleted && !isLocked ? `
+                                <button type="button" class="btn btn-secondary btn-sm attach-unassigned-btn">
+                                    <span>📎</span> ${I18n.t('ATTACH_UNASSIGNED_RECEIPT')}
+                                </button>
+                            ` : ''}
                         </div>
                         <div class="attachment-gallery">
                             ${attachmentsHtml}
                         </div>
                         ${!isDeleted && !isLocked ? `
-                            <div class="attachment-actions-row">
-                                <div class="attachment-upload-box">
-                                    <span>➕ ${I18n.t('DROP_FILES_HERE')}</span>
-                                    <input type="file" class="attachment-file-input hidden" multiple accept="image/*,application/pdf" />
-                                </div>
-                                <button type="button" class="btn btn-secondary btn-sm attach-unassigned-btn">
-                                    <span>📎 ${I18n.t('ATTACH_UNASSIGNED_RECEIPT')}</span>
-                                </button>
+                            <div class="attachment-upload-box">
+                                <span>➕ ${I18n.t('DROP_FILES_HERE')}</span>
+                                <input type="file" class="attachment-file-input hidden" multiple accept="image/*,application/pdf" />
                             </div>
                         ` : ''}
                     </div>
@@ -359,11 +463,11 @@ export class TransactionPage extends PanelHandler {
                     }
                 };
 
-                if (thumbEl) thumbEl.addEventListener('click', openDownload);
-                if (nameEl) nameEl.addEventListener('click', openDownload);
+                if (thumbEl) thumbEl.addEventListener(HTTP_EVENT_CLICK, openDownload);
+                if (nameEl) nameEl.addEventListener(HTTP_EVENT_CLICK, openDownload);
 
                 if (deleteBtn) {
-                    deleteBtn.addEventListener('click', async (e) => {
+                    deleteBtn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
                         e.stopPropagation();
                         const confirmed = await showConfirmationDialog({
                             title: I18n.t('DETACH_FILE'),
@@ -387,6 +491,116 @@ export class TransactionPage extends PanelHandler {
                 }
             });
 
+            // Bind bank transaction detach events
+            const bankDetachBtns = detailCell.querySelectorAll('.bank-tx-detach-btn');
+            bankDetachBtns.forEach(btn => {
+                btn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
+                    e.stopPropagation();
+                    const row = btn.closest('tr');
+                    if (!row) return;
+                    const accountId = Number(row.getAttribute('data-account-id') ?? 0);
+                    const txId = Number(row.getAttribute('data-tx-id') ?? 0);
+                    if (!txId) return;
+
+                    const confirmed = await showConfirmationDialog({
+                        title: I18n.t('DETACH_BANK_TRANSACTION') || 'Ta bort koppling',
+                        message: I18n.t('CONFIRM_DETACH_BANK_TRANSACTION') || 'Är du säker på att du vill ta bort kopplingen till denna bankhändelse?',
+                        confirmText: I18n.t('DETACH_BANK_TRANSACTION') || 'Ta bort koppling',
+                        cancelText: I18n.t('CANCEL')
+                    });
+                    if (!confirmed) return;
+
+                    try {
+                        await bankingManager.unreconcile(accountId, [txId]);
+                        await this.renderReadOnlyDetail(detailCell, transaction, isDeleted);
+                    } catch (err: any) {
+                        console.error("Failed to detach bank transaction:", err);
+                        alert(err?.message || I18n.t('ERROR_SAVE_FAILED'));
+                    }
+                });
+            });
+
+            // Bind single bank transaction attach button
+            const attachBankBtn = detailCell.querySelector('.btn-attach-bank-tx') as HTMLButtonElement | null;
+            if (attachBankBtn) {
+                attachBankBtn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
+                    e.stopPropagation();
+                    const targets = linkedBankAccounts.map(acc => {
+                        const val = transactionColumns[acc.accountingAccountNumber!];
+                        const targetAmount = typeof val === 'number' ? val : (val as any)?.toNumber() || 0;
+                        return {
+                            bankAccount: acc,
+                            targetAmount,
+                        };
+                    });
+
+                    await showAttachBankTransactionsModal({
+                        bankingManager,
+                        targets,
+                        existingSelected: coupledBankTx,
+                        onConfirm: async (selectedList) => {
+                            const txId = transaction.transactionId!;
+
+                            // Group selected by accountId
+                            const newSelectedByAccount = new Map<number, number[]>();
+                            for (const item of selectedList) {
+                                const accId = item.accountId ?? 0;
+                                const list = newSelectedByAccount.get(accId) || [];
+                                if (item.transaction.transactionId != null) {
+                                    list.push(item.transaction.transactionId);
+                                }
+                                newSelectedByAccount.set(accId, list);
+                            }
+
+                            // Group previous by accountId
+                            const prevSelectedByAccount = new Map<number, number[]>();
+                            for (const item of coupledBankTx) {
+                                const accId = item.accountId ?? 0;
+                                const list = prevSelectedByAccount.get(accId) || [];
+                                if (item.transaction.transactionId != null) {
+                                    list.push(item.transaction.transactionId);
+                                }
+                                prevSelectedByAccount.set(accId, list);
+                            }
+
+                            const allInvolvedAccountIds = new Set<number>([
+                                ...Array.from(newSelectedByAccount.keys()),
+                                ...Array.from(prevSelectedByAccount.keys()),
+                                ...linkedBankAccounts.map(a => a.accountId ?? 0)
+                            ]);
+
+                            for (const accId of allInvolvedAccountIds) {
+                                const newIds = newSelectedByAccount.get(accId) || [];
+                                const prevIds = prevSelectedByAccount.get(accId) || [];
+                                const newIdSet = new Set(newIds);
+                                const prevIdSet = new Set(prevIds);
+
+                                const toReconcile = newIds.filter(id => !prevIdSet.has(id));
+                                const toUnreconcile = prevIds.filter(id => !newIdSet.has(id));
+
+                                if (toUnreconcile.length > 0) {
+                                    try {
+                                        await bankingManager.unreconcile(accId, toUnreconcile);
+                                    } catch (err) {
+                                        console.error("Failed to unreconcile bank transactions:", err);
+                                    }
+                                }
+
+                                if (toReconcile.length > 0) {
+                                    try {
+                                        await bankingManager.reconcile(accId, toReconcile, [txId]);
+                                    } catch (err) {
+                                        console.error("Failed to reconcile bank transactions:", err);
+                                    }
+                                }
+                            }
+
+                            await this.renderReadOnlyDetail(detailCell, transaction, isDeleted);
+                        }
+                    });
+                });
+            }
+
             // Bind attachment uploader and unassigned selector
             if (!isDeleted && !isLocked) {
                 const uploadBox = detailCell.querySelector('.attachment-upload-box') as HTMLElement | null;
@@ -397,7 +611,7 @@ export class TransactionPage extends PanelHandler {
                     const txId = transaction.transactionId;
 
                     if (attachUnassignedBtn) {
-                        attachUnassignedBtn.addEventListener('click', async (e) => {
+                        attachUnassignedBtn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
                             e.stopPropagation();
                             await showUnassignedFilesModal(filesManager, async (fileId) => {
                                 await filesManager.setFileReference(fileId, {
@@ -429,7 +643,7 @@ export class TransactionPage extends PanelHandler {
                             await this.renderReadOnlyDetail(detailCell, transaction, isDeleted);
                         };
 
-                        uploadBox.addEventListener('click', (e) => {
+                        uploadBox.addEventListener(HTTP_EVENT_CLICK, (e) => {
                             e.stopPropagation();
                             fileInput.click();
                         });
@@ -468,7 +682,7 @@ export class TransactionPage extends PanelHandler {
                 const deleteBtn = detailCell.querySelector('.tx-delete-btn') as HTMLButtonElement | null;
 
                 if (deleteBtn) {
-                    deleteBtn.addEventListener('click', async (e) => {
+                    deleteBtn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
                         e.stopPropagation();
                         const confirmed = await showConfirmationDialog({
                             title: I18n.t('DELETE_TRANSACTION_CONFIRM_TITLE'),
@@ -489,7 +703,7 @@ export class TransactionPage extends PanelHandler {
                 }
 
                 if (editBtn) {
-                    editBtn.addEventListener('click', async (e) => {
+                    editBtn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
                         e.stopPropagation();
                         await this.startEditingTransaction(detailCell, transaction, isDeleted);
                     });
@@ -499,6 +713,30 @@ export class TransactionPage extends PanelHandler {
             console.error("Failed to load transaction details:", error);
             detailCell.innerHTML = `<div class="transaction-detail-container error"><p>Kunde inte ladda detaljer.</p></div>`;
         }
+    }
+
+    private hasAccountingChanges(draft: TransactionDraft, orig: accounting.ITransactionRowProto): boolean {
+        if (draft.getDateId() !== (orig.dateId ?? 0)) return true;
+        if ((draft.description ?? '').trim() !== (orig.description ?? '').trim()) return true;
+
+        const draftCols = draft.toColumnsMap();
+        const origCols = orig.columns || {};
+        const draftKeys = Object.keys(draftCols);
+        const origKeys = Object.keys(origCols).filter(k => {
+            const v = origCols[Number(k)];
+            const num = typeof v === 'number' ? v : (v as any)?.toNumber() || 0;
+            return num !== 0;
+        });
+
+        if (draftKeys.length !== origKeys.length) return true;
+        for (const k of draftKeys) {
+            const numKey = Number(k);
+            const draftVal = draftCols[numKey] || 0;
+            const origValRaw = origCols[numKey];
+            const origVal = typeof origValRaw === 'number' ? origValRaw : (origValRaw as any)?.toNumber() || 0;
+            if (draftVal !== origVal) return true;
+        }
+        return false;
     }
 
     private async startEditingTransaction(
@@ -512,12 +750,20 @@ export class TransactionPage extends PanelHandler {
         }
 
         const draft = TransactionDraft.fromProto(transaction);
+        const accountingManager = this.accountingManager;
+        const bankingManager = this.accountingManager.companyManager.getBankingManager();
+
+        // Load existing coupled bank transactions for this transaction
+        const existingLinked = transaction.transactionId
+            ? await bankingManager.getBankTransactionsForAccountingTransaction(transaction.transactionId)
+            : [];
+        draft.attachedBankTransactions = existingLinked;
+
         detailCell.innerHTML = '';
         const editorContainer = document.createElement('div');
         editorContainer.className = 'tx-inline-editor-container';
         detailCell.appendChild(editorContainer);
 
-        const accountingManager = this.accountingManager;
         const editor = new TransactionEditor(
             accountingManager,
             draft,
@@ -528,16 +774,66 @@ export class TransactionPage extends PanelHandler {
                 saveButtonTextKey: 'SAVE',
                 renderFooter: true,
                 allowCancel: true,
-                beforeCommit: async () => {
-                    return await showConfirmationDialog({
-                        title: I18n.t('EDIT_TRANSACTION_CONFIRM_TITLE'),
-                        message: I18n.t('EDIT_TRANSACTION_CONFIRM_MESSAGE'),
-                        confirmText: I18n.t('EDIT_TRANSACTION_CONFIRM_BUTTON'),
-                        cancelText: I18n.t('CANCEL')
-                    });
+                beforeCommit: async (savedDraft) => {
+                    if (this.hasAccountingChanges(savedDraft, transaction)) {
+                        return await showConfirmationDialog({
+                            title: I18n.t('EDIT_TRANSACTION_CONFIRM_TITLE'),
+                            message: I18n.t('EDIT_TRANSACTION_CONFIRM_MESSAGE'),
+                            confirmText: I18n.t('EDIT_TRANSACTION_CONFIRM_BUTTON'),
+                            cancelText: I18n.t('CANCEL')
+                        });
+                    }
+                    return true;
                 },
                 onSave: async (savedDraft) => {
-                    await accountingManager.updateTransaction(transaction.transactionId!, savedDraft);
+                    let txId = transaction.transactionId!;
+                    const hasAccChanges = this.hasAccountingChanges(savedDraft, transaction);
+                    if (hasAccChanges) {
+                        const updatedRow = await accountingManager.updateTransaction(transaction.transactionId!, savedDraft);
+                        txId = updatedRow?.transactionId || transaction.transactionId!;
+                    }
+
+                    // Handle unreconciling any previously linked transactions that were removed
+                    const currentIds = new Set(savedDraft.attachedBankTransactions.map(t => t.transaction.transactionId).filter(id => id != null));
+                    const toUnlinkByAccount = new Map<number, number[]>();
+                    for (const prev of existingLinked) {
+                        if (prev.transaction.transactionId != null && !currentIds.has(prev.transaction.transactionId)) {
+                            const accId = prev.accountId ?? 0;
+                            const list = toUnlinkByAccount.get(accId) || [];
+                            list.push(prev.transaction.transactionId);
+                            toUnlinkByAccount.set(accId, list);
+                        }
+                    }
+                    for (const [accId, txIds] of toUnlinkByAccount.entries()) {
+                        if (txIds.length > 0) {
+                            try {
+                                await bankingManager.unreconcile(accId, txIds);
+                            } catch (unreconcileErr) {
+                                console.error("Failed to unreconcile bank transactions:", unreconcileErr);
+                            }
+                        }
+                    }
+
+                    // Handle reconciling current linked transactions
+                    const toLinkByAccount = new Map<number, number[]>();
+                    for (const curr of savedDraft.attachedBankTransactions) {
+                        if (curr.transaction.transactionId != null) {
+                            const accId = curr.accountId ?? 0;
+                            const list = toLinkByAccount.get(accId) || [];
+                            list.push(curr.transaction.transactionId);
+                            toLinkByAccount.set(accId, list);
+                        }
+                    }
+                    for (const [accId, txIds] of toLinkByAccount.entries()) {
+                        if (txIds.length > 0) {
+                            try {
+                                await bankingManager.reconcile(accId, txIds, [txId]);
+                            } catch (reconcileErr) {
+                                console.error("Failed to reconcile bank transactions:", reconcileErr);
+                            }
+                        }
+                    }
+
                     await this.refresh();
                 },
                 onCancel: () => {

@@ -2,7 +2,7 @@ import { AuthManager } from "./core/auth.js";
 import { I18n } from "./core/i18n.js";
 import { fetchSignedUrlData } from "./core/utils.js";
 import { files } from "./proto/compiled_proto.js";
-import { getAuthBearerString, getCompanyApiPath, HEADER_AUTHORIZATION } from "./core/common.js";
+import { getAuthBearerString, getCompanyApiPath, HEADER_AUTHORIZATION, HTTP_EVENT_CLICK } from "./core/common.js";
 
 async function initViewer() {
     const loaderEl = document.getElementById('viewfile-loader');
@@ -176,7 +176,7 @@ async function initViewer() {
 
                 const fallbackBtn = fallbackCard.querySelector('#fallback-download-btn');
                 if (fallbackBtn) {
-                    fallbackBtn.addEventListener('click', () => {
+                    fallbackBtn.addEventListener(HTTP_EVENT_CLICK, () => {
                         const a = document.createElement('a');
                         a.href = blobUrl;
                         a.download = fileName;

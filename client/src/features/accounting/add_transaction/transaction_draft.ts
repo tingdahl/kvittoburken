@@ -1,4 +1,4 @@
-import { accounting, files } from "../../../proto/compiled_proto.js";
+import { accounting, files, banking } from "../../../proto/compiled_proto.js";
 
 export interface AccountMutation {
     id: string;
@@ -7,12 +7,20 @@ export interface AccountMutation {
     credit: number;  // in integer ören / cents (positive)
 }
 
+export interface AttachedBankTransaction {
+    accountId: number;
+    accountName: string;
+    bankName: string;
+    transaction: banking.IBankTransactionProto;
+}
+
 export class TransactionDraft {
     public date: string; // YYYY-MM-DD
     public description: string;
     public mutations: AccountMutation[];
     public pendingFiles: File[] = [];
     public attachedUnassignedFiles: files.IFileMetadataProto[] = [];
+    public attachedBankTransactions: AttachedBankTransaction[] = [];
 
     constructor() {
         const today = new Date();
@@ -24,6 +32,7 @@ export class TransactionDraft {
         ];
         this.pendingFiles = [];
         this.attachedUnassignedFiles = [];
+        this.attachedBankTransactions = [];
     }
 
     reset(): void {
@@ -36,6 +45,7 @@ export class TransactionDraft {
         ];
         this.pendingFiles = [];
         this.attachedUnassignedFiles = [];
+        this.attachedBankTransactions = [];
     }
 
     get totalDebit(): number {
@@ -81,6 +91,10 @@ export class TransactionDraft {
         copy.mutations = this.mutations.map(m => ({ ...m }));
         copy.pendingFiles = [...this.pendingFiles];
         copy.attachedUnassignedFiles = [...this.attachedUnassignedFiles];
+        copy.attachedBankTransactions = this.attachedBankTransactions.map(t => ({
+            ...t,
+            transaction: { ...t.transaction },
+        }));
         return copy;
     }
 

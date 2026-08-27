@@ -16,6 +16,9 @@ export const CONTENT_TYPE_OCTET_STREAM = 'application/octet-stream' as const;
 
 export const HTTP_STATUS_UNPROCESSABLE_ENTITY = 422 as const;
 
+export const HTTP_EVENT_CLICK = 'click' as const;
+
+
 export const API_BASE_PATH = '/api/v1' as const;
 export const API_COMPANIES_PATH = '/api/v1/companies' as const;
 

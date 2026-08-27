@@ -7,6 +7,7 @@ import { BankStatementInterpreter, matchBankAccount, ParsedBankStatement } from 
 import { thumbnailToDataUrl } from "./thumbnail_utils.js";
 import { showConfirmationDialog, dateStringFromDateNumber, getCurrencyString } from "../../core/utils.js";
 import { files } from "../../proto/compiled_proto.js";
+import { HTTP_EVENT_CLICK } from "../../core/common.js";
 
 /**
  * Inbox Page with Two Subsections:
@@ -165,7 +166,7 @@ export class InboxPage extends PanelHandler {
             if (textEl) textEl.textContent = I18n.t('UPLOAD_TO_INBOX');
         };
 
-        dropzone.addEventListener('click', () => {
+        dropzone.addEventListener(HTTP_EVENT_CLICK, () => {
             fileInput.click();
         });
 
@@ -244,7 +245,7 @@ export class InboxPage extends PanelHandler {
         }
 
         if (deleteSelectedBtn) {
-            deleteSelectedBtn.addEventListener('click', async () => {
+            deleteSelectedBtn.addEventListener(HTTP_EVENT_CLICK, async () => {
                 const count = this.selectedBankTxKeys.size;
                 if (count === 0) return;
 
@@ -284,7 +285,7 @@ export class InboxPage extends PanelHandler {
             });
         }
 
-        readBtn.addEventListener('click', async () => {
+        readBtn.addEventListener(HTTP_EVENT_CLICK, async () => {
             try {
                 const accounts = await this.bankingManager.getAccounts();
                 if (!accounts || accounts.length === 0) {
@@ -618,7 +619,7 @@ export class InboxPage extends PanelHandler {
             // Bind delete single transaction handlers
             const deleteButtons = container.querySelectorAll('.btn-delete-bank-tx');
             deleteButtons.forEach(btn => {
-                btn.addEventListener('click', async (e) => {
+                btn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
                     const row = (e.target as HTMLElement).closest('tr');
                     if (!row) return;
 

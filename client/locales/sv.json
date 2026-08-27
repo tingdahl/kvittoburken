@@ -310,5 +310,12 @@
     "YEAR": "År",
     "REFRESH": "Uppdatera",
     "DOWNLOAD": "Ladda ner",
-    "EXPORT_SIE": "Exportera SIE"
+    "EXPORT_SIE": "Exportera SIE",
+    "EXPORT_DOCUMENTS": "Exportera underlag",
+    "EXPORT_DOCUMENTS_TITLE": "Exportera verifikationsunderlag",
+    "EXPORT_DOCUMENTS_PROGRESS": "Hanterar fil {current} av {total}",
+    "EXPORT_DOCUMENTS_PART": "Del {part}",
+    "EXPORT_DOCUMENTS_NO_FILES": "Inga underlag hittades för det valda året.",
+    "EXPORT_DOCUMENTS_COMPLETE": "Klart! ZIP-arkivet har laddats ner.",
+    "EXPORT_DOCUMENTS_COMPLETE_MULTI": "Klart! {count} st ZIP-arkiv har laddats ner."
 }

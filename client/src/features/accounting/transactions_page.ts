@@ -10,6 +10,7 @@ import { showUnassignedFilesModal } from "../files/unassigned_files_modal.js";
 import { showAttachBankTransactionsModal } from "../banking/attach_bank_transactions_modal.js";
 import { HTTP_EVENT_CLICK } from "../../core/common.js";
 import { SieHandler } from "./sie.js";
+import { ExportDocumentsModal } from "./export_documents_modal.js";
 
 export class TransactionPage extends PanelHandler {
     private accountingManager: AccountingManager;
@@ -53,6 +54,11 @@ export class TransactionPage extends PanelHandler {
         if (exportSieBtn) {
             exportSieBtn.addEventListener(HTTP_EVENT_CLICK, () => this.exportSie());
         }
+
+        const exportDocsBtn = document.getElementById('export-documents-button');
+        if (exportDocsBtn) {
+            exportDocsBtn.addEventListener(HTTP_EVENT_CLICK, () => this.exportDocuments());
+        }
     }
 
     async exportSie(): Promise<void> {
@@ -64,6 +70,11 @@ export class TransactionPage extends PanelHandler {
         } catch (err) {
             console.error("Failed to export SIE4:", err);
         }
+    }
+
+    async exportDocuments(): Promise<void> {
+        const selectedYear = Number.parseInt(this.yearSelect?.value || '0', 10);
+        await ExportDocumentsModal.startExport(this.accountingManager, isNaN(selectedYear) ? 0 : selectedYear);
     }
 
 

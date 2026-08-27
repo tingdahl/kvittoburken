@@ -9,6 +9,7 @@ import { thumbnailToDataUrl } from "../files/thumbnail_utils.js";
 import { showUnassignedFilesModal } from "../files/unassigned_files_modal.js";
 import { showAttachBankTransactionsModal } from "../banking/attach_bank_transactions_modal.js";
 import { HTTP_EVENT_CLICK } from "../../core/common.js";
+import { SieHandler } from "./sie.js";
 
 export class TransactionPage extends PanelHandler {
     private accountingManager: AccountingManager;
@@ -46,6 +47,22 @@ export class TransactionPage extends PanelHandler {
                     this.pageManager.showPanel('add-transaction-panel');
                 }
             });
+        }
+
+        const exportSieBtn = document.getElementById('export-sie-button');
+        if (exportSieBtn) {
+            exportSieBtn.addEventListener(HTTP_EVENT_CLICK, () => this.exportSie());
+        }
+    }
+
+    async exportSie(): Promise<void> {
+        try {
+            const accountingData = await this.accountingManager.getAccounting(false);
+            const companyDetails = this.accountingManager.companyManager.getCompanyDetails();
+            const selectedYear = Number.parseInt(this.yearSelect?.value || '0', 10);
+            SieHandler.exportAndDownload(accountingData, companyDetails, isNaN(selectedYear) ? 0 : selectedYear);
+        } catch (err) {
+            console.error("Failed to export SIE4:", err);
         }
     }
 

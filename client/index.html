@@ -100,9 +100,14 @@
         <div id="transactions-panel" class="hidden">
             <div class="panel-header-row">
                 <h1 data-i18n="TRANSACTIONS">Transactions</h1>
-                <button type="button" id="create-transaction-button" class="btn btn-primary">
-                    <span class="btn-icon">+</span> <span data-i18n="ADD_TRANSACTION">Add Transaction</span>
-                </button>
+                <div class="panel-header-actions">
+                    <button type="button" id="export-sie-button" class="btn btn-secondary">
+                        <span class="btn-icon">⬇</span> <span data-i18n="EXPORT_SIE">Exportera SIE</span>
+                    </button>
+                    <button type="button" id="create-transaction-button" class="btn btn-primary">
+                        <span class="btn-icon">+</span> <span data-i18n="ADD_TRANSACTION">Add Transaction</span>
+                    </button>
+                </div>
             </div>
             <div class="transactions-controls">
                 <select id="transactions-year-select-dropdown"></select>

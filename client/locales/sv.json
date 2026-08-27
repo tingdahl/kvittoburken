@@ -309,5 +309,6 @@
     "AUDIT_ACTION_USER_ROLE_SET": "Ändra användarbehörighet",
     "YEAR": "År",
     "REFRESH": "Uppdatera",
-    "DOWNLOAD": "Ladda ner"
+    "DOWNLOAD": "Ladda ner",
+    "EXPORT_SIE": "Exportera SIE"
 }

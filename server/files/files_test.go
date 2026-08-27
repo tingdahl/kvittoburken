@@ -273,3 +273,59 @@ func TestFilesMaintenance(t *testing.T) {
 		t.Errorf("Old orphan raw file (>48h) still exists in storage")
 	}
 }
+
+func TestFilesClient_OnAccountingTransactionHooks(t *testing.T) {
+	mockStore := newMockFilesStorage()
+	storage.SetStorageConstructor(func() (storage.StorageClient, error) {
+		return mockStore, nil
+	})
+
+	ctx := context.Background()
+	companyId := "comp-hooks-test"
+
+	client, err := CreateFilesClient(ctx, companyId)
+	if err != nil {
+		t.Fatalf("CreateFilesClient failed: %v", err)
+	}
+
+	userId := []byte("user-test")
+
+	// 1. Add file referencing transaction 20260001
+	file1, _ := client.AddFile(ctx, &FileMetadataProto{
+		Name:      "Receipt1.jpg",
+		Reference: &FileReferenceProto{Type: ReferenceType_TRANSACTION, Id: 20260001},
+	}, userId)
+
+	// 2. Add unassigned file
+	file2, _ := client.AddFile(ctx, &FileMetadataProto{
+		Name:      "Unassigned.jpg",
+		Reference: &FileReferenceProto{Type: ReferenceType_UNASSIGNED, Id: 0},
+	}, userId)
+
+	// Test Update: 20260001 -> 20260002
+	err = client.OnAccountingTransactionUpdated(ctx, 20260001, 20260002, userId)
+	if err != nil {
+		t.Fatalf("OnAccountingTransactionUpdated failed: %v", err)
+	}
+
+	f1 := client.GetFile(file1.FileId)
+	if f1.Reference.Type != ReferenceType_TRANSACTION || f1.Reference.Id != 20260002 {
+		t.Errorf("Expected file1 reference to update to 20260002, got %+v", f1.Reference)
+	}
+
+	f2 := client.GetFile(file2.FileId)
+	if f2.Reference.Type != ReferenceType_UNASSIGNED || f2.Reference.Id != 0 {
+		t.Errorf("Expected file2 reference to remain unassigned, got %+v", f2.Reference)
+	}
+
+	// Test Delete / Unassign (newTxId = 0)
+	err = client.OnAccountingTransactionUpdated(ctx, 20260002, 0, userId)
+	if err != nil {
+		t.Fatalf("OnAccountingTransactionUpdated failed for delete: %v", err)
+	}
+
+	f1Deleted := client.GetFile(file1.FileId)
+	if f1Deleted.Reference.Type != ReferenceType_UNASSIGNED || f1Deleted.Reference.Id != 0 {
+		t.Errorf("Expected file1 to become unassigned on delete, got %+v", f1Deleted.Reference)
+	}
+}

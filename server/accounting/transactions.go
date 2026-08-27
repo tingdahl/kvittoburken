@@ -2,13 +2,45 @@ package accounting
 
 import (
 	"context"
+	"log/slog"
 	"strconv"
+	"sync"
 	"time"
 
 	"bokforing/i18n"
 
 	"google.golang.org/protobuf/proto"
 )
+
+// TransactionMutationListener is invoked when an accounting transaction is cancelled or replaced.
+// When an existing transaction (oldTxId) is replaced with a new transaction, newTx contains the new row.
+// When a transaction is deleted (cancelled without replacement), newTx is nil.
+type TransactionMutationListener func(ctx context.Context, companyId string, oldTxId int32, newTx *TransactionRowProto, accountingDoc *AccountingClient, userId string) error
+
+var (
+	mutationListenersMu sync.RWMutex
+	mutationListeners   []TransactionMutationListener
+)
+
+// RegisterTransactionMutationListener registers a listener hook for transaction cancellation and replacement events.
+func RegisterTransactionMutationListener(listener TransactionMutationListener) {
+	mutationListenersMu.Lock()
+	defer mutationListenersMu.Unlock()
+	mutationListeners = append(mutationListeners, listener)
+}
+
+func (a *AccountingClient) notifyTransactionMutated(ctx context.Context, oldTxId int32, newTx *TransactionRowProto, userId string) {
+	mutationListenersMu.RLock()
+	listeners := make([]TransactionMutationListener, len(mutationListeners))
+	copy(listeners, mutationListeners)
+	mutationListenersMu.RUnlock()
+
+	for _, listener := range listeners {
+		if err := listener(ctx, a.companyId, oldTxId, newTx, a, userId); err != nil {
+			slog.Error("TransactionMutationListener error", "companyId", a.companyId, "oldTxId", oldTxId, "error", err)
+		}
+	}
+}
 
 type Transaction struct {
 	rowProto *TransactionRowProto
@@ -254,12 +286,13 @@ func (a *AccountingClient) UpdateTransaction(ctx context.Context, draft *Transac
 	if err != nil {
 		return nil, err
 	}
+	a.notifyTransactionMutated(ctx, draft.TransactionId, savedRow, userId)
 	return savedRow, nil
 }
 
 // DeleteTransaction cancels a transaction by adding a reversal cancellation transaction.
 func (a *AccountingClient) DeleteTransaction(ctx context.Context, transactionId int32, userId string) error {
-	return a.Update(ctx, func(msg proto.Message) error {
+	err := a.Update(ctx, func(msg proto.Message) error {
 		doc := msg.(*AccountingProto)
 
 		var existingRow *TransactionRowProto
@@ -312,6 +345,11 @@ func (a *AccountingClient) DeleteTransaction(ctx context.Context, transactionId 
 
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	a.notifyTransactionMutated(ctx, transactionId, nil, userId)
+	return nil
 }
 
 // areColumnsEqual compares two column maps ignoring zero-value entries.

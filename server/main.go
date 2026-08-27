@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"os"
 
+	"bokforing/banking"
 	"bokforing/common"
 	"bokforing/companies"
+	"bokforing/files"
 	"bokforing/observability"
 	"bokforing/publicclouds/gcp"
 	"bokforing/publicclouds/scaleway"
@@ -85,6 +87,8 @@ func main() {
 
 	companies.Init()
 	users.Init()
+	files.Init()
+	banking.Init()
 
 	port := os.Getenv(EnvPort)
 	if port == "" {

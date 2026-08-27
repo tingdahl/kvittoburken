@@ -8,8 +8,10 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"bokforing/accounting"
 	"bokforing/docstore"
 	"bokforing/storage"
 
@@ -19,6 +21,29 @@ import (
 var (
 	ErrFileNotFound = errors.New("file not found")
 )
+
+var initOnce sync.Once
+
+// Init registers files domain listeners with the accounting module.
+func Init() {
+	initOnce.Do(func() {
+		accounting.RegisterTransactionMutationListener(func(ctx context.Context, companyId string, oldTxId int32, newTx *accounting.TransactionRowProto, accountingDoc *accounting.AccountingClient, userId string) error {
+			fc, err := CreateFilesClient(ctx, companyId)
+			if err != nil {
+				return err
+			}
+			var newTxId int32
+			if newTx != nil {
+				newTxId = newTx.TransactionId
+			}
+			return fc.OnAccountingTransactionUpdated(ctx, oldTxId, newTxId, []byte(userId))
+		})
+	})
+}
+
+func init() {
+	Init()
+}
 
 func FilesCatalogObjectName(companyId string) string {
 	return fmt.Sprintf("companies/%s/files.pb.br", companyId)
@@ -177,6 +202,32 @@ func (f *FilesClient) RemoveFile(ctx context.Context, fileId int32) (*FileMetada
 		return nil
 	})
 	return removed, err
+}
+
+// OnAccountingTransactionUpdated re-points files referencing oldTxId to newTxId, or unassigns them if newTxId <= 0 (deleted).
+func (f *FilesClient) OnAccountingTransactionUpdated(ctx context.Context, oldTxId int32, newTxId int32, userId []byte) error {
+	if oldTxId <= 0 || oldTxId == newTxId {
+		return nil
+	}
+	return f.Update(ctx, func(msg proto.Message) error {
+		doc := msg.(*FilesCatalogProto)
+		now := time.Now().UnixMilli()
+		for _, file := range doc.Files {
+			if file.Reference != nil && file.Reference.Type == ReferenceType_TRANSACTION && file.Reference.Id == oldTxId {
+				if newTxId > 0 {
+					file.Reference.Id = newTxId
+				} else {
+					file.Reference = &FileReferenceProto{
+						Type: ReferenceType_UNASSIGNED,
+						Id:   0,
+					}
+				}
+				file.UpdatedAtUnixMs = now
+				file.ModifiedBy = userId
+			}
+		}
+		return nil
+	})
 }
 
 const DefaultOrphanMinAge = 48 * time.Hour

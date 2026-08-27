@@ -13,8 +13,10 @@ import (
 	"testing"
 
 	"bokforing/accounting"
+	"bokforing/banking"
 	"bokforing/common"
 	"bokforing/companies"
+	"bokforing/files"
 	"bokforing/storage"
 	"bokforing/users"
 
@@ -464,6 +466,27 @@ func TestHandleUpdateTransaction(t *testing.T) {
 		t.Fatalf("Expected 201 Created, got %d", rrCreate.Code)
 	}
 
+	// Attach a file to 20260001
+	filesClient, _ := files.CreateFilesClient(context.Background(), compIDStr)
+	attachedFile, _ := filesClient.AddFile(context.Background(), &files.FileMetadataProto{
+		Name:      "Receipt.jpg",
+		Reference: &files.FileReferenceProto{Type: files.ReferenceType_TRANSACTION, Id: 20260001},
+	}, []byte(adminUser.ID))
+
+	// Add a bank account and bank transaction linked to 20260001
+	bankingClient, _ := banking.CreateBankingClient(context.Background(), compIDStr)
+	bankAcc, _ := bankingClient.AddAccount(context.Background(), &banking.BankAccountProto{
+		BankName:                "Handelsbanken",
+		AccountingAccountNumber: 1930,
+	}, "SEK", adminUser.ID)
+	_, _ = bankingClient.AddTransactions(context.Background(), bankAcc.AccountId, []*banking.BankTransactionProto{
+		{
+			TransactionId:  1,
+			Amount:         -50000,
+			TransactionIds: []int32{20260001},
+		},
+	}, adminUser.ID)
+
 	// 1. Successful metadata update (Title / Description)
 	metaUpdateDraft := &accounting.TransactionRowProto{
 		DateId:      20260820,
@@ -492,14 +515,21 @@ func TestHandleUpdateTransaction(t *testing.T) {
 		t.Errorf("Expected ModifiedBy %s, got %s", adminUser.ID, string(respMeta.ModifiedBy))
 	}
 
-	// 2. Successful financial update (creates cancel + new row)
+	// Verify bank transaction is still linked to [20260001] after metadata update
+	_ = bankingClient.UpdateFromStorage()
+	bAccMeta := bankingClient.GetAccount(bankAcc.AccountId)
+	if len(bAccMeta.Transactions[0].TransactionIds) != 1 || bAccMeta.Transactions[0].TransactionIds[0] != 20260001 {
+		t.Errorf("Expected bank transaction to still point to [20260001], got %+v", bAccMeta.Transactions[0].TransactionIds)
+	}
+
+	// 2. Successful financial/date update with same amounts (creates cancel + new row 20260003)
 	finUpdateDraft := &accounting.TransactionRowProto{
 		DateId:      20260821,
 		Title:       "Financial Updated Title",
-		Description: "Ändrade belopp",
+		Description: "Nytt datum samma belopp",
 		Columns: map[int32]int64{
-			1930: -60000,
-			6110: 60000,
+			1930: -50000,
+			6110: 50000,
 		},
 	}
 	finPayload, _ := proto.Marshal(finUpdateDraft)
@@ -516,8 +546,56 @@ func TestHandleUpdateTransaction(t *testing.T) {
 	if respFin.TransactionId != 20260003 {
 		t.Errorf("Expected new transaction ID 20260003, got %d", respFin.TransactionId)
 	}
-	if respFin.Columns[1930] != -60000 {
-		t.Errorf("Expected updated column 1930=-60000, got %d", respFin.Columns[1930])
+	if respFin.Columns[1930] != -50000 {
+		t.Errorf("Expected updated column 1930=-50000, got %d", respFin.Columns[1930])
+	}
+
+	// Verify file is updated to 20260003
+	_ = filesClient.UpdateFromStorage()
+	fUpdated := filesClient.GetFile(attachedFile.FileId)
+	if fUpdated.Reference.Type != files.ReferenceType_TRANSACTION || fUpdated.Reference.Id != 20260003 {
+		t.Errorf("Expected file to point to new transaction 20260003, got %+v", fUpdated.Reference)
+	}
+
+	// Verify bank transaction (-50000) is updated to [20260003] because amounts match
+	_ = bankingClient.UpdateFromStorage()
+	bAccUpdated := bankingClient.GetAccount(bankAcc.AccountId)
+	if len(bAccUpdated.Transactions[0].TransactionIds) != 1 || bAccUpdated.Transactions[0].TransactionIds[0] != 20260003 {
+		t.Errorf("Expected bank transaction to point to [20260003], got %+v", bAccUpdated.Transactions[0].TransactionIds)
+	}
+
+	// Now update 20260003 to amount -70000 (creates cancel + new row 20260005)
+	finUpdateMismatch := &accounting.TransactionRowProto{
+		DateId:      20260822,
+		Title:       "Mismatch Amount",
+		Description: "Belopp stämmer inte med bank",
+		Columns: map[int32]int64{
+			1930: -70000,
+			6110: 70000,
+		},
+	}
+	mismatchPayload, _ := proto.Marshal(finUpdateMismatch)
+	reqUpdateMismatch := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/transaction/20260003", bytes.NewReader(mismatchPayload))
+	reqUpdateMismatch = reqUpdateMismatch.WithContext(users.WithUser(reqUpdateMismatch.Context(), adminUser))
+	rrUpdateMismatch := httptest.NewRecorder()
+	mux.ServeHTTP(rrUpdateMismatch, reqUpdateMismatch)
+
+	if rrUpdateMismatch.Code != http.StatusOK {
+		t.Fatalf("Expected 200 OK for financial update 2, got %d", rrUpdateMismatch.Code)
+	}
+
+	// Verify file is updated to 20260005
+	_ = filesClient.UpdateFromStorage()
+	fUpdated2 := filesClient.GetFile(attachedFile.FileId)
+	if fUpdated2.Reference.Type != files.ReferenceType_TRANSACTION || fUpdated2.Reference.Id != 20260005 {
+		t.Errorf("Expected file to point to new transaction 20260005, got %+v", fUpdated2.Reference)
+	}
+
+	// Verify bank transaction (-60000 != -70000) was DE-COUPLED (nil)
+	_ = bankingClient.UpdateFromStorage()
+	bAccMismatch := bankingClient.GetAccount(bankAcc.AccountId)
+	if len(bAccMismatch.Transactions[0].TransactionIds) != 0 {
+		t.Errorf("Expected bank transaction to be de-coupled on mismatch, got %+v", bAccMismatch.Transactions[0].TransactionIds)
 	}
 
 	// 3. Update Initial Balance (Transaction ID = 0)
@@ -544,7 +622,7 @@ func TestHandleUpdateTransaction(t *testing.T) {
 	}
 
 	// 4. Forbidden for reader
-	reqForbidden := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/transaction/20260003", bytes.NewReader(finPayload))
+	reqForbidden := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/transaction/20260005", bytes.NewReader(finPayload))
 	reqForbidden = reqForbidden.WithContext(users.WithUser(reqForbidden.Context(), readerUser))
 	rrForbidden := httptest.NewRecorder()
 	mux.ServeHTTP(rrForbidden, reqForbidden)
@@ -604,6 +682,27 @@ func TestHandleDeleteTransaction(t *testing.T) {
 		t.Fatalf("Expected 201 Created, got %d", rrCreate.Code)
 	}
 
+	// Attach a file to 20260001
+	filesClient, _ := files.CreateFilesClient(context.Background(), compIDStr)
+	delFile, _ := filesClient.AddFile(context.Background(), &files.FileMetadataProto{
+		Name:      "DeleteReceipt.jpg",
+		Reference: &files.FileReferenceProto{Type: files.ReferenceType_TRANSACTION, Id: 20260001},
+	}, []byte(adminUser.ID))
+
+	// Link a bank transaction to 20260001
+	bankingClient, _ := banking.CreateBankingClient(context.Background(), compIDStr)
+	delBankAcc, _ := bankingClient.AddAccount(context.Background(), &banking.BankAccountProto{
+		BankName:                "Handelsbanken",
+		AccountingAccountNumber: 1930,
+	}, "SEK", adminUser.ID)
+	_, _ = bankingClient.AddTransactions(context.Background(), delBankAcc.AccountId, []*banking.BankTransactionProto{
+		{
+			TransactionId:  1,
+			Amount:         -50000,
+			TransactionIds: []int32{20260001},
+		},
+	}, adminUser.ID)
+
 	// 1. Successful deletion (cancellation verification generated)
 	reqDelete := httptest.NewRequest("DELETE", "/api/v1/companies/"+compIDStr+"/transaction/20260001", nil)
 	reqDelete = reqDelete.WithContext(users.WithUser(reqDelete.Context(), adminUser))
@@ -621,6 +720,20 @@ func TestHandleDeleteTransaction(t *testing.T) {
 	}
 	if all[1].TransactionId != 20260002 || all[1].CancelsTransactionId != 20260001 {
 		t.Errorf("Unexpected cancel row in docstore: %+v", all[1])
+	}
+
+	// Verify attached file was DE-COUPLED (UNASSIGNED)
+	_ = filesClient.UpdateFromStorage()
+	fDeleted := filesClient.GetFile(delFile.FileId)
+	if fDeleted.Reference.Type != files.ReferenceType_UNASSIGNED || fDeleted.Reference.Id != 0 {
+		t.Errorf("Expected file to be unassigned after transaction delete, got %+v", fDeleted.Reference)
+	}
+
+	// Verify bank transaction was DE-COUPLED (nil)
+	_ = bankingClient.UpdateFromStorage()
+	bAccDeleted := bankingClient.GetAccount(delBankAcc.AccountId)
+	if len(bAccDeleted.Transactions[0].TransactionIds) != 0 {
+		t.Errorf("Expected bank transaction to be de-coupled after transaction delete, got %+v", bAccDeleted.Transactions[0].TransactionIds)
 	}
 
 	// 2. Not Found error for non-existent transaction

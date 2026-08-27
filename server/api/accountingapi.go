@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"bokforing/accounting"
-	"bokforing/banking"
 	"bokforing/storage"
 	"bokforing/users"
 
@@ -188,11 +187,6 @@ func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Attempt to update banking reconciliation links asynchronously / safely
-	if bc, bErr := banking.CreateBankingClient(ctx, compid); bErr == nil {
-		_ = bc.OnAccountingTransactionUpdated(ctx, txID, savedRow, accountingDoc, userid)
-	}
-
 	w.Header().Set("Content-Type", "application/x-protobuf")
 	data, err := proto.Marshal(savedRow)
 	if err != nil {
@@ -234,11 +228,6 @@ func handleDeleteTransaction(w http.ResponseWriter, r *http.Request) {
 		slog.Error("Failed to delete transaction", "company_id", compid, "transaction_id", txID, "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
-	}
-
-	// Attempt to clear banking reconciliation links for deleted transaction
-	if bc, bErr := banking.CreateBankingClient(ctx, compid); bErr == nil {
-		_ = bc.OnAccountingTransactionDeleted(ctx, txID, userid)
 	}
 
 	w.WriteHeader(http.StatusOK)

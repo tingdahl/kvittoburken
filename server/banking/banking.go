@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"bokforing/accounting"
@@ -26,6 +27,25 @@ var (
 	ErrReconciliationAmountMismatch     = errors.New("reconciliation amounts do not match")
 	ErrMissingAccountingAccount         = errors.New("bank account is not linked to an accounting account")
 )
+
+var initOnce sync.Once
+
+// Init registers banking domain listeners with the accounting module.
+func Init() {
+	initOnce.Do(func() {
+		accounting.RegisterTransactionMutationListener(func(ctx context.Context, companyId string, oldTxId int32, newTx *accounting.TransactionRowProto, accountingDoc *accounting.AccountingClient, userId string) error {
+			bc, err := CreateBankingClient(ctx, companyId)
+			if err != nil {
+				return err
+			}
+			return bc.OnAccountingTransactionUpdated(ctx, oldTxId, newTx, accountingDoc, userId)
+		})
+	})
+}
+
+func init() {
+	Init()
+}
 
 func BankingCatalogObjectName(companyId string) string {
 	return fmt.Sprintf("companies/%s/banking.pb.br", companyId)
@@ -355,22 +375,69 @@ func (b *BankingClient) DeleteTransaction(ctx context.Context, accountId int32, 
 	})
 }
 
-// Reconcile performs atomic 1:1, 1:N, or N:1 reconciliation matching between bank transactions and accounting transactions.
+// ValidateReconciliation validates if a set of bank transactions can be reconciled with a set of accounting transactions.
+// It verifies cardinality (1:1, 1:N, N:1), accounting account validity, non-cancellation status, and strict amount equality.
+func ValidateReconciliation(
+	accountingAccountNumber int32,
+	bankTxs []*BankTransactionProto,
+	accountingTxIds []int32,
+	accountingDoc *accounting.AccountingClient,
+	newTx *accounting.TransactionRowProto,
+) error {
+	if len(bankTxs) == 0 || len(accountingTxIds) == 0 {
+		return errors.New("at least one bank transaction and one accounting transaction must be specified")
+	}
+
+	if accountingAccountNumber <= 0 {
+		return ErrMissingAccountingAccount
+	}
+
+	// Cardinality check: must be 1:1, 1:N, or N:1 (never N:M)
+	if len(bankTxs) > 1 && len(accountingTxIds) > 1 {
+		return ErrInvalidReconciliationCardinality
+	}
+
+	var totalBankAmount int64
+	for _, bTx := range bankTxs {
+		if bTx == nil {
+			return ErrTransactionNotFound
+		}
+		totalBankAmount += bTx.Amount
+	}
+
+	var totalAccountingAmount int64
+	for _, aTxId := range accountingTxIds {
+		var row *accounting.TransactionRowProto
+		if newTx != nil && aTxId == newTx.TransactionId {
+			row = newTx
+		} else if accountingDoc != nil {
+			row = accountingDoc.GetTransactionByID(aTxId)
+		}
+		if row == nil {
+			return accounting.ErrTransactionNotFound
+		}
+		if row.CancelsTransactionId > 0 {
+			return errors.New("cannot link a cancelled accounting transaction")
+		}
+
+		// In accounting.proto, debit is positive and credit is negative on columns[accNum]
+		totalAccountingAmount += row.Columns[accountingAccountNumber]
+	}
+
+	if totalBankAmount != totalAccountingAmount {
+		return fmt.Errorf("%w: bank total (%d) != accounting total (%d)", ErrReconciliationAmountMismatch, totalBankAmount, totalAccountingAmount)
+	}
+
+	return nil
+}
+
+// Reconcile links bank transactions to general ledger accounting transactions.
 func (b *BankingClient) Reconcile(
 	ctx context.Context,
 	req *ReconcileTransactionsRequestProto,
 	accountingDoc *accounting.AccountingClient,
 	userId string,
 ) error {
-	if len(req.BankTransactionIds) == 0 || len(req.AccountingTransactionIds) == 0 {
-		return errors.New("at least one bank transaction and one accounting transaction must be specified")
-	}
-
-	// Cardinality check: must be 1:1, 1:N, or N:1 (never N:M)
-	if len(req.BankTransactionIds) > 1 && len(req.AccountingTransactionIds) > 1 {
-		return ErrInvalidReconciliationCardinality
-	}
-
 	rawUserId := []byte(userId)
 
 	return b.Update(ctx, func(msg proto.Message) error {
@@ -387,50 +454,27 @@ func (b *BankingClient) Reconcile(
 			return ErrAccountNotFound
 		}
 
-		if targetAcc.AccountingAccountNumber <= 0 {
-			return ErrMissingAccountingAccount
-		}
-
-		// 1. Calculate sum of bank transactions
-		var totalBankAmount int64
 		bankTxMap := make(map[int32]*BankTransactionProto)
 		for _, tx := range targetAcc.Transactions {
 			bankTxMap[tx.TransactionId] = tx
 		}
 
+		var bankTxs []*BankTransactionProto
 		for _, bTxId := range req.BankTransactionIds {
 			bTx, exists := bankTxMap[bTxId]
 			if !exists {
 				return ErrTransactionNotFound
 			}
-			totalBankAmount += bTx.Amount
+			bankTxs = append(bankTxs, bTx)
 		}
 
-		// 2. Calculate sum of accounting transactions on linked BAS account
-		var totalAccountingAmount int64
-		for _, aTxId := range req.AccountingTransactionIds {
-			row := accountingDoc.GetTransactionByID(aTxId)
-			if row == nil {
-				return accounting.ErrTransactionNotFound
-			}
-			if row.CancelsTransactionId > 0 {
-				return errors.New("cannot link a cancelled accounting transaction")
-			}
-
-			// In accounting.proto, debit is positive and credit is negative on columns[accNum]
-			val := row.Columns[targetAcc.AccountingAccountNumber]
-			totalAccountingAmount += val
+		if err := ValidateReconciliation(targetAcc.AccountingAccountNumber, bankTxs, req.AccountingTransactionIds, accountingDoc, nil); err != nil {
+			return err
 		}
 
-		// 3. Verify amount equality
-		if totalBankAmount != totalAccountingAmount {
-			return fmt.Errorf("%w: bank total (%d) != accounting total (%d)", ErrReconciliationAmountMismatch, totalBankAmount, totalAccountingAmount)
-		}
-
-		// 4. Update links on bank transactions
+		// Update links on bank transactions
 		now := time.Now().UnixMilli()
-		for _, bTxId := range req.BankTransactionIds {
-			bTx := bankTxMap[bTxId]
+		for _, bTx := range bankTxs {
 			bTx.TransactionIds = req.AccountingTransactionIds
 			bTx.UpdatedAtUnixMs = now
 			bTx.ModifiedBy = rawUserId
@@ -485,7 +529,7 @@ func (b *BankingClient) Unreconcile(
 	})
 }
 
-// OnAccountingTransactionUpdated re-evaluates bank reconciliations when an accounting transaction is replaced.
+// OnAccountingTransactionUpdated re-evaluates bank reconciliations when an accounting transaction is replaced or cancelled.
 func (b *BankingClient) OnAccountingTransactionUpdated(
 	ctx context.Context,
 	oldTxId int32,
@@ -497,100 +541,59 @@ func (b *BankingClient) OnAccountingTransactionUpdated(
 	return b.Update(ctx, func(msg proto.Message) error {
 		doc := msg.(*BankingProto)
 		now := time.Now().UnixMilli()
-		modified := false
-
-		for _, acc := range doc.Accounts {
-			for _, bTx := range acc.Transactions {
-				hasOldTx := false
-				for _, linkedId := range bTx.TransactionIds {
-					if linkedId == oldTxId {
-						hasOldTx = true
-						break
-					}
-				}
-				if !hasOldTx {
-					continue
-				}
-
-				// Build proposed updated list of accounting IDs
-				var proposedIds []int32
-				for _, linkedId := range bTx.TransactionIds {
-					if linkedId == oldTxId {
-						if newTx != nil && newTx.TransactionId > 0 {
-							proposedIds = append(proposedIds, newTx.TransactionId)
-						}
-					} else {
-						proposedIds = append(proposedIds, linkedId)
-					}
-				}
-
-				// Validate if the match still balances
-				valid := false
-				if len(proposedIds) > 0 && acc.AccountingAccountNumber > 0 {
-					var totalAccountingAmount int64
-					allFound := true
-					for _, aTxId := range proposedIds {
-						var row *accounting.TransactionRowProto
-						if newTx != nil && aTxId == newTx.TransactionId {
-							row = newTx
-						} else {
-							row = accountingDoc.GetTransactionByID(aTxId)
-						}
-						if row == nil || row.CancelsTransactionId > 0 {
-							allFound = false
-							break
-						}
-						totalAccountingAmount += row.Columns[acc.AccountingAccountNumber]
-					}
-					if allFound && totalAccountingAmount == bTx.Amount {
-						valid = true
-					}
-				}
-
-				if valid {
-					bTx.TransactionIds = proposedIds
-				} else {
-					// Migration failed: unreconcile
-					bTx.TransactionIds = nil
-				}
-
-				bTx.UpdatedAtUnixMs = now
-				bTx.ModifiedBy = rawUserId
-				modified = true
-			}
-			if modified {
-				acc.UpdatedAtUnixMs = now
-				acc.ModifiedBy = rawUserId
-			}
-		}
-
-		return nil
-	})
-}
-
-// OnAccountingTransactionDeleted removes references to a deleted accounting transaction.
-func (b *BankingClient) OnAccountingTransactionDeleted(ctx context.Context, txId int32, userId string) error {
-	rawUserId := []byte(userId)
-	return b.Update(ctx, func(msg proto.Message) error {
-		doc := msg.(*BankingProto)
-		now := time.Now().UnixMilli()
 
 		for _, acc := range doc.Accounts {
 			accModified := false
+
+			// Group bank transactions that contain oldTxId
+			var matchedBankTxs []*BankTransactionProto
 			for _, bTx := range acc.Transactions {
-				var filteredIds []int32
 				for _, linkedId := range bTx.TransactionIds {
-					if linkedId != txId {
-						filteredIds = append(filteredIds, linkedId)
+					if linkedId == oldTxId {
+						matchedBankTxs = append(matchedBankTxs, bTx)
+						break
 					}
 				}
-				if len(filteredIds) != len(bTx.TransactionIds) {
-					bTx.TransactionIds = filteredIds
-					bTx.UpdatedAtUnixMs = now
-					bTx.ModifiedBy = rawUserId
-					accModified = true
+			}
+
+			if len(matchedBankTxs) == 0 {
+				continue
+			}
+
+			// Gather all linked accounting IDs across these bank transactions, replacing oldTxId with newTx.TransactionId
+			proposedMap := make(map[int32]bool)
+			for _, bTx := range matchedBankTxs {
+				for _, linkedId := range bTx.TransactionIds {
+					if linkedId == oldTxId {
+						if newTx != nil && newTx.TransactionId > 0 {
+							proposedMap[newTx.TransactionId] = true
+						}
+					} else {
+						proposedMap[linkedId] = true
+					}
 				}
 			}
+
+			var proposedIds []int32
+			for id := range proposedMap {
+				proposedIds = append(proposedIds, id)
+			}
+
+			// Validate if the match still balances using the unified validator
+			valid := ValidateReconciliation(acc.AccountingAccountNumber, matchedBankTxs, proposedIds, accountingDoc, newTx) == nil
+
+			for _, bTx := range matchedBankTxs {
+				if valid {
+					bTx.TransactionIds = proposedIds
+				} else {
+					// Migration failed / deleted: unreconcile
+					bTx.TransactionIds = nil
+				}
+				bTx.UpdatedAtUnixMs = now
+				bTx.ModifiedBy = rawUserId
+				accModified = true
+			}
+
 			if accModified {
 				acc.UpdatedAtUnixMs = now
 				acc.ModifiedBy = rawUserId

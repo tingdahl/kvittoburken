@@ -18,9 +18,9 @@ func ContentTypeFromKey(object string) string {
 	name := strings.TrimSuffix(object, ".br")
 	switch {
 	case strings.HasSuffix(name, ".pb"):
-		return "application/x-protobuf"
+		return common.ContentTypeApplicationProtobuf
 	case strings.HasSuffix(name, ".json"):
-		return "application/json"
+		return common.ContentTypeApplicationJson
 	case strings.HasSuffix(name, ".pdf"):
 		return "application/pdf"
 	case strings.HasSuffix(name, ".png"):
@@ -67,6 +67,9 @@ var (
 )
 
 func NewStorageClient() (StorageClient, error) {
+	if constructor == nil {
+		return nil, errors.New("storage client constructor not initialized")
+	}
 	return constructor()
 }
 

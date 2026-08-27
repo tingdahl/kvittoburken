@@ -6,7 +6,9 @@ import (
 	"log/slog"
 	"time"
 
+	"bokforing/audit"
 	"bokforing/docstore"
+	"bokforing/i18n"
 	"bokforing/storage"
 
 	"google.golang.org/protobuf/proto"
@@ -120,6 +122,16 @@ func (a *AccountingClient) UpdateSettings(ctx context.Context, settings *Account
 	if err != nil {
 		return nil, err
 	}
+
+	_ = audit.Log(ctx, a.companyId, audit.AuditEntry{
+		Module:       audit.ModuleAccounting,
+		Action:       "SETTINGS_UPDATE",
+		HumanSummary: i18n.T(i18n.MsgAuditSettingsUpdate, settings.LockedUntilDateId),
+		TechnicalDetails: map[string]string{
+			"locked_until_date_id": fmt.Sprintf("%d", settings.LockedUntilDateId),
+		},
+	})
+
 	return savedSettings, nil
 }
 

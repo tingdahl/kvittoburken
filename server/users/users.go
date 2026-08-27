@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
 
+	"bokforing/audit"
 	"bokforing/companies"
 	"bokforing/docstore"
+	"bokforing/i18n"
 	"bokforing/storage"
 
 	"google.golang.org/protobuf/proto"
@@ -82,14 +85,31 @@ func (r Role) MayAddExpenses() bool {
 	return r == RoleEmployee || r == RoleAdmin || r == RoleContributor
 }
 
+func (r Role) String() string {
+	switch r {
+	case RoleAdmin:
+		return "Admin"
+	case RoleContributor:
+		return "Contributor"
+	case RoleReader:
+		return "Reader"
+	case RoleEmployee:
+		return "Employee"
+	default:
+		return "Unknown"
+	}
+}
+
 type CompanyRight struct {
 	CompanyID int64
 	Role      Role
 }
 
 type User struct {
-	ID    string
-	Email string
+	ID     string
+	Email  string
+	Name   string
+	Issuer string
 
 	CompanyRights []CompanyRight
 }
@@ -265,8 +285,11 @@ func (u *Users) UpdateUserID(email string, newID string) error {
 	})
 }
 
-func (u *Users) SetCompanyRole(userID string, companyID int64, role Role) error {
-	return u.Update(context.Background(), func(msg proto.Message) error {
+func (u *Users) SetCompanyRole(ctx context.Context, userID string, companyID int64, role Role) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	err := u.Update(ctx, func(msg proto.Message) error {
 		usersProto := msg.(*UsersProto)
 		for _, user := range usersProto.Users {
 			if user.Id == userID {
@@ -280,6 +303,21 @@ func (u *Users) SetCompanyRole(userID string, companyID int64, role Role) error 
 		}
 		return errors.New("user not found")
 	})
+	if err != nil {
+		return err
+	}
+
+	_ = audit.Log(ctx, strconv.FormatInt(companyID, 10), audit.AuditEntry{
+		Module:       audit.ModuleCompany,
+		Action:       "USER_ROLE_SET",
+		HumanSummary: i18n.T(i18n.MsgAuditUserRoleSet, role.String(), userID),
+		TechnicalDetails: map[string]string{
+			"target_user_id": userID,
+			"role":           role.String(),
+		},
+	})
+
+	return nil
 }
 
 func (u *Users) ReadFromProto(data []byte) error {

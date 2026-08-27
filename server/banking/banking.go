@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"bokforing/accounting"
+	"bokforing/audit"
 	"bokforing/docstore"
+	"bokforing/i18n"
 	"bokforing/storage"
 
 	"google.golang.org/protobuf/proto"
@@ -172,6 +175,18 @@ func (b *BankingClient) AddAccount(ctx context.Context, account *BankAccountProt
 	if err != nil {
 		return nil, err
 	}
+
+	_ = audit.Log(ctx, b.companyId, audit.AuditEntry{
+		Module:       audit.ModuleBanking,
+		Action:       "BANK_ACCOUNT_CREATE",
+		HumanSummary: i18n.T(i18n.MsgAuditBankAccountCreate, createdAccount.AccountName, createdAccount.BankName, createdAccount.AccountNumber),
+		TechnicalDetails: map[string]string{
+			"account_id":     strconv.Itoa(int(createdAccount.AccountId)),
+			"account_number": createdAccount.AccountNumber,
+			"currency":       createdAccount.Currency,
+		},
+	})
+
 	return createdAccount, nil
 }
 
@@ -232,12 +247,23 @@ func (b *BankingClient) UpdateAccount(ctx context.Context, accountId int32, upda
 	if err != nil {
 		return nil, err
 	}
+
+	_ = audit.Log(ctx, b.companyId, audit.AuditEntry{
+		Module:       audit.ModuleBanking,
+		Action:       "BANK_ACCOUNT_UPDATE",
+		HumanSummary: i18n.T(i18n.MsgAuditBankAccountUpdate, accountId, savedAccount.AccountName),
+		TechnicalDetails: map[string]string{
+			"account_id":   strconv.Itoa(int(accountId)),
+			"account_name": savedAccount.AccountName,
+		},
+	})
+
 	return savedAccount, nil
 }
 
 // DeleteAccount removes a bank account and its transactions.
 func (b *BankingClient) DeleteAccount(ctx context.Context, accountId int32, userId string) error {
-	return b.Update(ctx, func(msg proto.Message) error {
+	err := b.Update(ctx, func(msg proto.Message) error {
 		doc := msg.(*BankingProto)
 
 		foundIndex := -1
@@ -254,6 +280,20 @@ func (b *BankingClient) DeleteAccount(ctx context.Context, accountId int32, user
 		doc.Accounts = append(doc.Accounts[:foundIndex], doc.Accounts[foundIndex+1:]...)
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	_ = audit.Log(ctx, b.companyId, audit.AuditEntry{
+		Module:       audit.ModuleBanking,
+		Action:       "BANK_ACCOUNT_DELETE",
+		HumanSummary: i18n.T(i18n.MsgAuditBankAccountDelete, accountId),
+		TechnicalDetails: map[string]string{
+			"account_id": strconv.Itoa(int(accountId)),
+		},
+	})
+
+	return nil
 }
 
 // AddTransactions inserts incoming transactions into a bank account, skipping duplicates based on bank_transaction_id or import_hash.
@@ -337,13 +377,24 @@ func (b *BankingClient) AddTransactions(ctx context.Context, accountId int32, tx
 	if err != nil {
 		return nil, err
 	}
+
+	_ = audit.Log(ctx, b.companyId, audit.AuditEntry{
+		Module:       audit.ModuleBanking,
+		Action:       "BANK_TRANSACTIONS_IMPORT",
+		HumanSummary: i18n.T(i18n.MsgAuditBankTransactionsImport, len(added), accountId),
+		TechnicalDetails: map[string]string{
+			"account_id": strconv.Itoa(int(accountId)),
+			"count":      strconv.Itoa(len(added)),
+		},
+	})
+
 	return added, nil
 }
 
 // DeleteTransaction removes a single transaction from a bank account.
 func (b *BankingClient) DeleteTransaction(ctx context.Context, accountId int32, txId int32, userId string) error {
 	rawUserId := []byte(userId)
-	return b.Update(ctx, func(msg proto.Message) error {
+	err := b.Update(ctx, func(msg proto.Message) error {
 		doc := msg.(*BankingProto)
 
 		var target *BankAccountProto
@@ -373,6 +424,21 @@ func (b *BankingClient) DeleteTransaction(ctx context.Context, accountId int32, 
 		target.ModifiedBy = rawUserId
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	_ = audit.Log(ctx, b.companyId, audit.AuditEntry{
+		Module:       audit.ModuleBanking,
+		Action:       "BANK_TRANSACTION_DELETE",
+		HumanSummary: i18n.T(i18n.MsgAuditBankTransactionDelete, txId, accountId),
+		TechnicalDetails: map[string]string{
+			"account_id":     strconv.Itoa(int(accountId)),
+			"transaction_id": strconv.Itoa(int(txId)),
+		},
+	})
+
+	return nil
 }
 
 // ValidateReconciliation validates if a set of bank transactions can be reconciled with a set of accounting transactions.
@@ -439,8 +505,7 @@ func (b *BankingClient) Reconcile(
 	userId string,
 ) error {
 	rawUserId := []byte(userId)
-
-	return b.Update(ctx, func(msg proto.Message) error {
+	err := b.Update(ctx, func(msg proto.Message) error {
 		doc := msg.(*BankingProto)
 
 		var targetAcc *BankAccountProto
@@ -484,6 +549,31 @@ func (b *BankingClient) Reconcile(
 		targetAcc.ModifiedBy = rawUserId
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	bTxIDs := make([]string, len(req.BankTransactionIds))
+	for i, id := range req.BankTransactionIds {
+		bTxIDs[i] = strconv.Itoa(int(id))
+	}
+	accTxIDs := make([]string, len(req.AccountingTransactionIds))
+	for i, id := range req.AccountingTransactionIds {
+		accTxIDs[i] = strconv.Itoa(int(id))
+	}
+
+	_ = audit.Log(ctx, b.companyId, audit.AuditEntry{
+		Module:       audit.ModuleBanking,
+		Action:       "BANK_RECONCILE",
+		HumanSummary: i18n.T(i18n.MsgAuditBankReconcile, len(req.BankTransactionIds), strings.Join(bTxIDs, ", #"), strings.Join(accTxIDs, ", #")),
+		TechnicalDetails: map[string]string{
+			"account_id":                 strconv.Itoa(int(req.AccountId)),
+			"bank_transaction_ids":       strings.Join(bTxIDs, ","),
+			"accounting_transaction_ids": strings.Join(accTxIDs, ","),
+		},
+	})
+
+	return nil
 }
 
 // Unreconcile removes accounting transaction links from the specified bank transactions.
@@ -493,7 +583,7 @@ func (b *BankingClient) Unreconcile(
 	userId string,
 ) error {
 	rawUserId := []byte(userId)
-	return b.Update(ctx, func(msg proto.Message) error {
+	err := b.Update(ctx, func(msg proto.Message) error {
 		doc := msg.(*BankingProto)
 
 		var targetAcc *BankAccountProto
@@ -527,6 +617,26 @@ func (b *BankingClient) Unreconcile(
 		targetAcc.ModifiedBy = rawUserId
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	bTxIDs := make([]string, len(req.BankTransactionIds))
+	for i, id := range req.BankTransactionIds {
+		bTxIDs[i] = strconv.Itoa(int(id))
+	}
+
+	_ = audit.Log(ctx, b.companyId, audit.AuditEntry{
+		Module:       audit.ModuleBanking,
+		Action:       "BANK_UNRECONCILE",
+		HumanSummary: i18n.T(i18n.MsgAuditBankUnreconcile, len(req.BankTransactionIds), strings.Join(bTxIDs, ", #"), req.AccountId),
+		TechnicalDetails: map[string]string{
+			"account_id":           strconv.Itoa(int(req.AccountId)),
+			"bank_transaction_ids": strings.Join(bTxIDs, ","),
+		},
+	})
+
+	return nil
 }
 
 // OnAccountingTransactionUpdated re-evaluates bank reconciliations when an accounting transaction is replaced or cancelled.
@@ -538,7 +648,10 @@ func (b *BankingClient) OnAccountingTransactionUpdated(
 	userId string,
 ) error {
 	rawUserId := []byte(userId)
-	return b.Update(ctx, func(msg proto.Message) error {
+	var migratedBankTxIDs []int32
+	var unlinkedBankTxIDs []int32
+
+	err := b.Update(ctx, func(msg proto.Message) error {
 		doc := msg.(*BankingProto)
 		now := time.Now().UnixMilli()
 
@@ -585,9 +698,11 @@ func (b *BankingClient) OnAccountingTransactionUpdated(
 			for _, bTx := range matchedBankTxs {
 				if valid {
 					bTx.TransactionIds = proposedIds
+					migratedBankTxIDs = append(migratedBankTxIDs, bTx.TransactionId)
 				} else {
 					// Migration failed / deleted: unreconcile
 					bTx.TransactionIds = nil
+					unlinkedBankTxIDs = append(unlinkedBankTxIDs, bTx.TransactionId)
 				}
 				bTx.UpdatedAtUnixMs = now
 				bTx.ModifiedBy = rawUserId
@@ -602,4 +717,41 @@ func (b *BankingClient) OnAccountingTransactionUpdated(
 
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	if len(migratedBankTxIDs) > 0 && newTx != nil {
+		ids := make([]string, len(migratedBankTxIDs))
+		for i, id := range migratedBankTxIDs {
+			ids[i] = strconv.Itoa(int(id))
+		}
+		_ = audit.Log(ctx, b.companyId, audit.AuditEntry{
+			Module:       audit.ModuleBanking,
+			Action:       "BANK_RECONCILE_MIGRATE",
+			HumanSummary: i18n.T(i18n.MsgAuditBankReconcileMigrate, len(migratedBankTxIDs), strings.Join(ids, ", #"), oldTxId, newTx.TransactionId),
+			TechnicalDetails: map[string]string{
+				"old_transaction_id":   strconv.Itoa(int(oldTxId)),
+				"new_transaction_id":   strconv.Itoa(int(newTx.TransactionId)),
+				"bank_transaction_ids": strings.Join(ids, ","),
+			},
+		})
+	}
+	if len(unlinkedBankTxIDs) > 0 {
+		ids := make([]string, len(unlinkedBankTxIDs))
+		for i, id := range unlinkedBankTxIDs {
+			ids[i] = strconv.Itoa(int(id))
+		}
+		_ = audit.Log(ctx, b.companyId, audit.AuditEntry{
+			Module:       audit.ModuleBanking,
+			Action:       "BANK_RECONCILE_UNLINK",
+			HumanSummary: i18n.T(i18n.MsgAuditBankReconcileUnlink, len(unlinkedBankTxIDs), strings.Join(ids, ", #"), oldTxId),
+			TechnicalDetails: map[string]string{
+				"old_transaction_id":   strconv.Itoa(int(oldTxId)),
+				"bank_transaction_ids": strings.Join(ids, ","),
+			},
+		})
+	}
+
+	return nil
 }

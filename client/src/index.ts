@@ -86,6 +86,10 @@ pageManager.registerPage('initial-balance-panel', async () => {
     return new InitialBalancePage(companyManager.getAccountingManager(), pageManager);
 });
 
+pageManager.registerPage('audit-panel', async () => {
+    const { AuditPage } = await import('./features/company/audit_page.js');
+    return new AuditPage(companyManager);
+});
 
 pageManager.registerPage(signInPanelId, async () => {
     const { SignInPanelHandler } = await import('./core/auth.js');

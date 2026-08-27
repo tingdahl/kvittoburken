@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"bokforing/accounting"
+	"bokforing/audit"
 	"bokforing/docstore"
+	"bokforing/i18n"
 	"bokforing/storage"
 
 	"google.golang.org/protobuf/proto"
@@ -156,12 +158,24 @@ func (f *FilesClient) AddFile(ctx context.Context, file *FileMetadataProto, user
 	if err != nil {
 		return nil, err
 	}
+
+	_ = audit.Log(ctx, f.companyId, audit.AuditEntry{
+		Module:       audit.ModuleFiles,
+		Action:       "FILE_UPLOAD",
+		HumanSummary: i18n.T(i18n.MsgAuditFileUpload, createdFile.Name, createdFile.FileId, createdFile.SizeBytes),
+		TechnicalDetails: map[string]string{
+			"file_id":    strconv.Itoa(int(createdFile.FileId)),
+			"file_name":  createdFile.Name,
+			"size_bytes": strconv.FormatInt(createdFile.SizeBytes, 10),
+		},
+	})
+
 	return createdFile, nil
 }
 
 // SetReference updates the target entity reference for a file.
 func (f *FilesClient) SetReference(ctx context.Context, fileId int32, ref *FileReferenceProto, userId []byte) error {
-	return f.Update(ctx, func(msg proto.Message) error {
+	err := f.Update(ctx, func(msg proto.Message) error {
 		doc := msg.(*FilesCatalogProto)
 		now := time.Now().UnixMilli()
 
@@ -180,6 +194,22 @@ func (f *FilesClient) SetReference(ctx context.Context, fileId int32, ref *FileR
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	_ = audit.Log(ctx, f.companyId, audit.AuditEntry{
+		Module:       audit.ModuleFiles,
+		Action:       "FILE_REFERENCE_UPDATE",
+		HumanSummary: i18n.T(i18n.MsgAuditFileReferenceUpdate, fileId, ref.Type.String(), ref.Id),
+		TechnicalDetails: map[string]string{
+			"file_id":  strconv.Itoa(int(fileId)),
+			"ref_type": ref.Type.String(),
+			"ref_id":   strconv.Itoa(int(ref.Id)),
+		},
+	})
+
+	return nil
 }
 
 // RemoveFile removes a file metadata entry from the catalog and returns the removed metadata.
@@ -201,7 +231,20 @@ func (f *FilesClient) RemoveFile(ctx context.Context, fileId int32) (*FileMetada
 		doc.Files = updated
 		return nil
 	})
-	return removed, err
+	if err != nil {
+		return nil, err
+	}
+
+	_ = audit.Log(ctx, f.companyId, audit.AuditEntry{
+		Module:       audit.ModuleFiles,
+		Action:       "FILE_DELETE",
+		HumanSummary: i18n.T(i18n.MsgAuditFileDelete, fileId, removed.Name),
+		TechnicalDetails: map[string]string{
+			"file_id": strconv.Itoa(int(fileId)),
+		},
+	})
+
+	return removed, nil
 }
 
 // OnAccountingTransactionUpdated re-points files referencing oldTxId to newTxId, or unassigns them if newTxId <= 0 (deleted).

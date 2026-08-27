@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"bokforing/accounting"
+	"bokforing/audit"
 	"bokforing/docstore"
 	"bokforing/files"
+	"bokforing/i18n"
 	"bokforing/storage"
 
 	"google.golang.org/protobuf/proto"
@@ -131,6 +133,15 @@ func CreateCompany(ctx context.Context, name string, legalId string, companyType
 
 		_, err = storageClient.WriteObjectIfRevisionMatch(ctx, bucketName, companyFileName, marshaled, "")
 		if err == nil {
+			_ = audit.Log(ctx, strconv.FormatInt(newID, 10), audit.AuditEntry{
+				Module:       audit.ModuleCompany,
+				Action:       "COMPANY_CREATE",
+				HumanSummary: i18n.T(i18n.MsgAuditCompanyCreate, name, legalId),
+				TechnicalDetails: map[string]string{
+					"legal_id": legalId,
+					"type":     companyType.String(),
+				},
+			})
 			return newID, nil
 		}
 		// On revision conflict or collision, loop with another random int64
@@ -141,11 +152,25 @@ func CreateCompany(ctx context.Context, name string, legalId string, companyType
 
 func SoftDeleteCompany(ctx context.Context, id int64) error {
 	comp := GetCompany(id)
-	return comp.Update(ctx, func(msg proto.Message) error {
+	err := comp.Update(ctx, func(msg proto.Message) error {
 		data := msg.(*CompanyProtoRow)
 		data.DeletedAtUnixMs = time.Now().UnixMilli()
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	_ = audit.Log(ctx, strconv.FormatInt(id, 10), audit.AuditEntry{
+		Module:       audit.ModuleCompany,
+		Action:       "COMPANY_DELETE",
+		HumanSummary: i18n.T(i18n.MsgAuditCompanyDelete, id),
+		TechnicalDetails: map[string]string{
+			"deleted_company_id": strconv.FormatInt(id, 10),
+		},
+	})
+
+	return nil
 }
 
 // DeleteCompany deletes a company and all its related data (accounting, files, raw uploads) from the storage bucket.
@@ -198,7 +223,7 @@ func ListCompanies(ctx context.Context, includeSoftDeleted bool) ([]*CompanyProt
 // Uses optimistic concurrency: retries on generation mismatch.
 func UpdateCompany(ctx context.Context, id int64, name, legalId, vatId string) error {
 	comp := GetCompany(id)
-	return comp.Update(ctx, func(msg proto.Message) error {
+	err := comp.Update(ctx, func(msg proto.Message) error {
 		data := msg.(*CompanyProtoRow)
 		data.Name = name
 		data.LegalId = legalId
@@ -206,6 +231,22 @@ func UpdateCompany(ctx context.Context, id int64, name, legalId, vatId string) e
 		data.UpdatedAtUnixMs = time.Now().UnixMilli()
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	_ = audit.Log(ctx, strconv.FormatInt(id, 10), audit.AuditEntry{
+		Module:       audit.ModuleCompany,
+		Action:       "COMPANY_UPDATE",
+		HumanSummary: i18n.T(i18n.MsgAuditCompanyUpdate, name, legalId),
+		TechnicalDetails: map[string]string{
+			"name":     name,
+			"legal_id": legalId,
+			"vat_id":   vatId,
+		},
+	})
+
+	return nil
 }
 
 // GetAccountingClient returns the AccountingClient for this company.
@@ -222,6 +263,10 @@ func (c *Company) GetFilesClient(ctx context.Context) (*files.FilesClient, error
 func SetStorageClientForTest(client storage.StorageClient, bucket string) {
 	storageClient = client
 	bucketName = bucket
+	storage.SetStorageConstructor(func() (storage.StorageClient, error) {
+		return client, nil
+	})
+	storage.BucketName = bucket
 }
 
 // RunMaintenance performs maintenance tasks for companies, including per-company accounting and files maintenance.

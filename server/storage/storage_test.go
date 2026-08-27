@@ -8,6 +8,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"bokforing/common"
 )
 
 func TestStorageLifecycle(t *testing.T) {
@@ -108,10 +110,10 @@ func TestStorageHelpers(t *testing.T) {
 		key      string
 		expected string
 	}{
-		{"accounting.pb", "application/x-protobuf"},
-		{"accounting.pb.br", "application/x-protobuf"},
-		{"config.json", "application/json"},
-		{"config.json.br", "application/json"},
+		{"accounting.pb", common.ContentTypeApplicationProtobuf},
+		{"accounting.pb.br", common.ContentTypeApplicationProtobuf},
+		{"config.json", common.ContentTypeApplicationJson},
+		{"config.json.br", common.ContentTypeApplicationJson},
 		{"receipt.pdf", "application/pdf"},
 		{"receipt.pdf.br", "application/pdf"},
 		{"photo.png", "image/png"},

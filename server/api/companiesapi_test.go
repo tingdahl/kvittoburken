@@ -83,7 +83,7 @@ func TestHandleListCompanies(t *testing.T) {
 		},
 	}
 	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
-	_ = users.GetUsers().SetCompanyRole(ctxUser.ID, compID, users.RoleContributor)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleContributor)
 
 	mockStore.prefixes = []string{"companies/" + compIDStr + "/"}
 
@@ -127,7 +127,7 @@ func TestHandleGetCompany(t *testing.T) {
 		},
 	}
 	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
-	_ = users.GetUsers().SetCompanyRole(ctxUser.ID, compID, users.RoleReader)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleCompanyRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
@@ -186,7 +186,7 @@ func TestHandleUpdateCompany(t *testing.T) {
 		},
 	}
 	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
-	_ = users.GetUsers().SetCompanyRole(ctxUser.ID, compID, users.RoleContributor)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleContributor)
 
 	updatePayload := &companies.CompanyProtoRow{
 		Name:    "Updated C Inc",
@@ -295,7 +295,7 @@ func TestHandleUpdateCompanyForbidden(t *testing.T) {
 		},
 	}
 	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
-	_ = users.GetUsers().SetCompanyRole(ctxUser.ID, compID, users.RoleReader)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleCompanyRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
@@ -316,3 +316,75 @@ func TestHandleUpdateCompanyForbidden(t *testing.T) {
 		t.Errorf("Expected status 403 Forbidden, got %d", rr.Code)
 	}
 }
+
+func TestHandleGetAuditLogs(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	ctxUser := &users.User{
+		ID:    "user-audit-1",
+		Email: "audit@example.com",
+	}
+	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
+
+	mux := http.NewServeMux()
+	HandleCompanyRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
+
+	// Create company via API
+	reqPayload := &companies.CompanyProtoRow{
+		Name:        "Audit Test Company",
+		LegalId:     "999999-9999",
+		CompanyType: companies.CompanyProtoRow_COMPANY_TYPE_PRIVATE,
+	}
+	marshaled, _ := proto.Marshal(reqPayload)
+	createReq := httptest.NewRequest("POST", "/api/v1/companies", bytes.NewReader(marshaled))
+	createReq = createReq.WithContext(users.WithUser(createReq.Context(), ctxUser))
+
+	createRR := httptest.NewRecorder()
+	mux.ServeHTTP(createRR, createReq)
+
+	if createRR.Code != http.StatusCreated {
+		t.Fatalf("Expected 201 Created, got %d: %s", createRR.Code, createRR.Body.String())
+	}
+
+	var resp map[string]interface{}
+	_ = json.Unmarshal(createRR.Body.Bytes(), &resp)
+	compIDStr := resp["id"].(string)
+
+	// Reload user with updated company rights
+	fullUser := users.GetUsers().GetUserByID(ctxUser.ID)
+
+	// Now fetch audit logs
+	getReq := httptest.NewRequest("GET", "/api/v1/companies/"+compIDStr+"/audit", nil)
+	getReq = getReq.WithContext(users.WithUser(getReq.Context(), fullUser))
+
+	rr := httptest.NewRecorder()
+	mux.ServeHTTP(rr, getReq)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("Expected status 200 OK, got %d. Body: %s", rr.Code, rr.Body.String())
+	}
+
+	var logs []map[string]interface{}
+	if err := json.Unmarshal(rr.Body.Bytes(), &logs); err != nil {
+		t.Fatalf("Failed to decode audit logs JSON: %v", err)
+	}
+
+	if len(logs) == 0 {
+		t.Fatal("Expected at least 1 audit log entry, got 0")
+	}
+
+	foundCreate := false
+	for _, l := range logs {
+		if l["action"] == "COMPANY_CREATE" {
+			foundCreate = true
+			if l["module"] != "COMPANY" {
+				t.Errorf("Expected module COMPANY, got %v", l["module"])
+			}
+		}
+	}
+	if !foundCreate {
+		t.Errorf("Expected COMPANY_CREATE entry in audit logs, got: %+v", logs)
+	}
+}
+

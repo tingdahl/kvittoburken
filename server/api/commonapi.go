@@ -48,7 +48,7 @@ func WriteValidationError(w http.ResponseWriter, errorKey, fallbackMessage strin
 		http.Error(w, fallbackMessage, http.StatusUnprocessableEntity)
 		return
 	}
-	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	w.Write(data)
 }

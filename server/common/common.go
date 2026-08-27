@@ -12,9 +12,13 @@ const (
 	envDev         = "dev"
 	envProd        = "prod"
 	envStage       = "stage"
+	envDefaultTimezone = "DEFAULT_TIMEZONE"
 )
 
-var Environment string
+var (
+	Environment     string
+	DefaultLocation *time.Location
+)
 
 func Init() error {
 	Environment = os.Getenv(envEnvironment)
@@ -28,6 +32,18 @@ func Init() error {
 		var errMsg = fmt.Sprintf("Invalid ENVIRONMENT specified: %s", Environment)
 		slog.Error(errMsg)
 		return fmt.Errorf("%s", errMsg)
+	}
+
+	tzName := os.Getenv(envDefaultTimezone)
+	if tzName == "" {
+		tzName = "Europe/Stockholm"
+	}
+	loc, err := time.LoadLocation(tzName)
+	if err != nil {
+		slog.Warn("Failed to load timezone, fallback to UTC", "tz", tzName, "error", err)
+		DefaultLocation = time.UTC
+	} else {
+		DefaultLocation = loc
 	}
 
 	return nil

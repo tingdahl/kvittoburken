@@ -65,6 +65,9 @@
                         <li class="sidebar-item">
                             <a href="#" page="initial-balance-panel" data-i18n="INITIAL_BALANCE">Initial Balance</a>
                         </li>
+                        <li class="sidebar-item">
+                            <a href="#" page="audit-panel" data-i18n="AUDIT_LOG">Revisionslogg</a>
+                        </li>
                     </ul>
                 </li>
             </ul>
@@ -340,6 +343,79 @@
         </div>
 
         <div id="initial-balance-panel" class="hidden">
+        </div>
+        <div id="audit-panel" class="hidden">
+            <div class="panel-header-row audit-header-row">
+                <div>
+                    <h1 data-i18n="AUDIT_LOG">Revisionslogg</h1>
+                    <p class="panel-subtitle" data-i18n="AUDIT_LOG_DESC">Historik och spårbarhet över alla händelser och ändringar i företaget.</p>
+                </div>
+                <div class="audit-header-actions">
+                    <button type="button" id="audit-download-btn" class="btn btn-secondary btn-sm">
+                        <span class="btn-icon">⬇</span> <span data-i18n="DOWNLOAD">Ladda ner</span>
+                    </button>
+                    <button type="button" id="audit-refresh-btn" class="btn btn-secondary btn-sm">
+                        <span class="btn-icon">↻</span> <span data-i18n="REFRESH">Uppdatera</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="audit-controls-bar">
+                <div class="audit-controls-left">
+                    <div class="control-group">
+                        <label for="audit-year-select" class="control-label" data-i18n="YEAR">År:</label>
+                        <select id="audit-year-select" class="report-year-select audit-year-select"></select>
+                    </div>
+
+                    <div class="audit-search-wrapper">
+                        <input type="text" id="audit-search-input" class="search-input" 
+                               placeholder="Filtrera händelser, användare eller åtgärder..." data-i18n="AUDIT_FILTER_PLACEHOLDER">
+                    </div>
+                </div>
+
+                <div class="audit-controls-right">
+                    <div class="audit-mode-slider-container">
+                        <span class="mode-label active" id="mode-functional-label" data-i18n="AUDIT_FUNCTIONAL_MODE">
+                            👤 Funktionell
+                        </span>
+                        <label class="switch audit-switch" title="Växla mellan funktionellt och tekniskt läge">
+                            <input type="checkbox" id="audit-mode-slider">
+                            <span class="slider round"></span>
+                        </label>
+                        <span class="mode-label" id="mode-technical-label" data-i18n="AUDIT_TECHNICAL_MODE">
+                            ⚙️ Teknisk
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="audit-module-pills" id="audit-module-pills">
+                <button type="button" class="audit-pill active" data-module="ALL" data-i18n="ALL_MODULES">
+                    Alla moduler
+                </button>
+                <button type="button" class="audit-pill" data-module="ACCOUNTING">
+                    <span class="module-dot module-dot-accounting"></span> Bokföring
+                </button>
+                <button type="button" class="audit-pill" data-module="BANKING">
+                    <span class="module-dot module-dot-banking"></span> Bank
+                </button>
+                <button type="button" class="audit-pill" data-module="FILES">
+                    <span class="module-dot module-dot-files"></span> Filer
+                </button>
+                <button type="button" class="audit-pill" data-module="COMPANY">
+                    <span class="module-dot module-dot-company"></span> Företag
+                </button>
+                <button type="button" class="audit-pill" data-module="USERS">
+                    <span class="module-dot module-dot-users"></span> Användare
+                </button>
+            </div>
+
+            <div id="audit-stream-container" class="audit-stream-container">
+                <div class="inbox-loading-state">
+                    <div class="spinner"></div>
+                    <p data-i18n="INITIALIZING">Initierar...</p>
+                </div>
+            </div>
         </div>
         <div id="export-panel" class="hidden">
 

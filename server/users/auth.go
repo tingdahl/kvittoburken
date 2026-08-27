@@ -35,6 +35,7 @@ func upsertUser(token *oidc.IDToken) (*User, error) {
 	var claims struct {
 		Email         string `json:"email"`
 		EmailVerified *bool  `json:"email_verified"`
+		Name          string `json:"name"`
 	}
 
 	if err := token.Claims(&claims); err != nil {
@@ -56,6 +57,7 @@ func upsertUser(token *oidc.IDToken) (*User, error) {
 
 	usersAPI := GetUsers()
 
+	var user *User
 	// 1. Check if ID is present
 	if existingUser := usersAPI.GetUserByID(subjectID); existingUser != nil {
 		// Found by ID. Ensure email matches
@@ -63,31 +65,36 @@ func upsertUser(token *oidc.IDToken) (*User, error) {
 			if err := usersAPI.UpdateUserEmail(subjectID, claims.Email); err != nil {
 				return nil, fmt.Errorf("failed to update user email: %w", err)
 			}
-			return usersAPI.GetUserByID(subjectID), nil
+			user = usersAPI.GetUserByID(subjectID)
+		} else {
+			user = existingUser
 		}
-		return existingUser, nil
-	}
-
-	// 2. ID not found, check if email is present
-	if existingUser := usersAPI.GetUserByEmail(claims.Email); existingUser != nil {
+	} else if existingUser := usersAPI.GetUserByEmail(claims.Email); existingUser != nil {
+		// 2. ID not found, check if email is present
 		// If the user's explicit ID was not previously set, attach the Google sub identity securely
 		if existingUser.ID == "" {
 			if err := usersAPI.UpdateUserID(claims.Email, subjectID); err != nil {
 				return nil, fmt.Errorf("failed to update user ID: %w", err)
 			}
-			return usersAPI.GetUserByID(subjectID), nil
+			user = usersAPI.GetUserByID(subjectID)
+		} else {
+			// If ID diverges but email matches, gracefully return the active entity mapped to that email
+			user = existingUser
 		}
-
-		// If ID diverges but email matches, gracefully return the active entity mapped to that email
-		return existingUser, nil
+	} else {
+		// 3. Neither ID nor Email is found. Create new identity.
+		if err := usersAPI.AddUser(claims.Email, subjectID); err != nil {
+			return nil, fmt.Errorf("could not insert new user: %w", err)
+		}
+		user = usersAPI.GetUserByID(subjectID)
 	}
 
-	// 3. Neither ID nor Email is found. Create new identity.
-	if err := usersAPI.AddUser(claims.Email, subjectID); err != nil {
-		return nil, fmt.Errorf("could not insert new user: %w", err)
+	if user != nil {
+		user.Name = claims.Name
+		user.Issuer = token.Issuer
 	}
 
-	return usersAPI.GetUserByID(subjectID), nil
+	return user, nil
 }
 
 // AuthMiddleware requires a valid OIDC Bearer token and injects the UserProtoRow struct downstream.
@@ -135,5 +142,8 @@ func GetUser(ctx context.Context) *User {
 
 // WithUser injects an authenticated User into the context
 func WithUser(ctx context.Context, u *User) context.Context {
+	if u != nil {
+		ctx = observability.WithUserMetadata(ctx, u.ID, u.Email, u.Name, u.Issuer)
+	}
 	return context.WithValue(ctx, userContextKey, u)
 }

@@ -63,7 +63,7 @@ func handleGetFile(objectNameCreator objectNameCreator, w http.ResponseWriter, r
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
 	json.NewEncoder(w).Encode(map[string]string{"url": url})
 }
 
@@ -110,7 +110,7 @@ func handleCreateTransactions(w http.ResponseWriter, r *http.Request) {
 		Transactions: createdRows,
 	}
 
-	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusCreated)
 	data, err := proto.Marshal(resp)
 	if err != nil {
@@ -163,7 +163,7 @@ func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		w.Header().Set("Content-Type", "application/x-protobuf")
+		w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 		data, err := proto.Marshal(savedRow)
 		if err != nil {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -187,7 +187,7 @@ func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 	data, err := proto.Marshal(savedRow)
 	if err != nil {
 		slog.Error("Failed to marshal update transaction response", "error", err)
@@ -304,7 +304,7 @@ func handleUpdateAccountingSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusOK)
 	data, err := proto.Marshal(savedSettings)
 	if err != nil {
@@ -363,7 +363,7 @@ func handleSetAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	savedProto := account.GetProto()
-	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusOK)
 	data, err := proto.Marshal(savedProto)
 	if err != nil {

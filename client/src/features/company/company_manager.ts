@@ -260,4 +260,34 @@ export class CompanyManager {
         }
         return headers;
     }
+
+    async getAuditLogs(limit: number = 200): Promise<AuditEntry[]> {
+        const compId = this.getCompanyId();
+        if (!compId) return [];
+        const headers = await this.setAuthorizationHeaders({});
+        const url = `${getCompanyApiPath(compId)}/audit?limit=${limit}`;
+        const response = await fetch(url, { headers });
+        if (!response.ok) {
+            throw new Error(`Failed to fetch audit logs: ${response.statusText}`);
+        }
+        return await response.json();
+    }
+}
+
+export interface AuditEntry {
+    id: string;
+    timestamp_unix_ms: number;
+    timestamp_formatted: string;
+    user_id?: string;
+    user_email?: string;
+    user_name?: string;
+    oidc_issuer?: string;
+    ip_address?: string;
+    user_agent?: string;
+    trace_id?: string;
+    session_id?: string;
+    module: string;
+    action: string;
+    human_summary: string;
+    technical_details?: Record<string, string>;
 }

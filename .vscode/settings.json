@@ -1,3 +1,9 @@
 {
-    "makefile.configureOnOpen": false
+    "makefile.configureOnOpen": false,
+    "go.useLanguageServer": true,
+    "gopls": {
+        "build.directoryFilters": [
+            "-client"
+        ]
+    }
 }

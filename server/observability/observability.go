@@ -11,10 +11,14 @@ import (
 type contextKeyType string
 
 const (
-	traceContextKey   contextKeyType = "trace_id"
-	sessionContextKey contextKeyType = "session_id"
-	userIDContextKey  contextKeyType = "user_id"
-	emailContextKey   contextKeyType = "email"
+	traceContextKey     contextKeyType = "trace_id"
+	sessionContextKey   contextKeyType = "session_id"
+	userIDContextKey    contextKeyType = "user_id"
+	emailContextKey     contextKeyType = "email"
+	userNameContextKey  contextKeyType = "user_name"
+	oidcIssuerContextKey contextKeyType = "oidc_issuer"
+	clientIPContextKey  contextKeyType = "client_ip"
+	userAgentContextKey contextKeyType = "user_agent"
 )
 
 const (
@@ -22,6 +26,8 @@ const (
 	LogKeySessionID = "session_id"
 	LogKeyUserID    = "user_id"
 	LogKeyEmail     = "email"
+	LogKeyClientIP  = "client_ip"
+	LogKeyUserAgent = "user_agent"
 )
 
 const (
@@ -53,6 +59,12 @@ func (h *ContextHandler) Handle(ctx context.Context, r slog.Record) error {
 	if email, ok := ctx.Value(emailContextKey).(string); ok {
 		r.AddAttrs(slog.String(LogKeyEmail, email))
 	}
+	if clientIP, ok := ctx.Value(clientIPContextKey).(string); ok {
+		r.AddAttrs(slog.String(LogKeyClientIP, clientIP))
+	}
+	if userAgent, ok := ctx.Value(userAgentContextKey).(string); ok {
+		r.AddAttrs(slog.String(LogKeyUserAgent, userAgent))
+	}
 	return h.Next.Handle(ctx, r)
 }
 
@@ -64,7 +76,7 @@ func (h *ContextHandler) WithGroup(name string) slog.Handler {
 	return &ContextHandler{Next: h.Next.WithGroup(name)}
 }
 
-// TraceMiddleware ensures every request has a Trace-ID and Session-ID, injecting them into the context.
+// TraceMiddleware ensures every request has a Trace-ID, Session-ID, Client IP, and User-Agent injected into the context.
 func TraceMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Handle Trace ID
@@ -80,9 +92,14 @@ func TraceMiddleware(next http.Handler) http.Handler {
 			SetSessionCookie(w, sessionID)
 		}
 
+		clientIP := GetClientIP(r)
+		userAgent := r.UserAgent()
+
 		ctx := r.Context()
 		ctx = context.WithValue(ctx, traceContextKey, traceID)
 		ctx = context.WithValue(ctx, sessionContextKey, sessionID)
+		ctx = context.WithValue(ctx, clientIPContextKey, clientIP)
+		ctx = context.WithValue(ctx, userAgentContextKey, userAgent)
 
 		SetTraceIDInResponse(w, traceID)
 		SetSessionIDInResponse(w, sessionID)
@@ -146,9 +163,65 @@ func GetSessionID(ctx context.Context) string {
 	return val
 }
 
+// GetClientIPFromContext returns the client IP address from context if present.
+func GetClientIPFromContext(ctx context.Context) string {
+	val, _ := ctx.Value(clientIPContextKey).(string)
+	return val
+}
+
+// GetUserAgentFromContext returns the client user agent from context if present.
+func GetUserAgentFromContext(ctx context.Context) string {
+	val, _ := ctx.Value(userAgentContextKey).(string)
+	return val
+}
+
+// WithClientIP injects client IP into context.
+func WithClientIP(ctx context.Context, ip string) context.Context {
+	return context.WithValue(ctx, clientIPContextKey, ip)
+}
+
+// WithUserAgent injects user agent into context.
+func WithUserAgent(ctx context.Context, ua string) context.Context {
+	return context.WithValue(ctx, userAgentContextKey, ua)
+}
+
+// GetUserIDFromContext returns user ID from context if present.
+func GetUserIDFromContext(ctx context.Context) string {
+	val, _ := ctx.Value(userIDContextKey).(string)
+	return val
+}
+
+// GetEmailFromContext returns user email from context if present.
+func GetEmailFromContext(ctx context.Context) string {
+	val, _ := ctx.Value(emailContextKey).(string)
+	return val
+}
+
+// GetUserNameFromContext returns user name from context if present.
+func GetUserNameFromContext(ctx context.Context) string {
+	val, _ := ctx.Value(userNameContextKey).(string)
+	return val
+}
+
+// GetOIDCIssuerFromContext returns OIDC issuer from context if present.
+func GetOIDCIssuerFromContext(ctx context.Context) string {
+	val, _ := ctx.Value(oidcIssuerContextKey).(string)
+	return val
+}
+
 // WithUser injects user identity into the context for automatic logging.
 func WithUser(ctx context.Context, userID, email string) context.Context {
 	ctx = context.WithValue(ctx, userIDContextKey, userID)
 	ctx = context.WithValue(ctx, emailContextKey, email)
 	return ctx
 }
+
+// WithUserMetadata injects full user metadata into context.
+func WithUserMetadata(ctx context.Context, userID, email, name, issuer string) context.Context {
+	ctx = context.WithValue(ctx, userIDContextKey, userID)
+	ctx = context.WithValue(ctx, emailContextKey, email)
+	ctx = context.WithValue(ctx, userNameContextKey, name)
+	ctx = context.WithValue(ctx, oidcIssuerContextKey, issuer)
+	return ctx
+}
+

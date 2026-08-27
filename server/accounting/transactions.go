@@ -4,9 +4,11 @@ import (
 	"context"
 	"log/slog"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
+	"bokforing/audit"
 	"bokforing/i18n"
 
 	"google.golang.org/protobuf/proto"
@@ -92,6 +94,16 @@ func (a *AccountingClient) SetInitialBalance(ctx context.Context, initialBalance
 	if err != nil {
 		return nil, err
 	}
+
+	_ = audit.Log(ctx, a.companyId, audit.AuditEntry{
+		Module:       audit.ModuleAccounting,
+		Action:       "INITIAL_BALANCE_SET",
+		HumanSummary: "Updated initial balance snapshot",
+		TechnicalDetails: map[string]string{
+			"transaction_id": strconv.Itoa(int(InitialBalanceTransactionID)),
+		},
+	})
+
 	return savedRow, nil
 }
 
@@ -174,6 +186,21 @@ func (a *AccountingClient) AddTransactionRows(ctx context.Context, rows []*Trans
 	if err != nil {
 		return nil, err
 	}
+
+	txIDs := make([]string, len(createdRows))
+	for i, row := range createdRows {
+		txIDs[i] = strconv.Itoa(int(row.TransactionId))
+	}
+	_ = audit.Log(ctx, a.companyId, audit.AuditEntry{
+		Module:       audit.ModuleAccounting,
+		Action:       "TRANSACTION_CREATE",
+		HumanSummary: i18n.T(i18n.MsgAuditTransactionCreate, len(createdRows), strings.Join(txIDs, ", #")),
+		TechnicalDetails: map[string]string{
+			"count":           strconv.Itoa(len(createdRows)),
+			"transaction_ids": strings.Join(txIDs, ","),
+		},
+	})
+
 	return createdRows, nil
 }
 
@@ -287,6 +314,28 @@ func (a *AccountingClient) UpdateTransaction(ctx context.Context, draft *Transac
 		return nil, err
 	}
 	a.notifyTransactionMutated(ctx, draft.TransactionId, savedRow, userId)
+
+	if savedRow.TransactionId == draft.TransactionId {
+		_ = audit.Log(ctx, a.companyId, audit.AuditEntry{
+			Module:       audit.ModuleAccounting,
+			Action:       "TRANSACTION_UPDATE",
+			HumanSummary: i18n.T(i18n.MsgAuditTransactionUpdateDetails, draft.TransactionId),
+			TechnicalDetails: map[string]string{
+				"transaction_id": strconv.Itoa(int(draft.TransactionId)),
+			},
+		})
+	} else {
+		_ = audit.Log(ctx, a.companyId, audit.AuditEntry{
+			Module:       audit.ModuleAccounting,
+			Action:       "TRANSACTION_UPDATE",
+			HumanSummary: i18n.T(i18n.MsgAuditTransactionUpdateReversal, draft.TransactionId, savedRow.TransactionId),
+			TechnicalDetails: map[string]string{
+				"old_tx_id": strconv.Itoa(int(draft.TransactionId)),
+				"new_tx_id": strconv.Itoa(int(savedRow.TransactionId)),
+			},
+		})
+	}
+
 	return savedRow, nil
 }
 
@@ -349,6 +398,16 @@ func (a *AccountingClient) DeleteTransaction(ctx context.Context, transactionId 
 		return err
 	}
 	a.notifyTransactionMutated(ctx, transactionId, nil, userId)
+
+	_ = audit.Log(ctx, a.companyId, audit.AuditEntry{
+		Module:       audit.ModuleAccounting,
+		Action:       "TRANSACTION_DELETE",
+		HumanSummary: i18n.T(i18n.MsgAuditTransactionDelete, transactionId),
+		TechnicalDetails: map[string]string{
+			"deleted_tx_id": strconv.Itoa(int(transactionId)),
+		},
+	})
+
 	return nil
 }
 

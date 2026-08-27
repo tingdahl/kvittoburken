@@ -156,7 +156,7 @@ func TestHandleGetFiles(t *testing.T) {
 		},
 	}
 	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
-	_ = users.GetUsers().SetCompanyRole(ctxUser.ID, compID, users.RoleReader)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleReader)
 
 	// Populate mock accounting file in store
 	accountingData := []byte("mock accounting protobuf data")
@@ -232,9 +232,9 @@ func TestHandleCreateTransaction(t *testing.T) {
 		},
 	}
 	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
 	_ = users.GetUsers().AddUser(readerUser.Email, readerUser.ID)
-	_ = users.GetUsers().SetCompanyRole(readerUser.ID, compID, users.RoleReader)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
@@ -437,9 +437,9 @@ func TestHandleUpdateTransaction(t *testing.T) {
 		},
 	}
 	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
 	_ = users.GetUsers().AddUser(readerUser.Email, readerUser.ID)
-	_ = users.GetUsers().SetCompanyRole(readerUser.ID, compID, users.RoleReader)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
@@ -653,9 +653,9 @@ func TestHandleDeleteTransaction(t *testing.T) {
 		},
 	}
 	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
 	_ = users.GetUsers().AddUser(readerUser.Email, readerUser.ID)
-	_ = users.GetUsers().SetCompanyRole(readerUser.ID, compID, users.RoleReader)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
@@ -781,9 +781,9 @@ func TestHandleDeleteAccount(t *testing.T) {
 		},
 	}
 	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
 	_ = users.GetUsers().AddUser(readerUser.Email, readerUser.ID)
-	_ = users.GetUsers().SetCompanyRole(readerUser.ID, compID, users.RoleReader)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
@@ -871,9 +871,9 @@ func TestUpdateAccountingSettingsAPI(t *testing.T) {
 		},
 	}
 	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
 	_ = users.GetUsers().AddUser(readerUser.Email, readerUser.ID)
-	_ = users.GetUsers().SetCompanyRole(readerUser.ID, compID, users.RoleReader)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
@@ -946,7 +946,7 @@ func TestSetAccountAPI(t *testing.T) {
 		},
 	}
 	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })

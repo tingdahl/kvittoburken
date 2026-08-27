@@ -2,7 +2,11 @@ package accounting
 
 import (
 	"context"
+	"strconv"
 	"time"
+
+	"bokforing/audit"
+	"bokforing/i18n"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -64,7 +68,7 @@ func (a *AccountingClient) SetAccount(ctx context.Context, account *Account, use
 		uid = userId[0]
 	}
 
-	return a.Update(ctx, func(msg proto.Message) error {
+	err := a.Update(ctx, func(msg proto.Message) error {
 		doc := msg.(*AccountingProto)
 		for i, existing := range doc.Accounts {
 			if existing.Number == account.rowProto.Number {
@@ -96,6 +100,21 @@ func (a *AccountingClient) SetAccount(ctx context.Context, account *Account, use
 		doc.Accounts = append(doc.Accounts, account.rowProto)
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	_ = audit.Log(ctx, a.companyId, audit.AuditEntry{
+		Module:       audit.ModuleAccounting,
+		Action:       "ACCOUNT_SET",
+		HumanSummary: i18n.T(i18n.MsgAuditAccountSet, account.rowProto.Number, account.rowProto.Name),
+		TechnicalDetails: map[string]string{
+			"account_id": strconv.Itoa(int(account.rowProto.Number)),
+			"name":       account.rowProto.Name,
+		},
+	})
+
+	return nil
 }
 
 // SetAccountDisabled sets the disabled status of an account.
@@ -118,7 +137,7 @@ func (a *AccountingClient) SetAccountDisabled(ctx context.Context, accountNumber
 // 2. It is a standard BAS account (ErrCannotDeleteStandardAccount).
 // 3. It is referenced by any transaction or initial balance (ErrAccountHasTransactions).
 func (a *AccountingClient) DeleteAccount(ctx context.Context, accountNumber int32) error {
-	return a.Update(ctx, func(msg proto.Message) error {
+	err := a.Update(ctx, func(msg proto.Message) error {
 		doc := msg.(*AccountingProto)
 
 		targetIndex := -1
@@ -156,4 +175,18 @@ func (a *AccountingClient) DeleteAccount(ctx context.Context, accountNumber int3
 		doc.Accounts = append(doc.Accounts[:targetIndex], doc.Accounts[targetIndex+1:]...)
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	_ = audit.Log(ctx, a.companyId, audit.AuditEntry{
+		Module:       audit.ModuleAccounting,
+		Action:       "ACCOUNT_DELETE",
+		HumanSummary: i18n.T(i18n.MsgAuditAccountDelete, accountNumber),
+		TechnicalDetails: map[string]string{
+			"account_id": strconv.Itoa(int(accountNumber)),
+		},
+	})
+
+	return nil
 }

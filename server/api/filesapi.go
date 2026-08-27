@@ -63,7 +63,7 @@ func handleGetFilesCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
 	_ = json.NewEncoder(w).Encode(map[string]string{"url": url})
 }
 
@@ -191,7 +191,7 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusOK)
 	w.Write(respData)
 }
@@ -269,7 +269,7 @@ func handleGetFileDownloadLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
 	_ = json.NewEncoder(w).Encode(map[string]string{"url": downloadUrl})
 }
 

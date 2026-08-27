@@ -100,7 +100,7 @@ func handleGetBankingCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
 	_ = json.NewEncoder(w).Encode(map[string]string{"url": url})
 }
 
@@ -117,7 +117,7 @@ func handleCreateBankAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req banking.CreateBankAccountRequestProto
-	isJSON := r.Header.Get("Content-Type") == "application/json"
+	isJSON := r.Header.Get(ContentTypeString) == ContentTypeApplicationJson
 	if isJSON {
 		if err := json.Unmarshal(body, &req); err != nil {
 			http.Error(w, "Invalid JSON payload", http.StatusBadRequest)
@@ -163,7 +163,7 @@ func handleCreateBankAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isJSON {
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
 		_ = json.NewEncoder(w).Encode(created)
 		return
 	}
@@ -173,7 +173,7 @@ func handleCreateBankAccount(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to marshal response", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusCreated)
 	w.Write(data)
 }
@@ -196,7 +196,7 @@ func handleUpdateBankAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req banking.UpdateBankAccountRequestProto
-	isJSON := r.Header.Get("Content-Type") == "application/json"
+	isJSON := r.Header.Get(ContentTypeString) == ContentTypeApplicationJson
 	if isJSON {
 		if err := json.Unmarshal(body, &req); err != nil {
 			http.Error(w, "Invalid JSON payload", http.StatusBadRequest)
@@ -242,7 +242,7 @@ func handleUpdateBankAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isJSON {
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
 		_ = json.NewEncoder(w).Encode(saved)
 		return
 	}
@@ -252,7 +252,7 @@ func handleUpdateBankAccount(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to marshal response", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 	w.Write(data)
 }
 
@@ -305,7 +305,7 @@ func handleAddBankTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req banking.AddBankTransactionsRequestProto
-	isJSON := r.Header.Get("Content-Type") == "application/json"
+	isJSON := r.Header.Get(ContentTypeString) == ContentTypeApplicationJson
 	if isJSON {
 		if err := json.Unmarshal(body, &req); err != nil {
 			http.Error(w, "Invalid JSON payload", http.StatusBadRequest)
@@ -336,7 +336,7 @@ func handleAddBankTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isJSON {
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
 		_ = json.NewEncoder(w).Encode(added)
 		return
 	}
@@ -347,7 +347,7 @@ func handleAddBankTransactions(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to marshal response", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusCreated)
 	w.Write(data)
 }
@@ -401,7 +401,7 @@ func handleReconcileBankTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req banking.ReconcileTransactionsRequestProto
-	isJSON := r.Header.Get("Content-Type") == "application/json"
+	isJSON := r.Header.Get(ContentTypeString) == ContentTypeApplicationJson
 	if isJSON {
 		if err := json.Unmarshal(body, &req); err != nil {
 			http.Error(w, "Invalid JSON payload", http.StatusBadRequest)
@@ -456,7 +456,7 @@ func handleUnreconcileBankTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req banking.UnlinkBankTransactionsRequestProto
-	isJSON := r.Header.Get("Content-Type") == "application/json"
+	isJSON := r.Header.Get(ContentTypeString) == ContentTypeApplicationJson
 	if isJSON {
 		if err := json.Unmarshal(body, &req); err != nil {
 			http.Error(w, "Invalid JSON payload", http.StatusBadRequest)

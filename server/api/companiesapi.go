@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"bokforing/accounting"
+	"bokforing/audit"
 	"bokforing/companies"
 	"bokforing/files"
 	"bokforing/users"
@@ -38,6 +39,9 @@ func HandleCompanyRoutes(mux *http.ServeMux, middleware func(http.Handler) http.
 
 	// Delete company by ID
 	mux.Handle("DELETE /api/v1/companies/{compid}", middleware(http.HandlerFunc(h.handleDeleteCompany)))
+
+	// Get company audit logs
+	mux.Handle("GET /api/v1/companies/{compid}/audit", middleware(http.HandlerFunc(h.handleGetAuditLogs)))
 }
 
 // validateCompanyName checks common name constraints and writes a validation error if invalid.
@@ -136,13 +140,13 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Set user as admin
-	if err := users.GetUsers().SetCompanyRole(ctxUser.ID, newID, users.RoleAdmin); err != nil {
+	if err := users.GetUsers().SetCompanyRole(ctx, ctxUser.ID, newID, users.RoleAdmin); err != nil {
 		slog.Error("Failed to set company role for user", "user_id", ctxUser.ID, "company_id", newID, "error", err)
 		http.Error(w, "Internal server error during role assignment", http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"id": strconv.FormatInt(newID, 10)})
 }
@@ -155,10 +159,11 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, _, ok := GetCompanyID(w, r)
+	id, compidStr, ok := GetCompanyID(w, r)
 	if !ok {
 		return
 	}
+	_ = compidStr
 
 	if !user.MayWriteCompany(id) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
@@ -204,7 +209,7 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 	data, err := proto.Marshal(&comp.Data)
 	if err != nil {
 		slog.Error("Failed to marshal updated company", "error", err)
@@ -278,7 +283,7 @@ func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 	resp := &companies.CompaniesProto{Companies: userComps}
 	data, err := proto.Marshal(resp)
 	if err != nil {
@@ -318,7 +323,7 @@ func (h *Handler) handleGetCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 	data, err := proto.Marshal(&comp.Data)
 	if err != nil {
 		slog.Error("Failed to marshal company", "error", err)
@@ -331,4 +336,40 @@ func (h *Handler) handleGetCompany(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Write(data)
+}
+
+func (h *Handler) handleGetAuditLogs(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	user := users.GetUser(ctx)
+	if user == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	compIDInt, compid, ok := GetCompanyID(w, r)
+	if !ok {
+		return
+	}
+
+	if !user.MayReadCompany(compIDInt) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
+	limit := 500
+	if l := r.URL.Query().Get("limit"); l != "" {
+		if val, err := strconv.Atoi(l); err == nil && val > 0 {
+			limit = val
+		}
+	}
+
+	entries, err := audit.GetAuditLogs(ctx, compid, limit)
+	if err != nil {
+		slog.ErrorContext(ctx, "Failed to get audit logs", "company_id", compid, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
+	_ = json.NewEncoder(w).Encode(entries)
 }

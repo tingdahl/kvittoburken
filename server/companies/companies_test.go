@@ -94,8 +94,7 @@ func (m *mockStorageClient) ListObjects(ctx context.Context, bucket string, pref
 
 func TestCompanyLifecycle(t *testing.T) {
 	mockStore := newMockStorageClient()
-	storageClient = mockStore
-	bucketName = "test-bucket"
+	SetStorageClientForTest(mockStore, "test-bucket")
 
 	ctx := context.Background()
 

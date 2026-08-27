@@ -72,6 +72,12 @@ func (m *mockStorageClient) ListObjects(ctx context.Context, bucket string, pref
 	return nil, nil
 }
 
+func init() {
+	storage.SetStorageConstructor(func() (storage.StorageClient, error) {
+		return &mockStorageClient{}, nil
+	})
+}
+
 func TestAddUser_Success(t *testing.T) {
 	mockStore := &mockStorageClient{
 		revision: "rev-1",
@@ -180,7 +186,7 @@ func TestUpdateMethods(t *testing.T) {
 	u.Rwlock.RUnlock()
 
 	// 4. Set company role
-	err = u.SetCompanyRole("user-new-id", 123, RoleContributor)
+	err = u.SetCompanyRole(context.Background(), "user-new-id", 123, RoleContributor)
 	if err != nil {
 		t.Fatalf("Failed to set company role: %v", err)
 	}
@@ -241,7 +247,7 @@ func TestGetUsersRetrieval(t *testing.T) {
 	// Add users
 	_ = u.AddUser("user1@example.com", "id-1")
 	_ = u.AddUser("user2@example.com", "id-2")
-	_ = u.SetCompanyRole("id-1", 1001, RoleAdmin)
+	_ = u.SetCompanyRole(context.Background(), "id-1", 1001, RoleAdmin)
 
 	user := u.GetUserByID("id-1")
 	if user == nil || user.Email != "user1@example.com" {

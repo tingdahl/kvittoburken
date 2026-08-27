@@ -2203,6 +2203,7 @@ body.privacy-page {
     margin-bottom: 0.5rem;
     background: var(--accent-gradient, linear-gradient(135deg, #60a5fa, #8b5cf6));
     -webkit-background-clip: text;
+    background-clip: text;
     -webkit-text-fill-color: transparent;
 }
 
@@ -2300,3 +2301,329 @@ body.privacy-page {
     color: var(--text-muted, #94a3b8);
     margin-left: 0.35rem;
 }
+
+/* ==========================================================================
+   Audit Log Panel Styles
+   ========================================================================== */
+.audit-header-row {
+    margin-bottom: 1.25rem;
+}
+
+.audit-controls-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.875rem 1.25rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    margin-bottom: 1rem;
+}
+
+.audit-controls-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    flex: 1;
+    min-width: 280px;
+}
+
+.audit-controls-left .control-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.audit-controls-left .control-label {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.audit-year-select {
+    padding: 0.45rem 0.85rem;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    cursor: pointer;
+    min-width: 110px;
+}
+
+.audit-search-wrapper {
+    flex: 1;
+    min-width: 200px;
+    max-width: 380px;
+}
+
+.audit-search-wrapper input {
+    width: 100%;
+    padding: 0.45rem 0.85rem;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+}
+
+.audit-controls-right {
+    display: flex;
+    align-items: center;
+}
+
+/* Functional vs Technical Mode Slider */
+.audit-mode-slider-container {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    background: rgba(0, 0, 0, 0.25);
+    padding: 0.35rem 0.85rem;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border);
+}
+
+.audit-mode-slider-container .mode-label {
+    font-size: 0.825rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+    user-select: none;
+    transition: color var(--transition-fast);
+}
+
+.audit-mode-slider-container .mode-label.active {
+    color: var(--text-primary);
+    text-shadow: 0 0 8px rgba(96, 165, 250, 0.4);
+}
+
+.audit-switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 22px;
+    margin: 0;
+}
+
+.audit-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.audit-switch .slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: #3b82f6;
+    transition: 0.3s;
+    border-radius: 22px;
+}
+
+.audit-switch .slider:before {
+    position: absolute;
+    content: "";
+    height: 16px;
+    width: 16px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: 0.3s;
+    border-radius: 50%;
+}
+
+.audit-switch input:checked + .slider {
+    background-color: #8b5cf6;
+}
+
+.audit-switch input:checked + .slider:before {
+    transform: translateX(22px);
+}
+
+/* Module Filter Pills */
+.audit-module-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+}
+
+.audit-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: var(--radius-full);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.audit-pill:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border-color: var(--border-hover);
+}
+
+.audit-pill.active {
+    background: rgba(59, 130, 246, 0.15);
+    color: #60a5fa;
+    border-color: #3b82f6;
+}
+
+.module-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.module-dot-accounting { background-color: #60a5fa; }
+.module-dot-banking { background-color: #34d399; }
+.module-dot-files { background-color: #fbbf24; }
+.module-dot-company { background-color: #38bdf8; }
+.module-dot-users { background-color: #c084fc; }
+
+/* Audit Stream & Cards */
+.audit-stream-container {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.audit-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1rem 1.25rem;
+    transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.audit-card:hover {
+    border-color: var(--border-hover);
+    box-shadow: var(--shadow-md);
+}
+
+.audit-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.6rem;
+}
+
+.audit-card-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.audit-badge {
+    display: inline-block;
+    padding: 0.15rem 0.5rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.badge-accounting { background: rgba(59, 130, 246, 0.2); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.3); }
+.badge-banking { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.3); }
+.badge-files { background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.3); }
+.badge-company { background: rgba(14, 165, 233, 0.2); color: #7dd3fc; border: 1px solid rgba(14, 165, 233, 0.3); }
+.badge-users { background: rgba(139, 92, 246, 0.2); color: #c4b5fd; border: 1px solid rgba(139, 92, 246, 0.3); }
+.badge-default { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+
+.audit-action-tag {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: var(--bg-tertiary);
+    padding: 0.15rem 0.5rem;
+    border-radius: var(--radius-sm);
+}
+
+.audit-timestamp {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.audit-user-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.825rem;
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.04);
+    padding: 0.2rem 0.6rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+}
+
+.audit-summary-text {
+    font-size: 0.95rem;
+    line-height: 1.5;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.tx-highlight {
+    color: #60a5fa;
+    background: rgba(59, 130, 246, 0.1);
+    padding: 0.1rem 0.35rem;
+    border-radius: var(--radius-sm);
+}
+
+.font-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.btn-xs {
+    padding: 0.2rem 0.5rem;
+    font-size: 0.75rem;
+}
+
+/* Full Technical JSON View */
+.audit-technical-container {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.audit-full-json-card {
+    background: #090d16;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+}
+
+.audit-full-json-pre {
+    margin: 0;
+    padding: 1.25rem;
+    max-height: 600px;
+    overflow: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.825rem;
+    line-height: 1.6;
+    color: #93c5fd;
+}
+
+.audit-full-json-pre code {
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+

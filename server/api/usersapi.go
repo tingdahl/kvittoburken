@@ -25,7 +25,7 @@ func getMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
 	out, err := proto.Marshal(protoRow)
 	if err != nil {
 		http.Error(w, "Failed to encode protobuf", http.StatusInternalServerError)

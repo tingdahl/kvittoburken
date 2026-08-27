@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"bokforing/api"
+	"bokforing/common"
 	"bokforing/observability"
 	"bokforing/users"
 
@@ -25,10 +26,10 @@ import (
 )
 
 func init() {
-	_ = mime.AddExtensionType(".js", "application/javascript")
-	_ = mime.AddExtensionType(".mjs", "application/javascript")
+	_ = mime.AddExtensionType(".js", common.ContentTypeApplicationJavascript)
+	_ = mime.AddExtensionType(".mjs", common.ContentTypeApplicationJavascript)
 	_ = mime.AddExtensionType(".wasm", "application/wasm")
-	_ = mime.AddExtensionType(".json", "application/json")
+	_ = mime.AddExtensionType(".json", common.ContentTypeApplicationJson)
 	_ = mime.AddExtensionType(".css", "text/css")
 }
 
@@ -102,7 +103,7 @@ func setupRoutes(auditLogger *slog.Logger, oidcProvider *oidc.Provider, oidcIssu
 }
 
 func (s *webServer) handleConfig(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 	fmt.Fprintf(w, `{"authority": "%s", "client_id": "%s"}`, s.oidcIssuer, s.oidcClientID)
 }
 
@@ -164,8 +165,8 @@ func (s *webServer) handleAuthToken(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to create upstream request", http.StatusInternalServerError)
 		return
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set(common.ContentTypeString, "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", common.ContentTypeApplicationJson)
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
@@ -182,13 +183,13 @@ func (s *webServer) handleAuthToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 	w.WriteHeader(resp.StatusCode)
 	w.Write(body)
 }
 
 func (s *webServer) handleStatus(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 	fmt.Fprintf(w, `{"status": "ok"}`)
 }
 

@@ -155,8 +155,8 @@ func (b *BankingClient) AddAccount(ctx context.Context, account *BankAccountProt
 		account.CreatedBy = rawUserId
 		account.ModifiedBy = rawUserId
 
-		// Allocate sequential account_id starting from 0
-		var maxId int32 = -1
+		// Allocate sequential account_id starting from 1
+		var maxId int32 = 0
 		for _, acc := range doc.Accounts {
 			if acc.AccountId > maxId {
 				maxId = acc.AccountId
@@ -278,7 +278,7 @@ func (b *BankingClient) AddTransactions(ctx context.Context, accountId int32, tx
 		// Build existing lookup sets for deduplication
 		existingBankTxIds := make(map[string]bool)
 		existingHashes := make(map[string]bool)
-		var maxTxId int32 = -1
+		var maxTxId int32 = 0
 
 		for _, existing := range target.Transactions {
 			if existing.TransactionId > maxTxId {

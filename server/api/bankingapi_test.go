@@ -78,8 +78,8 @@ func TestBankingAPIAccountsCRUD(t *testing.T) {
 	}
 	var createdAccount banking.BankAccountProto
 	_ = proto.Unmarshal(rr.Body.Bytes(), &createdAccount)
-	if createdAccount.AccountId != 0 {
-		t.Errorf("Expected account_id 0, got %d", createdAccount.AccountId)
+	if createdAccount.AccountId != 1 {
+		t.Errorf("Expected account_id 1, got %d", createdAccount.AccountId)
 	}
 
 	// 3. Reject Currency Mismatch (POST /accounts with EUR)
@@ -115,7 +115,7 @@ func TestBankingAPIAccountsCRUD(t *testing.T) {
 		t.Fatalf("Expected 422 for duplicate BAS account, got %d", rr.Code)
 	}
 
-	// 5. Update Bank Account (PUT /accounts/0)
+	// 5. Update Bank Account (PUT /accounts/1)
 	updateReq := &banking.UpdateBankAccountRequestProto{
 		BankName:                "Handelsbanken AB",
 		AccountName:             "Huvudkonto",
@@ -124,7 +124,7 @@ func TestBankingAPIAccountsCRUD(t *testing.T) {
 		AccountingAccountNumber: 1930,
 	}
 	body, _ = proto.Marshal(updateReq)
-	req = httptest.NewRequest("PUT", fmt.Sprintf("/api/v1/companies/%s/banking/accounts/0", compID), bytes.NewReader(body))
+	req = httptest.NewRequest("PUT", fmt.Sprintf("/api/v1/companies/%s/banking/accounts/1", compID), bytes.NewReader(body))
 	req = req.WithContext(users.WithUser(req.Context(), user))
 	rr = httptest.NewRecorder()
 	mux.ServeHTTP(rr, req)
@@ -133,8 +133,8 @@ func TestBankingAPIAccountsCRUD(t *testing.T) {
 		t.Fatalf("Expected 200 OK for PUT account, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	// 6. Delete Bank Account (DELETE /accounts/0)
-	req = httptest.NewRequest("DELETE", fmt.Sprintf("/api/v1/companies/%s/banking/accounts/0", compID), nil)
+	// 6. Delete Bank Account (DELETE /accounts/1)
+	req = httptest.NewRequest("DELETE", fmt.Sprintf("/api/v1/companies/%s/banking/accounts/1", compID), nil)
 	req = req.WithContext(users.WithUser(req.Context(), user))
 	rr = httptest.NewRecorder()
 	mux.ServeHTTP(rr, req)
@@ -210,7 +210,7 @@ func TestBankingAPITransactionsAndReconciliation(t *testing.T) {
 	// 4. Reconcile 1:1 match (POST /banking/reconcile)
 	recReq := &banking.ReconcileTransactionsRequestProto{
 		AccountId:                 acc.AccountId,
-		BankTransactionIds:       []int32{0},
+		BankTransactionIds:       []int32{1},
 		AccountingTransactionIds: []int32{accTxId},
 	}
 	body, _ = proto.Marshal(recReq)
@@ -232,7 +232,7 @@ func TestBankingAPITransactionsAndReconciliation(t *testing.T) {
 	// 5. Unreconcile (POST /banking/unreconcile)
 	unrecReq := &banking.UnlinkBankTransactionsRequestProto{
 		AccountId:           acc.AccountId,
-		BankTransactionIds: []int32{0},
+		BankTransactionIds: []int32{1},
 	}
 	body, _ = proto.Marshal(unrecReq)
 	req = httptest.NewRequest("POST", fmt.Sprintf("/api/v1/companies/%s/banking/unreconcile", compID), bytes.NewReader(body))
@@ -244,8 +244,8 @@ func TestBankingAPITransactionsAndReconciliation(t *testing.T) {
 		t.Fatalf("Expected 200 OK for unreconcile, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	// 6. Delete Bank Transaction (DELETE /accounts/0/transactions/1)
-	req = httptest.NewRequest("DELETE", fmt.Sprintf("/api/v1/companies/%s/banking/accounts/%d/transactions/1", compID, acc.AccountId), nil)
+	// 6. Delete Bank Transaction (DELETE /accounts/1/transactions/2)
+	req = httptest.NewRequest("DELETE", fmt.Sprintf("/api/v1/companies/%s/banking/accounts/%d/transactions/2", compID, acc.AccountId), nil)
 	req = req.WithContext(users.WithUser(req.Context(), user))
 	rr = httptest.NewRecorder()
 	mux.ServeHTTP(rr, req)

@@ -140,8 +140,8 @@ func (f *FilesClient) AddFile(ctx context.Context, file *FileMetadataProto, user
 			}
 		}
 
-		// Allocate sequential file_id starting from 0 if not pre-set
-		var maxId int32 = -1
+		// Allocate sequential file_id starting from 1 if not pre-set
+		var maxId int32 = 0
 		for _, item := range doc.Files {
 			if item.FileId > maxId {
 				maxId = item.FileId

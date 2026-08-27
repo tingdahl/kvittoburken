@@ -139,7 +139,7 @@ func TestFilesLifecycle(t *testing.T) {
 
 	userId := []byte("user-1")
 
-	// Add unassigned file (allocates file_id 0)
+	// Add unassigned file (allocates file_id 1)
 	file1 := &FileMetadataProto{
 		Name:      "Receipt_Lunch.jpg",
 		SizeBytes: 2048,
@@ -149,11 +149,11 @@ func TestFilesLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddFile failed: %v", err)
 	}
-	if added1.FileId != 0 {
-		t.Errorf("Expected file_id 0, got %d", added1.FileId)
+	if added1.FileId != 1 {
+		t.Errorf("Expected file_id 1, got %d", added1.FileId)
 	}
 
-	// Add file linked to transaction 1001 (allocates file_id 1)
+	// Add file linked to transaction 1001 (allocates file_id 2)
 	file2 := &FileMetadataProto{
 		Name:      "Invoice_Hardware.pdf",
 		SizeBytes: 1048576,
@@ -166,8 +166,8 @@ func TestFilesLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddFile file2 failed: %v", err)
 	}
-	if added2.FileId != 1 {
-		t.Errorf("Expected file_id 1, got %d", added2.FileId)
+	if added2.FileId != 2 {
+		t.Errorf("Expected file_id 2, got %d", added2.FileId)
 	}
 
 	// Verify GetFiles
@@ -178,34 +178,34 @@ func TestFilesLifecycle(t *testing.T) {
 
 	// Verify GetFilesByReference
 	txFiles := client.GetFilesByReference(ReferenceType_TRANSACTION, 1001)
-	if len(txFiles) != 1 || txFiles[0].FileId != 1 {
+	if len(txFiles) != 1 || txFiles[0].FileId != 2 {
 		t.Fatalf("Expected 1 file for tx 1001, got %v", txFiles)
 	}
 
 	unassigned := client.GetFilesByReference(ReferenceType_UNASSIGNED, 0)
-	if len(unassigned) != 1 || unassigned[0].FileId != 0 {
+	if len(unassigned) != 1 || unassigned[0].FileId != 1 {
 		t.Fatalf("Expected 1 unassigned file, got %v", unassigned)
 	}
 
-	// Link file1 (id 0) to transaction 1002
-	if err := client.SetReference(ctx, 0, &FileReferenceProto{
+	// Link file1 (id 1) to transaction 1002
+	if err := client.SetReference(ctx, 1, &FileReferenceProto{
 		Type: ReferenceType_TRANSACTION,
 		Id:   1002,
 	}, userId); err != nil {
 		t.Fatalf("SetReference failed: %v", err)
 	}
 
-	updatedFile1 := client.GetFile(0)
+	updatedFile1 := client.GetFile(1)
 	if updatedFile1 == nil || updatedFile1.Reference.Id != 1002 {
 		t.Fatalf("Expected reference ID 1002, got %v", updatedFile1)
 	}
 
-	// Remove file2 (id 1)
-	removed, err := client.RemoveFile(ctx, 1)
+	// Remove file2 (id 2)
+	removed, err := client.RemoveFile(ctx, 2)
 	if err != nil {
 		t.Fatalf("RemoveFile failed: %v", err)
 	}
-	if removed.FileId != 1 {
+	if removed.FileId != 2 {
 		t.Fatalf("Removed wrong file: %v", removed)
 	}
 

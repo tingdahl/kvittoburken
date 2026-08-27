@@ -171,8 +171,8 @@ func TestBankAccountCRUDAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to add bank account: %v", err)
 	}
-	if acc1.AccountId != 0 {
-		t.Errorf("Expected account_id 0, got %d", acc1.AccountId)
+	if acc1.AccountId != 1 {
+		t.Errorf("Expected account_id 1, got %d", acc1.AccountId)
 	}
 
 	// 2. Reject mismatched currency
@@ -208,12 +208,12 @@ func TestBankAccountCRUDAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to add second account: %v", err)
 	}
-	if acc2.AccountId != 1 {
-		t.Errorf("Expected sequential account_id 1, got %d", acc2.AccountId)
+	if acc2.AccountId != 2 {
+		t.Errorf("Expected sequential account_id 2, got %d", acc2.AccountId)
 	}
 
 	// 5. Update account metadata
-	updated, err := bc.UpdateAccount(ctx, 0, &BankAccountProto{
+	updated, err := bc.UpdateAccount(ctx, 1, &BankAccountProto{
 		BankName:                "Handelsbanken AB",
 		AccountName:             "Huvudkonto",
 		ClearingNumber:          "6846",
@@ -228,7 +228,7 @@ func TestBankAccountCRUDAndValidation(t *testing.T) {
 	}
 
 	// 6. Delete account
-	err = bc.DeleteAccount(ctx, 1, userId)
+	err = bc.DeleteAccount(ctx, 2, userId)
 	if err != nil {
 		t.Fatalf("Failed to delete account: %v", err)
 	}
@@ -275,8 +275,8 @@ func TestBankTransactionsDeduplication(t *testing.T) {
 	if len(added1) != 2 {
 		t.Fatalf("Expected 2 transactions added, got %d", len(added1))
 	}
-	if added1[0].TransactionId != 0 || added1[1].TransactionId != 1 {
-		t.Errorf("Expected sequential IDs 0 and 1, got %d and %d", added1[0].TransactionId, added1[1].TransactionId)
+	if added1[0].TransactionId != 1 || added1[1].TransactionId != 2 {
+		t.Errorf("Expected sequential IDs 1 and 2, got %d and %d", added1[0].TransactionId, added1[1].TransactionId)
 	}
 
 	// Try inserting duplicates: one matching BankTransactionId, one matching content hash, and one new
@@ -310,8 +310,8 @@ func TestBankTransactionsDeduplication(t *testing.T) {
 	if len(added2) != 1 {
 		t.Fatalf("Expected only 1 new transaction added (2 duplicates skipped), got %d", len(added2))
 	}
-	if added2[0].TransactionId != 2 {
-		t.Errorf("Expected sequential ID 2, got %d", added2[0].TransactionId)
+	if added2[0].TransactionId != 3 {
+		t.Errorf("Expected sequential ID 3, got %d", added2[0].TransactionId)
 	}
 }
 

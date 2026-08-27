@@ -18,7 +18,7 @@ message FileMetadataProto {
   bytes created_by = 3;
   bytes modified_by = 4;
 
-  int32 file_id = 5;               // Sequential integer ID starting from 0
+  int32 file_id = 5;               // Sequential integer ID starting from 1 (0 is valid for legacy)
   string name = 6;                 // Original filename (e.g. "Kvitto ICA.jpg")
   int64 size_bytes = 7;            // File size in bytes
   bytes thumbnail = 8;             // Inlined micro-thumbnail (WebP/JPEG)

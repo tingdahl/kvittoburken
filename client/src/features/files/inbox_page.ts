@@ -1,28 +1,39 @@
 import { PanelHandler, PageManager } from "../../core/pagemanager.js";
 import { I18n } from "../../core/i18n.js";
 import { FilesManager } from "./files_manager.js";
+import { BankingManager } from "../banking/banking_manager.js";
+import { CompanyManager } from "../company/company_manager.js";
+import { BankStatementInterpreter, matchBankAccount, ParsedBankStatement } from "../banking/bank_statement_interpreter.js";
 import { thumbnailToDataUrl } from "./thumbnail_utils.js";
-import { showConfirmationDialog } from "../../core/utils.js";
+import { showConfirmationDialog, dateStringFromDateNumber, getCurrencyString } from "../../core/utils.js";
 import { files } from "../../proto/compiled_proto.js";
 
-function formatFileSize(bytes?: number | any): string {
-    const num = Number(bytes || 0);
-    if (!num || num === 0) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(num) / Math.log(k));
-    return parseFloat((num / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-}
-
+/**
+ * Inbox Page with Two Subsections:
+ * 1. Files & Receipts (unassigned inbox files)
+ * 2. Unassociated Bank Transactions (bank events not linked to GL transactions)
+ */
 export class InboxPage extends PanelHandler {
     private filesManager: FilesManager;
+    private bankingManager: BankingManager;
+    private companyManager: CompanyManager;
     private pageManager: PageManager;
+    private bankStatementInterpreter: BankStatementInterpreter;
     private panelElement: HTMLElement | null = null;
+    private selectedBankTxKeys: Set<string> = new Set();
 
-    constructor(filesManager: FilesManager, pageManager: PageManager) {
+    constructor(
+        filesManager: FilesManager,
+        bankingManager: BankingManager,
+        companyManager: CompanyManager,
+        pageManager: PageManager
+    ) {
         super('inbox-panel');
         this.filesManager = filesManager;
+        this.bankingManager = bankingManager;
+        this.companyManager = companyManager;
         this.pageManager = pageManager;
+        this.bankStatementInterpreter = new BankStatementInterpreter();
     }
 
     async init(): Promise<void> {
@@ -33,6 +44,8 @@ export class InboxPage extends PanelHandler {
     async refresh(): Promise<void> {
         if (!this.panelElement) return;
 
+        this.selectedBankTxKeys.clear();
+
         this.panelElement.innerHTML = `
             <div class="panel-header-row">
                 <div>
@@ -41,29 +54,90 @@ export class InboxPage extends PanelHandler {
                 </div>
             </div>
 
-            <div class="inbox-dropzone" id="inbox-dropzone">
-                <span class="inbox-dropzone-icon">📥</span>
-                <div class="inbox-dropzone-text">
-                    <strong>${I18n.t('UPLOAD_TO_INBOX')}</strong>
-                    <p>${I18n.t('DROP_FILES_HERE')}</p>
+            <!-- Subsection 1: Files and receipts -->
+            <div class="inbox-section">
+                <div class="inbox-section-header">
+                    <div>
+                        <h2>${I18n.t('INBOX_FILES_SECTION')}</h2>
+                        <p class="panel-subtitle">${I18n.t('INBOX_FILES_SECTION_SUBTITLE')}</p>
+                    </div>
                 </div>
-                <input type="file" id="inbox-file-input" class="inbox-file-input hidden" multiple accept="image/*,application/pdf" />
+
+                <div class="inbox-dropzone" id="inbox-dropzone">
+                    <span class="inbox-dropzone-icon">📥</span>
+                    <div class="inbox-dropzone-text">
+                        <strong>${I18n.t('UPLOAD_TO_INBOX')}</strong>
+                        <p>${I18n.t('DROP_FILES_HERE')}</p>
+                    </div>
+                    <input type="file" id="inbox-file-input" class="inbox-file-input hidden" multiple accept="image/*,application/pdf" />
+                </div>
+
+                <div id="inbox-gallery-container" class="inbox-gallery-container">
+                    <div class="inbox-loading-state">
+                        <div class="spinner"></div>
+                        <p>${I18n.t('INITIALIZING')}</p>
+                    </div>
+                </div>
             </div>
 
-            <div id="inbox-gallery-container" class="inbox-gallery-container">
-                <div class="inbox-loading-state">
-                    <div class="spinner"></div>
-                    <p>${I18n.t('INITIALIZING')}</p>
+            <!-- Subsection 2: Unassociated bank transactions -->
+            <div class="inbox-section">
+                <div class="inbox-section-header flex-between">
+                    <div>
+                        <h2>${I18n.t('INBOX_BANK_SECTION')}</h2>
+                        <p class="panel-subtitle">${I18n.t('INBOX_BANK_SECTION_SUBTITLE')}</p>
+                    </div>
+                    <div class="inbox-bank-actions">
+                        <button type="button" class="btn btn-danger hidden" id="btn-delete-selected-tx">
+                            <span>🗑️</span> ${I18n.t('DELETE_SELECTED')}
+                        </button>
+                        <button type="button" class="btn btn-primary" id="btn-read-bank-statement">
+                            <span>📄</span> ${I18n.t('READ_BANK_STATEMENT')}
+                        </button>
+                        <input type="file" id="inbox-bank-statement-input" class="hidden" accept=".csv,.txt,.xml,.camt,.ofx,.xlsx,*/*" />
+                    </div>
+                </div>
+
+                <div id="inbox-bank-container" class="inbox-bank-container">
+                    <div class="inbox-loading-state">
+                        <div class="spinner"></div>
+                        <p>${I18n.t('INITIALIZING')}</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal container for selecting bank account if multiple exist -->
+            <div id="inbox-account-select-modal" class="modal-overlay hidden">
+                <div class="modal-container modal-md">
+                    <div class="modal-header">
+                        <h2 id="inbox-account-modal-title">${I18n.t('SELECT_TARGET_BANK_ACCOUNT')}</h2>
+                        <button type="button" class="btn-close" id="btn-close-account-modal">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label class="form-label">${I18n.t('BANK_ACCOUNTS')}</label>
+                            <select id="inbox-target-account-select" class="form-select"></select>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" id="btn-cancel-account-modal">${I18n.t('CANCEL')}</button>
+                        <button type="button" class="btn btn-primary" id="btn-confirm-account-modal">${I18n.t('CONTINUE') || 'Fortsätt'}</button>
+                    </div>
                 </div>
             </div>
         `;
 
         this.bindDropzone();
-        await this.loadGallery();
+        this.bindBankStatementActions();
+
+        await Promise.all([
+            this.loadGallery(),
+            this.loadBankTransactions(),
+        ]);
     }
 
     private bindDropzone(): void {
-        const dropzone = this.panelElement?.querySelector('#inbox-dropzone') as HTMLElement | null;
+        const dropzone = this.panelElement?.querySelector('#inbox-dropzone');
         const fileInput = this.panelElement?.querySelector('#inbox-file-input') as HTMLInputElement | null;
 
         if (!dropzone || !fileInput) return;
@@ -116,10 +190,184 @@ export class InboxPage extends PanelHandler {
             e.preventDefault();
             e.stopPropagation();
             dropzone.classList.remove('dragover');
-            if (e.dataTransfer?.files) {
-                handleFiles(e.dataTransfer.files);
+            const dragEvent = e as DragEvent;
+            if (dragEvent.dataTransfer?.files) {
+                handleFiles(dragEvent.dataTransfer.files);
             }
         });
+    }
+
+    private bindBankStatementActions(): void {
+        const readBtn = this.panelElement?.querySelector('#btn-read-bank-statement') as HTMLButtonElement | null;
+        const deleteSelectedBtn = this.panelElement?.querySelector('#btn-delete-selected-tx') as HTMLButtonElement | null;
+        const fileInput = this.panelElement?.querySelector('#inbox-bank-statement-input') as HTMLInputElement | null;
+        const modal = this.panelElement?.querySelector('#inbox-account-select-modal') as HTMLElement | null;
+        const accountSelect = this.panelElement?.querySelector('#inbox-target-account-select') as HTMLSelectElement | null;
+        const btnCloseModal = this.panelElement?.querySelector('#btn-close-account-modal') as HTMLButtonElement | null;
+        const btnCancelModal = this.panelElement?.querySelector('#btn-cancel-account-modal') as HTMLButtonElement | null;
+        const btnConfirmModal = this.panelElement?.querySelector('#btn-confirm-account-modal') as HTMLButtonElement | null;
+
+        if (!readBtn || !fileInput) return;
+
+        let pendingStatement: ParsedBankStatement | null = null;
+
+        const hideModal = () => {
+            if (modal) modal.classList.add('hidden');
+            pendingStatement = null;
+        };
+
+        if (btnCloseModal) btnCloseModal.onclick = hideModal;
+        if (btnCancelModal) btnCancelModal.onclick = hideModal;
+
+        if (btnConfirmModal) {
+            btnConfirmModal.onclick = async () => {
+                if (accountSelect && accountSelect.value && pendingStatement && pendingStatement.transactions.length > 0) {
+                    const targetAccountId = Number(accountSelect.value);
+                    hideModal();
+
+                    const originalBtnText = readBtn.innerHTML;
+                    readBtn.disabled = true;
+                    readBtn.innerHTML = `<span>⏳</span> ${I18n.t('IMPORTING_STATEMENT')}`;
+
+                    try {
+                        await this.bankingManager.addTransactions(targetAccountId, pendingStatement.transactions);
+                        await this.loadBankTransactions();
+                    } catch (err: any) {
+                        console.error("Failed to upload bank statement:", err);
+                        alert(err?.message || I18n.t('ERROR_SAVE_FAILED'));
+                    } finally {
+                        readBtn.disabled = false;
+                        readBtn.innerHTML = originalBtnText;
+                    }
+                }
+            };
+        }
+
+        if (deleteSelectedBtn) {
+            deleteSelectedBtn.addEventListener('click', async () => {
+                const count = this.selectedBankTxKeys.size;
+                if (count === 0) return;
+
+                const confirmMsg = I18n.t('CONFIRM_DELETE_SELECTED_TRANSACTIONS').replace('{count}', String(count));
+                const confirmed = await showConfirmationDialog({
+                    title: I18n.t('DELETE'),
+                    message: confirmMsg,
+                    confirmText: I18n.t('DELETE'),
+                    cancelText: I18n.t('CANCEL'),
+                });
+
+                if (!confirmed) return;
+
+                const originalBtnHtml = deleteSelectedBtn.innerHTML;
+                deleteSelectedBtn.disabled = true;
+                deleteSelectedBtn.innerHTML = `<span>⏳</span> ${I18n.t('INITIALIZING')}`;
+
+                try {
+                    const keysToDelete = Array.from(this.selectedBankTxKeys);
+                    for (const key of keysToDelete) {
+                        const [accIdStr, txIdStr] = key.split(':');
+                        const accountId = Number(accIdStr);
+                        const txId = Number(txIdStr);
+                        if (!isNaN(accountId) && !isNaN(txId)) {
+                            await this.bankingManager.deleteBankTransaction(accountId, txId);
+                        }
+                    }
+                    this.selectedBankTxKeys.clear();
+                    await this.loadBankTransactions();
+                } catch (err: any) {
+                    console.error("Failed to delete selected bank transactions:", err);
+                    alert(err?.message || I18n.t('ERROR_DELETE_FAILED'));
+                } finally {
+                    deleteSelectedBtn.disabled = false;
+                    deleteSelectedBtn.innerHTML = originalBtnHtml;
+                }
+            });
+        }
+
+        readBtn.addEventListener('click', async () => {
+            try {
+                const accounts = await this.bankingManager.getAccounts();
+                if (!accounts || accounts.length === 0) {
+                    alert(I18n.t('NO_BANK_ACCOUNTS_FOR_IMPORT'));
+                    return;
+                }
+                fileInput.click();
+            } catch (err: any) {
+                console.error("Failed to load accounts for statement upload:", err);
+                alert(err?.message || I18n.t('FAILED_TO_CONNECT'));
+            }
+        });
+
+        fileInput.addEventListener('change', async () => {
+            const filesList = fileInput.files;
+            if (!filesList || filesList.length === 0) {
+                return;
+            }
+
+            const file = filesList[0];
+            fileInput.value = '';
+
+            const originalBtnText = readBtn.innerHTML;
+            readBtn.disabled = true;
+            readBtn.innerHTML = `<span>⏳</span> ${I18n.t('IMPORTING_STATEMENT')}`;
+
+            try {
+                const parsed = await this.bankStatementInterpreter.parse(file);
+                if (!parsed.transactions || parsed.transactions.length === 0) {
+                    alert(I18n.t('NO_UNASSOCIATED_TRANSACTIONS'));
+                    return;
+                }
+
+                const accounts = await this.bankingManager.getAccounts();
+                const matched = matchBankAccount(parsed, accounts);
+
+                if (matched && matched.accountId != null) {
+                    // Exact match found! Upload directly
+                    await this.bankingManager.addTransactions(matched.accountId, parsed.transactions);
+                    await this.loadBankTransactions();
+                } else {
+                    // Prompt user to select target account
+                    pendingStatement = parsed;
+                    if (accountSelect && modal) {
+                        accountSelect.innerHTML = accounts.map(acc => {
+                            const name = acc.accountName || acc.bankName || `Konto ${acc.accountId}`;
+                            const accNum = acc.accountNumber || acc.iban || '';
+                            return `<option value="${acc.accountId}">${name} ${accNum ? `(${accNum})` : ''}</option>`;
+                        }).join('');
+                        modal.classList.remove('hidden');
+                    }
+                }
+            } catch (err: any) {
+                console.error("Failed to parse and upload bank statement:", err);
+                alert(err?.message || I18n.t('ERROR_SAVE_FAILED'));
+            } finally {
+                readBtn.disabled = false;
+                readBtn.innerHTML = originalBtnText;
+            }
+        });
+    }
+
+    private updateSelectedBankTxUI(): void {
+        const deleteSelectedBtn = this.panelElement?.querySelector('#btn-delete-selected-tx') as HTMLButtonElement | null;
+        const selectAllCheckbox = this.panelElement?.querySelector('#inbox-select-all-tx') as HTMLInputElement | null;
+        const rowCheckboxes = this.panelElement?.querySelectorAll('.inbox-tx-checkbox') as NodeListOf<HTMLInputElement> | null;
+
+        const totalRows = rowCheckboxes ? rowCheckboxes.length : 0;
+        const selectedCount = this.selectedBankTxKeys.size;
+
+        if (deleteSelectedBtn) {
+            if (selectedCount > 0) {
+                deleteSelectedBtn.classList.remove('hidden');
+                deleteSelectedBtn.innerHTML = `<span>🗑️</span> ${I18n.t('DELETE_SELECTED')} (${selectedCount})`;
+            } else {
+                deleteSelectedBtn.classList.add('hidden');
+            }
+        }
+
+        if (selectAllCheckbox && totalRows > 0) {
+            selectAllCheckbox.checked = selectedCount === totalRows;
+            selectAllCheckbox.indeterminate = selectedCount > 0 && selectedCount < totalRows;
+        }
     }
 
     private async loadGallery(): Promise<void> {
@@ -127,40 +375,42 @@ export class InboxPage extends PanelHandler {
         if (!container) return;
 
         try {
-            const unassignedFiles = await this.filesManager.getUnassignedFiles();
+            const filesList = await this.filesManager.getUnassignedFiles();
 
-            if (!unassignedFiles || unassignedFiles.length === 0) {
+            if (!filesList || filesList.length === 0) {
                 container.innerHTML = `
                     <div class="inbox-empty-state">
-                        <span class="inbox-empty-icon">📭</span>
-                        <h3>${I18n.t('INBOX_EMPTY_TITLE')}</h3>
-                        <p>${I18n.t('INBOX_EMPTY_DESC')}</p>
+                        <span class="inbox-empty-icon">📁</span>
+                        <h3>${I18n.t('NO_FILES_IN_INBOX')}</h3>
+                        <p>${I18n.t('NO_FILES_IN_INBOX_DESC')}</p>
                     </div>
                 `;
                 return;
             }
 
-            const cardsHtml = unassignedFiles.map(file => {
-                const thumbUrl = thumbnailToDataUrl(file.thumbnail);
-                const sizeStr = formatFileSize(file.sizeBytes);
-                const dateStr = file.createdAtUnixMs ? new Date(Number(file.createdAtUnixMs)).toLocaleDateString('sv-SE') : '';
+            const cardsHtml = filesList.map(file => {
+                const thumbDataUrl = file.thumbnail ? thumbnailToDataUrl(file.thumbnail) : '';
+                const isPdf = file.name?.toLowerCase().endsWith('.pdf');
+                const createdDate = file.createdAtUnixMs ? new Date(Number(file.createdAtUnixMs)).toLocaleDateString() : '';
 
                 return `
-                    <div class="unassigned-card inbox-card" data-file-id="${file.fileId}">
-                        <div class="unassigned-card-thumb" title="${I18n.t('VIEW_DOCUMENT')}">
-                            ${thumbUrl ? `<img src="${thumbUrl}" alt="${file.name || 'Dokument'}">` : `<span class="unassigned-doc-icon">📄</span>`}
+                    <div class="unassigned-card" data-file-id="${file.fileId}">
+                        <div class="unassigned-card-thumb" style="${thumbDataUrl ? `background-image: url('${thumbDataUrl}')` : ''}">
+                            ${!thumbDataUrl ? `<span class="unassigned-card-fallback-icon">${isPdf ? '📄' : '🖼️'}</span>` : ''}
+                            <button type="button" class="unassigned-card-view-btn inbox-view-btn" title="${I18n.t('PREVIEW')}">
+                                🔍
+                            </button>
                         </div>
                         <div class="unassigned-card-info">
-                            <div class="unassigned-card-name" title="${file.name}">${file.name || 'Namnlös'}</div>
-                            <div class="unassigned-card-meta">${dateStr} &bull; ${sizeStr}</div>
-                        </div>
-                        <div class="unassigned-card-actions">
-                            <button type="button" class="btn btn-secondary btn-sm inbox-view-btn" title="${I18n.t('VIEW_DOCUMENT')}">
-                                <span>👁️</span>
-                            </button>
-                            <button type="button" class="btn btn-danger btn-sm inbox-delete-btn" title="${I18n.t('DELETE')}">
-                                <span>🗑️</span>
-                            </button>
+                            <div class="unassigned-card-name" title="${file.name || file.fileId}">
+                                ${file.name || file.fileId}
+                            </div>
+                            <div class="unassigned-card-meta">
+                                <span>${createdDate}</span>
+                                <button type="button" class="btn-icon-danger inbox-delete-btn" title="${I18n.t('DELETE')}">
+                                    🗑️
+                                </button>
+                            </div>
                         </div>
                     </div>
                 `;
@@ -222,6 +472,184 @@ export class InboxPage extends PanelHandler {
             container.innerHTML = `
                 <div class="inbox-error-message">
                     <p class="text-danger">${err?.message || I18n.t('FAILED_TO_LOAD_COMPANIES')}</p>
+                </div>
+            `;
+        }
+    }
+
+    private async loadBankTransactions(): Promise<void> {
+        const container = this.panelElement?.querySelector('#inbox-bank-container');
+        if (!container) return;
+
+        try {
+            const unassociated = await this.bankingManager.getUnassociatedTransactions();
+
+            if (!unassociated || unassociated.length === 0) {
+                this.selectedBankTxKeys.clear();
+                this.updateSelectedBankTxUI();
+
+                container.innerHTML = `
+                    <div class="inbox-empty-state">
+                        <span class="inbox-empty-icon">💳</span>
+                        <h3>${I18n.t('NO_UNASSOCIATED_TRANSACTIONS')}</h3>
+                        <p>${I18n.t('NO_UNASSOCIATED_TRANSACTIONS_DESC')}</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // Retain only selected keys that still exist
+            const validKeys = new Set(unassociated.map(item => `${item.accountId}:${item.transaction.transactionId}`));
+            for (const key of this.selectedBankTxKeys) {
+                if (!validKeys.has(key)) {
+                    this.selectedBankTxKeys.delete(key);
+                }
+            }
+
+            const rowsHtml = unassociated.map(item => {
+                const tx = item.transaction;
+                const key = `${item.accountId}:${tx.transactionId}`;
+                const isSelected = this.selectedBankTxKeys.has(key);
+                const dateStr = tx.dateId ? dateStringFromDateNumber(tx.dateId) : (tx.valueDateId ? dateStringFromDateNumber(tx.valueDateId) : '-');
+                const rawAmount = Number(tx.amount || 0);
+                const amountFormatted = getCurrencyString(rawAmount);
+                const amountClass = rawAmount >= 0 ? 'text-success font-semibold' : 'text-danger font-semibold';
+                const signPrefix = rawAmount > 0 ? '+' : '';
+                const balanceStr = tx.balanceAfter != null ? getCurrencyString(Number(tx.balanceAfter)) : '-';
+                const accountDisplay = item.accountName || item.bankName || `Konto ${item.accountId}`;
+
+                return `
+                    <tr data-account-id="${item.accountId}" data-tx-id="${tx.transactionId}" class="${isSelected ? 'selected' : ''}">
+                        <td class="col-checkbox">
+                            <input type="checkbox" class="inbox-tx-checkbox" data-account-id="${item.accountId}" data-tx-id="${tx.transactionId}" ${isSelected ? 'checked' : ''} />
+                        </td>
+                        <td><span class="table-cell-date">${dateStr}</span></td>
+                        <td><strong>${accountDisplay}</strong></td>
+                        <td>
+                            <div>${tx.text || '-'}</div>
+                            ${tx.swishSender ? `<div class="text-muted text-xs">Swish: ${tx.swishSender}</div>` : ''}
+                            ${tx.bankTransactionId ? `<div class="text-muted text-xs">Ref: ${tx.bankTransactionId}</div>` : ''}
+                        </td>
+                        <td class="text-right ${amountClass}">
+                            ${signPrefix}${amountFormatted}
+                        </td>
+                        <td class="text-right text-muted">${balanceStr}</td>
+                        <td class="text-right">
+                            <button type="button" class="btn btn-danger btn-sm btn-delete-bank-tx" title="${I18n.t('DELETE')}">
+                                <span>🗑️</span>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            container.innerHTML = `
+                <div class="table-responsive">
+                    <table class="table inbox-bank-table">
+                        <thead>
+                            <tr>
+                                <th class="col-checkbox">
+                                    <input type="checkbox" id="inbox-select-all-tx" title="${I18n.t('SELECT_ALL') || 'Välj alla'}" />
+                                </th>
+                                <th>${I18n.t('DATE')}</th>
+                                <th>${I18n.t('BANK_ACCOUNTS')}</th>
+                                <th>${I18n.t('TRANSACTION_TEXT')}</th>
+                                <th class="text-right">${I18n.t('AMOUNT')}</th>
+                                <th class="text-right">${I18n.t('BALANCE')}</th>
+                                <th class="text-right">${I18n.t('ACTIONS') || 'Åtgärder'}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rowsHtml}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+
+            this.updateSelectedBankTxUI();
+
+            // Bind select all checkbox
+            const selectAllCheckbox = container.querySelector('#inbox-select-all-tx') as HTMLInputElement | null;
+            if (selectAllCheckbox) {
+                selectAllCheckbox.addEventListener('change', () => {
+                    const rowCheckboxes = container.querySelectorAll('.inbox-tx-checkbox') as NodeListOf<HTMLInputElement>;
+                    if (selectAllCheckbox.checked) {
+                        rowCheckboxes.forEach(cb => {
+                            cb.checked = true;
+                            const accountId = cb.getAttribute('data-account-id');
+                            const txId = cb.getAttribute('data-tx-id');
+                            if (accountId && txId) {
+                                this.selectedBankTxKeys.add(`${accountId}:${txId}`);
+                            }
+                            cb.closest('tr')?.classList.add('selected');
+                        });
+                    } else {
+                        rowCheckboxes.forEach(cb => {
+                            cb.checked = false;
+                            cb.closest('tr')?.classList.remove('selected');
+                        });
+                        this.selectedBankTxKeys.clear();
+                    }
+                    this.updateSelectedBankTxUI();
+                });
+            }
+
+            // Bind individual row checkboxes
+            const rowCheckboxes = container.querySelectorAll('.inbox-tx-checkbox') as NodeListOf<HTMLInputElement>;
+            rowCheckboxes.forEach(cb => {
+                cb.addEventListener('change', () => {
+                    const accountId = cb.getAttribute('data-account-id');
+                    const txId = cb.getAttribute('data-tx-id');
+                    const key = `${accountId}:${txId}`;
+                    const row = cb.closest('tr');
+
+                    if (cb.checked) {
+                        this.selectedBankTxKeys.add(key);
+                        row?.classList.add('selected');
+                    } else {
+                        this.selectedBankTxKeys.delete(key);
+                        row?.classList.remove('selected');
+                    }
+
+                    this.updateSelectedBankTxUI();
+                });
+            });
+
+            // Bind delete single transaction handlers
+            const deleteButtons = container.querySelectorAll('.btn-delete-bank-tx');
+            deleteButtons.forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    const row = (e.target as HTMLElement).closest('tr');
+                    if (!row) return;
+
+                    const accountId = Number(row.getAttribute('data-account-id'));
+                    const txId = Number(row.getAttribute('data-tx-id'));
+
+                    const confirmed = await showConfirmationDialog({
+                        title: I18n.t('DELETE'),
+                        message: I18n.t('CONFIRM_DELETE_TRANSACTION') || 'Är du säker på att du vill ta bort denna bankhändelse?',
+                        confirmText: I18n.t('DELETE'),
+                        cancelText: I18n.t('CANCEL')
+                    });
+
+                    if (!confirmed) return;
+
+                    try {
+                        await this.bankingManager.deleteBankTransaction(accountId, txId);
+                        this.selectedBankTxKeys.delete(`${accountId}:${txId}`);
+                        await this.loadBankTransactions();
+                    } catch (err: any) {
+                        console.error("Failed to delete bank transaction:", err);
+                        alert(err?.message || I18n.t('ERROR_DELETE_FAILED'));
+                    }
+                });
+            });
+
+        } catch (err: any) {
+            console.error("Failed to load unassociated bank transactions:", err);
+            container.innerHTML = `
+                <div class="inbox-error-message">
+                    <p class="text-danger">${err?.message || I18n.t('FAILED_TO_CONNECT')}</p>
                 </div>
             `;
         }

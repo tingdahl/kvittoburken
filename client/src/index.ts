@@ -32,7 +32,12 @@ pageManager.registerPage('select-company-panel', async () => {
 
 pageManager.registerPage('inbox-panel', async () => {
     const { InboxPage } = await import('./features/files/inbox_page.js');
-    return new InboxPage(companyManager.getFilesManager(), pageManager);
+    return new InboxPage(
+        companyManager.getFilesManager(),
+        companyManager.getBankingManager(),
+        companyManager,
+        pageManager
+    );
 });
 
 pageManager.registerPage('company-settings-panel', async () => {

@@ -37,6 +37,13 @@ async function parseResponseError(response: Response): Promise<string> {
     return errorMsg;
 }
 
+export interface UnassociatedBankTransaction {
+    accountId: number;
+    accountName: string;
+    bankName: string;
+    transaction: banking.IBankTransactionProto;
+}
+
 export class BankingManager {
     private cache: banking.IBankingProto | null = null;
     public companyManager: CompanyManager;
@@ -67,6 +74,32 @@ export class BankingManager {
     async getAccounts(forceRefresh: boolean = false): Promise<banking.IBankAccountProto[]> {
         const bankingData = await this.getBanking(forceRefresh);
         return bankingData.accounts || [];
+    }
+
+    async getUnassociatedTransactions(forceRefresh: boolean = false): Promise<UnassociatedBankTransaction[]> {
+        const bankingData = await this.getBanking(forceRefresh);
+        const result: UnassociatedBankTransaction[] = [];
+
+        if (bankingData.accounts) {
+            for (const account of bankingData.accounts) {
+                if (account.transactions && account.accountId != null) {
+                    for (const tx of account.transactions) {
+                        if (!tx.transactionIds || tx.transactionIds.length === 0) {
+                            result.push({
+                                accountId: account.accountId,
+                                accountName: account.accountName || '',
+                                bankName: account.bankName || '',
+                                transaction: tx,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sort descending by date (newest first)
+        result.sort((a, b) => (b.transaction.dateId || 0) - (a.transaction.dateId || 0));
+        return result;
     }
 
     async createAccount(accountData: banking.ICreateBankAccountRequestProto): Promise<banking.IBankAccountProto> {
@@ -154,6 +187,60 @@ export class BankingManager {
         const headers = await this.companyManager.setAuthorizationHeaders({});
 
         const response = await fetch(getCompanyApiPath(companyId, `banking/accounts/${accountId}`), {
+            method: HTTP_METHOD_DELETE,
+            headers,
+        });
+
+        if (!response.ok) {
+            const errorMsg = await parseResponseError(response);
+            throw new Error(errorMsg);
+        }
+
+        await this.fetchBanking();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_BANKING, companyId);
+    }
+
+    async addTransactions(accountId: number, transactions: banking.IBankTransactionProto[]): Promise<banking.IBankTransactionProto[]> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) {
+            throw new Error("No company selected");
+        }
+
+        const headers = await this.companyManager.setAuthorizationHeaders({});
+        headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
+
+        const msg = banking.AddBankTransactionsRequestProto.create({ transactions });
+        const encoded = banking.AddBankTransactionsRequestProto.encode(msg).finish();
+        const bodyBuffer = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength) as ArrayBuffer;
+
+        const response = await fetch(getCompanyApiPath(companyId, `banking/accounts/${accountId}/transactions`), {
+            method: HTTP_METHOD_POST,
+            headers,
+            body: bodyBuffer,
+        });
+
+        if (!response.ok) {
+            const errorMsg = await parseResponseError(response);
+            throw new Error(errorMsg);
+        }
+
+        const buffer = await response.arrayBuffer();
+        const respMsg = banking.AddBankTransactionsRequestProto.decode(new Uint8Array(buffer));
+
+        await this.fetchBanking();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_BANKING, companyId);
+        return respMsg.transactions || [];
+    }
+
+    async deleteBankTransaction(accountId: number, transactionId: number): Promise<void> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) {
+            throw new Error("No company selected");
+        }
+
+        const headers = await this.companyManager.setAuthorizationHeaders({});
+
+        const response = await fetch(getCompanyApiPath(companyId, `banking/accounts/${accountId}/transactions/${transactionId}`), {
             method: HTTP_METHOD_DELETE,
             headers,
         });

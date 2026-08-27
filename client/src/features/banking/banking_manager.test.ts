@@ -186,4 +186,119 @@ describe("BankingManager", () => {
 
         fetchSpy.mockRestore();
     });
+
+    it("fetches and returns only unassociated transactions", async () => {
+        const bankingProto = banking.BankingProto.create({
+            accounts: [
+                {
+                    accountId: 0,
+                    bankName: "Handelsbanken",
+                    accountName: "Företagskonto",
+                    transactions: [
+                        {
+                            transactionId: 1,
+                            dateId: 20260810,
+                            amount: 50000,
+                            text: "Inbetalning kund",
+                            transactionIds: [101], // Associated!
+                        },
+                        {
+                            transactionId: 2,
+                            dateId: 20260815,
+                            amount: -12000,
+                            text: "Köp dator",
+                            transactionIds: [], // Unassociated!
+                        },
+                    ],
+                },
+                {
+                    accountId: 1,
+                    bankName: "SEB",
+                    accountName: "Skattekonto",
+                    transactions: [
+                        {
+                            transactionId: 3,
+                            dateId: 20260820,
+                            amount: -5000,
+                            text: "Avgift",
+                            // No transactionIds field -> Unassociated!
+                        },
+                    ],
+                },
+            ],
+        });
+        const encoded = banking.BankingProto.encode(bankingProto).finish();
+
+        const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url: any) => {
+            if (String(url).includes("/banking")) {
+                return new Response(JSON.stringify({ url: "https://signed.url/data" }), {
+                    status: 200,
+                    headers: { [HEADER_CONTENT_TYPE]: CONTENT_TYPE_JSON },
+                });
+            }
+            if (String(url).includes("signed.url")) {
+                return new Response(encoded, { status: 200 });
+            }
+            return new Response("Not found", { status: 404 });
+        });
+
+        const unassociated = await bankingManager.getUnassociatedTransactions();
+        expect(unassociated).toHaveLength(2);
+        // Sorted descending by date
+        expect(unassociated[0].transaction.transactionId).toBe(3);
+        expect(unassociated[0].accountId).toBe(1);
+        expect(unassociated[1].transaction.transactionId).toBe(2);
+        expect(unassociated[1].accountId).toBe(0);
+
+        fetchSpy.mockRestore();
+    });
+
+    it("adds transactions to a bank account", async () => {
+        let addCalled = false;
+        const respTransactions = [
+            banking.BankTransactionProto.create({
+                transactionId: 1,
+                dateId: 20260801,
+                amount: 15000,
+                text: "Swish inbetalning",
+            }),
+        ];
+        const respProto = banking.AddBankTransactionsRequestProto.create({
+            transactions: respTransactions,
+        });
+        const encodedResp = banking.AddBankTransactionsRequestProto.encode(respProto).finish();
+
+        const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url: any, options: any) => {
+            if (String(url).includes("/banking/accounts/0/transactions")) {
+                expect(options.method).toBe(HTTP_METHOD_POST);
+                expect(options.headers[HEADER_CONTENT_TYPE]).toBe(CONTENT_TYPE_PROTOBUF);
+                const decoded = banking.AddBankTransactionsRequestProto.decode(new Uint8Array(options.body));
+                expect(decoded.transactions).toHaveLength(1);
+                expect(decoded.transactions[0].text).toBe("Swish inbetalning");
+                addCalled = true;
+                return new Response(encodedResp, {
+                    status: 201,
+                    headers: { [HEADER_CONTENT_TYPE]: CONTENT_TYPE_PROTOBUF },
+                });
+            }
+            if (String(url).includes("/banking")) {
+                return new Response(JSON.stringify({ url: "https://signed.url/data" }), {
+                    status: 200,
+                    headers: { [HEADER_CONTENT_TYPE]: CONTENT_TYPE_JSON },
+                });
+            }
+            if (String(url).includes("signed.url")) {
+                return new Response(new Uint8Array(0), { status: 200 });
+            }
+            return new Response("Not found", { status: 404 });
+        });
+
+        const added = await bankingManager.addTransactions(0, respTransactions);
+        expect(addCalled).toBe(true);
+        expect(added).toHaveLength(1);
+        expect(added[0].text).toBe("Swish inbetalning");
+
+        fetchSpy.mockRestore();
+    });
 });
+

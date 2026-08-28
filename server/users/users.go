@@ -324,6 +324,7 @@ func (u *UsersClient) SetCompanyRole(ctx context.Context, userID string, company
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	var targetUserEmail string
 	err := u.Update(ctx, func(msg proto.Message) error {
 		usersProto := msg.(*UsersProto)
 		for _, user := range usersProto.Users {
@@ -333,6 +334,7 @@ func (u *UsersClient) SetCompanyRole(ctx context.Context, userID string, company
 				}
 				user.CompanyRoles[companyID] = UserProtoRow_Role(role)
 				user.UpdatedAtUnixMs = time.Now().UnixMilli()
+				targetUserEmail = user.Email
 				return nil
 			}
 		}
@@ -342,13 +344,19 @@ func (u *UsersClient) SetCompanyRole(ctx context.Context, userID string, company
 		return err
 	}
 
+	userDisplay := targetUserEmail
+	if userDisplay == "" {
+		userDisplay = userID
+	}
+
 	_ = audit.Log(ctx, strconv.FormatInt(companyID, 10), audit.AuditEntry{
 		Module:       audit.ModuleCompany,
 		Action:       "USER_ROLE_SET",
-		HumanSummary: i18n.T(i18n.MsgAuditUserRoleSet, role.String(), userID),
+		HumanSummary: i18n.T(i18n.MsgAuditUserRoleSet, role.String(), userDisplay),
 		TechnicalDetails: map[string]string{
-			"target_user_id": userID,
-			"role":           role.String(),
+			"target_user_id":    userID,
+			"target_user_email": targetUserEmail,
+			"role":              role.String(),
 		},
 	})
 

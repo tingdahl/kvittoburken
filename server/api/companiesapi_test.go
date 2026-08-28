@@ -1,6 +1,7 @@
 package api
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"bokforing/companies"
@@ -399,6 +401,105 @@ func TestHandleGetAuditLogs(t *testing.T) {
 	}
 	if !foundCreate {
 		t.Errorf("Expected COMPANY_CREATE entry in audit logs, got: %+v", logs)
+	}
+}
+
+func TestHandleExportCompany(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	ctxUser := &users.User{
+		ID:    "user-export-test",
+		Email: "export-admin@example.com",
+	}
+	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
+
+	mux := http.NewServeMux()
+	HandleCompanyRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
+
+	// Create a test company
+	reqPayload := &companies.CompanyProtoRow{
+		Name:        "Export Company AB",
+		LegalId:     "556000-1111",
+		CompanyType: companies.CompanyProtoRow_COMPANY_TYPE_PRIVATE,
+	}
+	marshaled, _ := proto.Marshal(reqPayload)
+	createReq := httptest.NewRequest("POST", "/api/v1/companies", bytes.NewReader(marshaled))
+	createReq = createReq.WithContext(users.WithUser(createReq.Context(), ctxUser))
+
+	createRR := httptest.NewRecorder()
+	mux.ServeHTTP(createRR, createReq)
+
+	if createRR.Code != http.StatusCreated {
+		t.Fatalf("Expected 201 Created, got %d: %s", createRR.Code, createRR.Body.String())
+	}
+
+	var resp map[string]interface{}
+	_ = json.Unmarshal(createRR.Body.Bytes(), &resp)
+	compIDStr := resp["id"].(string)
+
+	fullUser := users.GetUsers().GetUserByID(ctxUser.ID)
+
+	// Test 1: Unauthorized
+	unauthReq := httptest.NewRequest("GET", "/api/v1/companies/"+compIDStr+"/export", nil)
+	unauthRR := httptest.NewRecorder()
+	mux.ServeHTTP(unauthRR, unauthReq)
+	if unauthRR.Code != http.StatusUnauthorized {
+		t.Errorf("Expected 401 Unauthorized, got %d", unauthRR.Code)
+	}
+
+	// Test 2: Forbidden (user with no rights)
+	forbiddenUser := &users.User{ID: "other-user", Email: "other@example.com"}
+	forbidReq := httptest.NewRequest("GET", "/api/v1/companies/"+compIDStr+"/export", nil)
+	forbidReq = forbidReq.WithContext(users.WithUser(forbidReq.Context(), forbiddenUser))
+	forbidRR := httptest.NewRecorder()
+	mux.ServeHTTP(forbidRR, forbidReq)
+	if forbidRR.Code != http.StatusForbidden {
+		t.Errorf("Expected 403 Forbidden, got %d", forbidRR.Code)
+	}
+
+	// Test 3: Authorized Export
+	exportReq := httptest.NewRequest("GET", "/api/v1/companies/"+compIDStr+"/export", nil)
+	exportReq = exportReq.WithContext(users.WithUser(exportReq.Context(), fullUser))
+	exportRR := httptest.NewRecorder()
+	mux.ServeHTTP(exportRR, exportReq)
+
+	if exportRR.Code != http.StatusOK {
+		t.Fatalf("Expected 200 OK, got %d: %s", exportRR.Code, exportRR.Body.String())
+	}
+
+	if ct := exportRR.Header().Get("Content-Type"); ct != "application/zip" {
+		t.Errorf("Expected Content-Type application/zip, got %s", ct)
+	}
+
+	zipBytes := exportRR.Body.Bytes()
+	zipReader, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
+	if err != nil {
+		t.Fatalf("Failed to parse response as zip: %v", err)
+	}
+
+	if len(zipReader.File) == 0 {
+		t.Fatal("Expected files in zip archive, got 0")
+	}
+
+	expectedPrefix := fmt.Sprintf("companies/%s/", compIDStr)
+	for _, f := range zipReader.File {
+		if !strings.HasPrefix(f.Name, expectedPrefix) {
+			t.Errorf("Expected zip file name to start with '%s', got '%s'", expectedPrefix, f.Name)
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Errorf("Failed to open zip entry %s: %v", f.Name, err)
+			continue
+		}
+		data, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			t.Errorf("Failed to read zip entry %s: %v", f.Name, err)
+		}
+		if len(data) == 0 {
+			t.Errorf("Expected non-empty data in zip entry %s", f.Name)
+		}
 	}
 }
 

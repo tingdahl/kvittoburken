@@ -50,7 +50,7 @@ func (m *mockStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, buck
 	return m.revisions[object], nil
 }
 
-func (m *mockStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+func (m *mockStorageClient) ReadRawObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	data, exists := m.data[object]
@@ -58,6 +58,10 @@ func (m *mockStorageClient) ReadObject(ctx context.Context, bucket string, objec
 		return nil, "", storage.RevisionWriteError
 	}
 	return data, m.revisions[object], nil
+}
+
+func (m *mockStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+	return m.ReadRawObject(ctx, bucket, object)
 }
 
 func (m *mockStorageClient) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {

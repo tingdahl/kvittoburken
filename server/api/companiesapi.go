@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -42,6 +43,9 @@ func HandleCompanyRoutes(mux *http.ServeMux, middleware func(http.Handler) http.
 
 	// Get company audit logs
 	mux.Handle("GET /api/v1/companies/{compid}/audit", middleware(http.HandlerFunc(h.handleGetAuditLogs)))
+
+	// Export company files as ZIP
+	mux.Handle("GET /api/v1/companies/{compid}/export", middleware(http.HandlerFunc(h.handleExportCompany)))
 }
 
 // validateCompanyName checks common name constraints and writes a validation error if invalid.
@@ -373,3 +377,40 @@ func (h *Handler) handleGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
 	_ = json.NewEncoder(w).Encode(entries)
 }
+
+func (h *Handler) handleExportCompany(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	user := users.GetUser(ctx)
+	if user == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	compIDInt, compid, ok := GetCompanyID(w, r)
+	if !ok {
+		return
+	}
+
+	if !user.MayWriteCompany(compIDInt) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
+	filename := fmt.Sprintf("company-%d-export.zip", compIDInt)
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", filename))
+
+	count, err := companies.ExportCompanyZip(ctx, compIDInt, w)
+	if err != nil {
+		slog.ErrorContext(ctx, "Failed to export company zip", "companyId", compid, "error", err)
+		return
+	}
+
+	if h.auditLog != nil {
+		h.auditLog.InfoContext(ctx, "Exported company zip",
+			"companyId", compIDInt,
+			"fileCount", count,
+			"userId", user.ID)
+	}
+}
+

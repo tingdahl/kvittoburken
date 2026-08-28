@@ -160,7 +160,7 @@ func (s *S3StorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket
 	return *out.ETag, nil
 }
 
-func (s *S3StorageClient) ReadObject(ctx context.Context, bucket string, file string) ([]byte, string, error) {
+func (s *S3StorageClient) ReadRawObject(ctx context.Context, bucket string, file string) ([]byte, string, error) {
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(bucket),
 		Key:    aws.String(file),
@@ -175,17 +175,26 @@ func (s *S3StorageClient) ReadObject(ctx context.Context, bucket string, file st
 		return nil, "", err
 	}
 
+	etag := ""
+	if out.ETag != nil {
+		etag = *out.ETag
+	}
+
+	return data, etag, nil
+}
+
+func (s *S3StorageClient) ReadObject(ctx context.Context, bucket string, file string) ([]byte, string, error) {
+	data, etag, err := s.ReadRawObject(ctx, bucket, file)
+	if err != nil {
+		return nil, "", err
+	}
+
 	if storage.IsBrotliKey(file) {
 		decompressed, err := storage.DecompressBrotli(data)
 		if err != nil {
 			return nil, "", fmt.Errorf("failed to decompress brotli payload for %s: %w", file, err)
 		}
 		data = decompressed
-	}
-
-	etag := ""
-	if out.ETag != nil {
-		etag = *out.ETag
 	}
 
 	return data, etag, nil

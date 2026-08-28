@@ -46,6 +46,7 @@ type StorageClient interface {
 	WriteObject(ctx context.Context, bucket string, object string, data []byte) (string, error)
 	WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error)
 	ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error)
+	ReadRawObject(ctx context.Context, bucket string, object string) ([]byte, string, error)
 	GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error)
 	GetUploadLink(ctx context.Context, bucket string, object string, duration int, contentType string) (string, error)
 	DeleteObject(ctx context.Context, bucket string, object string) error

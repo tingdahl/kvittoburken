@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"bokforing/storage"
 )
@@ -26,7 +28,7 @@ func newMockStorageClient() *mockStorageClient {
 	}
 }
 
-func (m *mockStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+func (m *mockStorageClient) ReadRawObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	data, exists := m.data[object]
@@ -34,6 +36,10 @@ func (m *mockStorageClient) ReadObject(ctx context.Context, bucket string, objec
 		return nil, "", errors.New("object not found")
 	}
 	return data, m.revisions[object], nil
+}
+
+func (m *mockStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+	return m.ReadRawObject(ctx, bucket, object)
 }
 
 func (m *mockStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error) {
@@ -89,7 +95,18 @@ func (m *mockStorageClient) ListPrefixes(ctx context.Context, bucket string, pre
 }
 
 func (m *mockStorageClient) ListObjects(ctx context.Context, bucket string, prefix string) ([]storage.StorageObject, error) {
-	return nil, nil
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var res []storage.StorageObject
+	for k := range m.data {
+		if strings.HasPrefix(k, prefix) {
+			res = append(res, storage.StorageObject{
+				Key:          k,
+				LastModified: time.Now(),
+			})
+		}
+	}
+	return res, nil
 }
 
 func TestCompanyLifecycle(t *testing.T) {

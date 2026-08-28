@@ -121,7 +121,7 @@ func (g *GoogleStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bu
 	return strconv.FormatInt(writer.Attrs().Generation, 10), nil
 }
 
-func (g *GoogleStorageClient) ReadObject(ctx context.Context, bucket string, file string) ([]byte, string, error) {
+func (g *GoogleStorageClient) ReadRawObject(ctx context.Context, bucket string, file string) ([]byte, string, error) {
 	object := g.client.Bucket(bucket).Object(file)
 	reader, err := object.NewReader(ctx)
 	if err != nil {
@@ -129,6 +129,15 @@ func (g *GoogleStorageClient) ReadObject(ctx context.Context, bucket string, fil
 	}
 	defer reader.Close()
 	data, err := io.ReadAll(reader)
+	if err != nil {
+		return nil, "", err
+	}
+
+	return data, strconv.FormatInt(reader.Attrs.Generation, 10), nil
+}
+
+func (g *GoogleStorageClient) ReadObject(ctx context.Context, bucket string, file string) ([]byte, string, error) {
+	data, gen, err := g.ReadRawObject(ctx, bucket, file)
 	if err != nil {
 		return nil, "", err
 	}
@@ -141,7 +150,7 @@ func (g *GoogleStorageClient) ReadObject(ctx context.Context, bucket string, fil
 		data = decompressed
 	}
 
-	return data, strconv.FormatInt(reader.Attrs.Generation, 10), nil
+	return data, gen, nil
 }
 
 func (g *GoogleStorageClient) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {

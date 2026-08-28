@@ -27,21 +27,29 @@ func newMockFilesStorage() *mockFilesStorage {
 	}
 }
 
-func (m *mockFilesStorage) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+func (m *mockFilesStorage) ReadRawObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	d, ok := m.data[object]
 	if !ok {
 		return nil, "", errors.New("storage: object doesn't exist")
 	}
+	return d, m.revisions[object], nil
+}
+
+func (m *mockFilesStorage) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+	d, rev, err := m.ReadRawObject(ctx, bucket, object)
+	if err != nil {
+		return nil, "", err
+	}
 	if storage.IsBrotliKey(object) {
 		decompressed, err := storage.DecompressBrotli(d)
 		if err != nil {
 			return nil, "", err
 		}
-		return decompressed, m.revisions[object], nil
+		return decompressed, rev, nil
 	}
-	return d, m.revisions[object], nil
+	return d, rev, nil
 }
 
 func (m *mockFilesStorage) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error) {

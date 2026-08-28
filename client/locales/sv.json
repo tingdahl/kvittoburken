@@ -317,5 +317,10 @@
     "EXPORT_DOCUMENTS_PART": "Del {part}",
     "EXPORT_DOCUMENTS_NO_FILES": "Inga underlag hittades för det valda året.",
     "EXPORT_DOCUMENTS_COMPLETE": "Klart! ZIP-arkivet har laddats ner.",
-    "EXPORT_DOCUMENTS_COMPLETE_MULTI": "Klart! {count} st ZIP-arkiv har laddats ner."
+    "EXPORT_DOCUMENTS_COMPLETE_MULTI": "Klart! {count} st ZIP-arkiv har laddats ner.",
+    "EXPORT_COMPANY": "Exportera företag (ZIP)",
+    "EXPORT_COMPANY_HEADER": "Exportera data",
+    "EXPORT_COMPANY_HELP": "Ladda ner ett komplett ZIP-arkiv med företagets alla rådatafiler och verifikationsunderlag direkt från molnlagringen.",
+    "EXPORT_COMPANY_DOWNLOADING": "Skapar och laddar ner ZIP-arkiv...",
+    "EXPORT_COMPANY_SUCCESS": "Exporten är klar! ZIP-arkivet har laddats ner."
 }

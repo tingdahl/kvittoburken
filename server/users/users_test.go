@@ -22,10 +22,14 @@ type mockStorageClient struct {
 	failRevision bool
 }
 
-func (m *mockStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+func (m *mockStorageClient) ReadRawObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.data, m.revision, nil
+}
+
+func (m *mockStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+	return m.ReadRawObject(ctx, bucket, object)
 }
 
 func (m *mockStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error) {
@@ -306,13 +310,17 @@ type mockNotFoundStorageClient struct {
 	err error
 }
 
-func (m *mockNotFoundStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+func (m *mockNotFoundStorageClient) ReadRawObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.data != nil {
 		return m.data, m.revision, nil
 	}
 	return nil, "", m.err
+}
+
+func (m *mockNotFoundStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+	return m.ReadRawObject(ctx, bucket, object)
 }
 
 func TestAddUser_GCSObjectNotExist(t *testing.T) {
@@ -380,7 +388,7 @@ type mockMultiStorageClient struct {
 	prefixes  []string
 }
 
-func (m *mockMultiStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+func (m *mockMultiStorageClient) ReadRawObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	data, exists := m.objects[object]
@@ -388,6 +396,10 @@ func (m *mockMultiStorageClient) ReadObject(ctx context.Context, bucket string, 
 		return nil, "", errors.New("storage: object doesn't exist")
 	}
 	return data, m.revisions[object], nil
+}
+
+func (m *mockMultiStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+	return m.ReadRawObject(ctx, bucket, object)
 }
 
 func (m *mockMultiStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error) {

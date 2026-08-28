@@ -2,7 +2,7 @@ import { PanelHandler } from "../../core/pagemanager.js";
 import { I18n } from "../../core/i18n.js";
 import { CompanyManager } from "./company_manager.js";
 import { showConfirmationDialog } from "../../core/utils.js";
-import { HTTP_EVENT_CLICK } from "../../core/common.js";
+import { HTTP_EVENT_CLICK, HEADER_AUTHORIZATION, getAuthBearerString, getCompanyApiPath } from "../../core/common.js";
 
 export class CompanySettingsPage extends PanelHandler {
     private companyNameInputId = 'company-name-input';
@@ -11,6 +11,7 @@ export class CompanySettingsPage extends PanelHandler {
     private saveBtnId = 'save-company-button';
     private deleteBtnId = 'delete-company-button';
     private addUserBtnId = 'add-user-button';
+    private exportBtnId = 'export-company-button';
     private statusId = 'company-settings-status';
     private companyManager: CompanyManager;
 
@@ -21,13 +22,65 @@ export class CompanySettingsPage extends PanelHandler {
 
     async init(): Promise<void> {
         await super.init();
-        const saveBtn = document.getElementById(this.saveBtnId) as HTMLButtonElement;
-        const deleteBtn = document.getElementById(this.deleteBtnId) as HTMLButtonElement;
-        const addUserBtn = document.getElementById(this.addUserBtnId) as HTMLButtonElement;
+        const saveBtn = document.getElementById(this.saveBtnId) as HTMLButtonElement | null;
+        const deleteBtn = document.getElementById(this.deleteBtnId) as HTMLButtonElement | null;
+        const addUserBtn = document.getElementById(this.addUserBtnId) as HTMLButtonElement | null;
+        const exportBtn = document.getElementById(this.exportBtnId) as HTMLButtonElement | null;
 
-        deleteBtn.addEventListener(HTTP_EVENT_CLICK, () => this.deleteCompanyClicked());
-        saveBtn.addEventListener(HTTP_EVENT_CLICK, () => this.saveCompanyClicked());
-        addUserBtn.addEventListener(HTTP_EVENT_CLICK, () => this.addUserClicked());
+        deleteBtn?.addEventListener(HTTP_EVENT_CLICK, () => this.deleteCompanyClicked());
+        saveBtn?.addEventListener(HTTP_EVENT_CLICK, () => this.saveCompanyClicked());
+        addUserBtn?.addEventListener(HTTP_EVENT_CLICK, () => this.addUserClicked());
+        exportBtn?.addEventListener(HTTP_EVENT_CLICK, () => this.exportCompanyClicked());
+    }
+
+    async exportCompanyClicked(): Promise<void> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) return;
+
+        const statusEl = document.getElementById(this.statusId) as HTMLParagraphElement | null;
+        const exportBtn = document.getElementById(this.exportBtnId) as HTMLButtonElement | null;
+
+        if (statusEl) {
+            statusEl.textContent = I18n.t('EXPORT_COMPANY_DOWNLOADING') || 'Exporting company data...';
+            statusEl.className = 'settings-status';
+        }
+        if (exportBtn) exportBtn.disabled = true;
+
+        try {
+            const token = await this.companyManager.getToken();
+            const headers: Record<string, string> = {};
+            if (token) {
+                headers[HEADER_AUTHORIZATION] = getAuthBearerString(token);
+            }
+
+            const response = await fetch(getCompanyApiPath(companyId, 'export'), { headers });
+            if (!response.ok) {
+                throw new Error(`Export failed: ${response.statusText}`);
+            }
+
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `company-${companyId}-export.zip`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            if (statusEl) {
+                statusEl.textContent = I18n.t('EXPORT_COMPANY_SUCCESS') || 'Export completed successfully.';
+                statusEl.className = 'settings-status status-success';
+            }
+        } catch (error: any) {
+            console.error("Error exporting company:", error);
+            if (statusEl) {
+                statusEl.textContent = error.message || I18n.t('ERROR_SAVE_FAILED');
+                statusEl.className = 'settings-status status-error';
+            }
+        } finally {
+            if (exportBtn) exportBtn.disabled = false;
+        }
     }
 
     async deleteCompanyClicked(): Promise<void> {

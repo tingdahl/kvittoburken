@@ -115,6 +115,16 @@ func main() {
 		content := string(data)
 		isMapFile := strings.HasSuffix(info.OriginalName, ".js.map")
 
+		if isMapFile {
+			// If map has no sources, populate a placeholder source to prevent DevTools "No sources are declared" warnings
+			if strings.Contains(content, `"sources":[]`) || strings.Contains(content, `"sources": []`) {
+				content = strings.Replace(content, `"sources":[]`, `"sources":["<runtime>"]`, 1)
+				content = strings.Replace(content, `"sources": []`, `"sources": ["<runtime>"]`, 1)
+				content = strings.Replace(content, `"sourcesContent":[]`, `"sourcesContent":["// runtime helpers"]`, 1)
+				content = strings.Replace(content, `"sourcesContent": []`, `"sourcesContent": ["// runtime helpers"]`, 1)
+			}
+		}
+
 		for _, targetInfo := range targetList {
 			if !isMapFile {
 				if !strings.HasSuffix(targetInfo.OriginalName, ".map") {

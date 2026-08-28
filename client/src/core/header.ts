@@ -57,9 +57,13 @@ export class HeaderHandler extends PanelHandler {
                 companySettingsEl!.style.display = 'inline';
                 legalIdEl!.style.display = 'block';
                 legalIdEl!.innerText = company.legalId || '';
-                roleEl!.style.display = 'block';
-                const role = this.authManager.getRole(companyId) as Role;
-                roleEl!.innerText = roleToString(role);
+                const role = this.authManager.getRole(companyId);
+                if (role !== null && role !== undefined) {
+                    roleEl!.style.display = 'block';
+                    roleEl!.innerText = roleToString(role);
+                } else {
+                    roleEl!.style.display = 'none';
+                }
             } else {
                 companyNameEl!.innerText = '';
                 companySettingsEl!.style.display = 'none';

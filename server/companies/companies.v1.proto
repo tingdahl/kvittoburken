@@ -1,0 +1,35 @@
+syntax = "proto3";
+package companies;
+option go_package = "./companies";
+
+message CompanyProtoRow {
+    int32 schema_minor_version = 1;
+    string last_modified_by_commit = 2;
+
+    enum CompanyStatus {
+        COMPANY_STATUS_ACTIVE = 0;
+        COMPANY_STATUS_MIGRATING = 1;
+        COMPANY_STATUS_LOCKED = 2;
+    }
+    CompanyStatus status = 3;
+
+    int64 id = 4;
+    string name = 5;
+    string legal_id = 6;
+    
+    enum CompanyType {
+        COMPANY_TYPE_PRIVATE = 0;
+        COMPANY_TYPE_INCORPORATED = 1;
+    }
+    CompanyType company_type = 7;
+    
+    int64 created_at_unix_ms = 8;
+    int64 updated_at_unix_ms = 9;
+    string vat_id = 10;
+    int64 deleted_at_unix_ms = 11;
+    string currency = 12;
+}
+
+message CompaniesProto {
+    repeated CompanyProtoRow companies = 1;
+}

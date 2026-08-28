@@ -1,6 +1,6 @@
 import { companies, common } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
-import { CacheSync, CACHE_DOMAIN_COMPANIES, CACHE_DOMAIN_ALL } from "../../core/cache_sync.js";
+import { CacheSync, CACHE_DOMAIN_COMPANIES, CACHE_DOMAIN_USERS, CACHE_DOMAIN_ALL } from "../../core/cache_sync.js";
 import {
     HEADER_CONTENT_TYPE,
     HEADER_AUTHORIZATION,
@@ -160,6 +160,7 @@ export class CompanyManager {
 
         this.cachedCompanies = await this.fetchCompaniesFromApi();
         CacheSync.broadcastInvalidation(CACHE_DOMAIN_COMPANIES);
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_USERS);
         if (createdId) {
             this.selectCompany(createdId);
         } else {

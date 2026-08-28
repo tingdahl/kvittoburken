@@ -14,6 +14,7 @@ import (
 
 	"bokforing/accounting"
 	"bokforing/audit"
+	"bokforing/banking"
 	"bokforing/docstore"
 	"bokforing/files"
 	"bokforing/i18n"
@@ -29,9 +30,10 @@ var (
 )
 
 const companiesPrefix = "companies"
+const SchemaMinor int32 = 0
 
 func companyObjectName(companyId int64) string {
-	return fmt.Sprintf("%s/%d/company.pb", companiesPrefix, companyId)
+	return fmt.Sprintf("%s/%d/company.v1.pb", companiesPrefix, companyId)
 }
 
 func Init() {
@@ -45,13 +47,13 @@ func Init() {
 	})
 }
 
-// Company represents a single company instance managed via docstore
-type Company struct {
+// CompanyClient represents a single company instance managed via docstore
+type CompanyClient struct {
 	docstore.Document
 	Data CompanyProtoRow
 }
 
-func (c *Company) ReadFromProto(data []byte) error {
+func (c *CompanyClient) ReadFromProto(data []byte) error {
 	proto.Reset(&c.Data)
 	if data == nil {
 		return nil
@@ -63,33 +65,78 @@ func (c *Company) ReadFromProto(data []byte) error {
 	return nil
 }
 
+func (c *CompanyClient) GetSchemaMinorVersion() int32 {
+	return c.Data.SchemaMinorVersion
+}
+
+func (c *CompanyClient) StampVersion(msg proto.Message, schemaMinor int32, commit string) {
+	doc := msg.(*CompanyProtoRow)
+	doc.SchemaMinorVersion = schemaMinor
+	doc.LastModifiedByCommit = commit
+}
+
 // GetCurrency returns the company currency code (defaults to "SEK" if unset).
-func (c *Company) GetCurrency() string {
+func (c *CompanyClient) GetCurrency() string {
 	if c.Data.Currency != "" {
 		return c.Data.Currency
 	}
 	return "SEK"
 }
 
-// GetCompany returns a Company instance for the given integer ID.
-func GetCompany(id int64) *Company {
+// IsWritable returns true if the company is in an active, non-migrating, non-deleted state.
+func (c *CompanyClient) IsWritable() bool {
+	return c.Data.Status == CompanyProtoRow_COMPANY_STATUS_ACTIVE && c.Data.DeletedAtUnixMs == 0
+}
+
+// IsMigrating returns true if the company is currently undergoing migration.
+func (c *CompanyClient) IsMigrating() bool {
+	return c.Data.Status == CompanyProtoRow_COMPANY_STATUS_MIGRATING
+}
+
+// IsLocked returns true if the company is locked for maintenance or administratively.
+func (c *CompanyClient) IsLocked() bool {
+	return c.Data.Status == CompanyProtoRow_COMPANY_STATUS_LOCKED
+}
+
+// CreateCompanyClient creates and initializes a CompanyClient by loading from storage.
+func CreateCompanyClient(ctx context.Context, id int64) (*CompanyClient, error) {
+	comp := GetCompanyClient(id)
+	if err := comp.UpdateFromStorage(); err != nil {
+		return nil, err
+	}
+	return comp, nil
+}
+
+// GetCompanyClient returns a CompanyClient instance for the given integer ID.
+func GetCompanyClient(id int64) *CompanyClient {
 	objectName := companyObjectName(id)
-	comp := &Company{
+	comp := &CompanyClient{
 		Document: docstore.Document{
-			Storage:    storageClient,
-			BucketName: bucketName,
-			ObjectName: objectName,
+			Storage:              storageClient,
+			BucketName:           bucketName,
+			ObjectName:           objectName,
+			SupportedSchemaMinor: SchemaMinor,
 		},
 	}
-	comp.Handler = comp
+	comp.Client = comp
 	comp.ProtoMsg = &comp.Data
 	return comp
 }
 
-// GetCompanyByString returns a Company instance by parsing the decimal string ID.
-func GetCompanyByString(idStr string) *Company {
+// GetCompanyClientByString returns a CompanyClient instance by parsing the decimal string ID.
+func GetCompanyClientByString(idStr string) *CompanyClient {
 	id, _ := strconv.ParseInt(idStr, 10, 64)
-	return GetCompany(id)
+	return GetCompanyClient(id)
+}
+
+// GetCompany alias for backwards compatibility.
+func GetCompany(id int64) *CompanyClient {
+	return GetCompanyClient(id)
+}
+
+// GetCompanyByString alias for backwards compatibility.
+func GetCompanyByString(idStr string) *CompanyClient {
+	return GetCompanyClientByString(idStr)
 }
 
 // generateRandomCompanyID generates a cryptographically secure random positive int64 within JavaScript MAX_SAFE_INTEGER.
@@ -119,6 +166,7 @@ func CreateCompany(ctx context.Context, name string, legalId string, companyType
 			Name:            name,
 			LegalId:         legalId,
 			CompanyType:     companyType,
+			Status:          CompanyProtoRow_COMPANY_STATUS_ACTIVE,
 			Currency:        "SEK",
 			CreatedAtUnixMs: time.Now().UnixMilli(),
 			UpdatedAtUnixMs: time.Now().UnixMilli(),
@@ -151,7 +199,7 @@ func CreateCompany(ctx context.Context, name string, legalId string, companyType
 }
 
 func SoftDeleteCompany(ctx context.Context, id int64) error {
-	comp := GetCompany(id)
+	comp := GetCompanyClient(id)
 	err := comp.Update(ctx, func(msg proto.Message) error {
 		data := msg.(*CompanyProtoRow)
 		data.DeletedAtUnixMs = time.Now().UnixMilli()
@@ -189,6 +237,7 @@ func DeleteCompany(ctx context.Context, id int64) error {
 	_ = storageClient.DeleteObject(ctx, bucketName, companyObjectName(id))
 	_ = storageClient.DeleteObject(ctx, bucketName, accounting.AccountingObjectName(idStr))
 	_ = storageClient.DeleteObject(ctx, bucketName, files.FilesCatalogObjectName(idStr))
+	_ = storageClient.DeleteObject(ctx, bucketName, banking.BankingCatalogObjectName(idStr))
 	return nil
 }
 
@@ -208,7 +257,7 @@ func ListCompanies(ctx context.Context, includeSoftDeleted bool) ([]*CompanyProt
 			continue
 		}
 
-		comp := GetCompany(id)
+		comp := GetCompanyClient(id)
 		if err := comp.UpdateFromStorage(); err == nil {
 			if !includeSoftDeleted && comp.Data.DeletedAtUnixMs != 0 {
 				continue
@@ -222,7 +271,7 @@ func ListCompanies(ctx context.Context, includeSoftDeleted bool) ([]*CompanyProt
 // UpdateCompany updates mutable fields of an existing company.
 // Uses optimistic concurrency: retries on generation mismatch.
 func UpdateCompany(ctx context.Context, id int64, name, legalId, vatId string) error {
-	comp := GetCompany(id)
+	comp := GetCompanyClient(id)
 	err := comp.Update(ctx, func(msg proto.Message) error {
 		data := msg.(*CompanyProtoRow)
 		data.Name = name
@@ -250,13 +299,18 @@ func UpdateCompany(ctx context.Context, id int64, name, legalId, vatId string) e
 }
 
 // GetAccountingClient returns the AccountingClient for this company.
-func (c *Company) GetAccountingClient(ctx context.Context) (*accounting.AccountingClient, error) {
+func (c *CompanyClient) GetAccountingClient(ctx context.Context) (*accounting.AccountingClient, error) {
 	return accounting.GetAccountingClient(ctx, strconv.FormatInt(c.Data.Id, 10))
 }
 
 // GetFilesClient returns the FilesClient for this company.
-func (c *Company) GetFilesClient(ctx context.Context) (*files.FilesClient, error) {
+func (c *CompanyClient) GetFilesClient(ctx context.Context) (*files.FilesClient, error) {
 	return files.GetFilesClient(ctx, strconv.FormatInt(c.Data.Id, 10))
+}
+
+// GetBankingClient returns the BankingClient for this company.
+func (c *CompanyClient) GetBankingClient(ctx context.Context) (*banking.BankingClient, error) {
+	return banking.GetBankingClient(ctx, strconv.FormatInt(c.Data.Id, 10))
 }
 
 // SetStorageClientForTest overrides the storage client and bucket name for testing purposes.
@@ -280,7 +334,7 @@ func RunMaintenance(ctx context.Context) error {
 		if compRow.Id == 0 {
 			continue
 		}
-		comp := GetCompany(compRow.Id)
+		comp := GetCompanyClient(compRow.Id)
 		comp.Data.Reset()
 		proto.Merge(&comp.Data, compRow)
 

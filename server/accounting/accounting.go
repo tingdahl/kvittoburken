@@ -15,9 +15,10 @@ import (
 )
 
 const InitialBalanceTransactionID int32 = 0
+const SchemaMinor int32 = 0
 
 func AccountingObjectName(companyId string) string {
-	return fmt.Sprintf("companies/%s/accounting.pb.br", companyId)
+	return fmt.Sprintf("companies/%s/accounting.v1.pb.br", companyId)
 }
 
 type AccountingClient struct {
@@ -34,6 +35,16 @@ func (a *AccountingClient) ReadFromProto(data []byte) error {
 	return proto.Unmarshal(data, &a.data)
 }
 
+func (a *AccountingClient) GetSchemaMinorVersion() int32 {
+	return a.data.SchemaMinorVersion
+}
+
+func (a *AccountingClient) StampVersion(msg proto.Message, schemaMinor int32, commit string) {
+	doc := msg.(*AccountingProto)
+	doc.SchemaMinorVersion = schemaMinor
+	doc.LastModifiedByCommit = commit
+}
+
 // CreateAccountingClient initializes the Accounting document for a given company ID.
 func CreateAccountingClient(ctx context.Context, companyId string) (*AccountingClient, error) {
 	var acc AccountingClient
@@ -45,7 +56,8 @@ func CreateAccountingClient(ctx context.Context, companyId string) (*AccountingC
 	acc.Storage = client
 	acc.BucketName = storage.BucketName
 	acc.ObjectName = AccountingObjectName(companyId)
-	acc.Handler = &acc
+	acc.Client = &acc
+	acc.SupportedSchemaMinor = SchemaMinor
 	acc.ProtoMsg = &acc.data
 	acc.companyId = companyId
 	_ = acc.UpdateFromStorage()

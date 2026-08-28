@@ -6,8 +6,8 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "build": "tsc",
-    "build-proto": "mkdir -p src/proto public/proto && npx -y -p protobufjs-cli pbjs -t static-module -w es6 -o src/proto/compiled_proto.js ../server/companies/companies.proto ../server/users/users.proto ../server/common/common.proto ../server/accounting/accounting.proto ../server/files/files.proto ../server/banking/banking.proto && npx -y -p protobufjs-cli pbts -o src/proto/compiled_proto.d.ts src/proto/compiled_proto.js && cp src/proto/compiled_proto.js public/proto/compiled_proto.js && cp src/proto/compiled_proto.d.ts public/proto/compiled_proto.d.ts"
+    "build": "tsc --noEmit && node build.js",
+    "build-proto": "mkdir -p src/proto public/proto && npx -y -p protobufjs-cli pbjs -t static-module -w es6 -o src/proto/compiled_proto.js ../server/companies/companies.v1.proto ../server/users/users.v1.proto ../server/common/common.v1.proto ../server/accounting/accounting.v1.proto ../server/files/files.v1.proto ../server/banking/banking.v1.proto && npx -y -p protobufjs-cli pbts -o src/proto/compiled_proto.d.ts src/proto/compiled_proto.js && cp src/proto/compiled_proto.js public/proto/compiled_proto.js && cp src/proto/compiled_proto.d.ts public/proto/compiled_proto.d.ts"
   },
   "keywords": [],
   "author": "",
@@ -17,6 +17,7 @@
     "@types/node": "^26.3.0",
     "@vitest/coverage-v8": "^4.1.11",
     "canvas": "^3.2.3",
+    "esbuild": "^0.28.2",
     "jsdom": "^29.1.1",
     "protobufjs-cli": "^1.1.3",
     "typescript": "^6.0.2",

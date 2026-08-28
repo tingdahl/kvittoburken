@@ -136,8 +136,8 @@ func setupAPIEnv(mockStore *mockStorageClient) {
 		return mockStore, nil
 	})
 	storage.BucketName = "test-bucket"
-	mockStore.data["users.pb"] = []byte{}
-	mockStore.revisions["users.pb"] = ""
+	mockStore.data["users.v1.pb"] = []byte{}
+	mockStore.revisions["users.v1.pb"] = ""
 	companies.SetStorageClientForTest(mockStore, "test-bucket")
 	users.Init()
 }

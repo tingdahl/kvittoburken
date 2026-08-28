@@ -40,7 +40,9 @@ message BankAccountProto {
 }
 
 message BankingProto {
-  repeated BankAccountProto accounts = 1;
+  int32 schema_minor_version = 1;
+  string last_modified_by_commit = 2;
+  repeated BankAccountProto accounts = 3;
 }
 
 message CreateBankAccountRequestProto {

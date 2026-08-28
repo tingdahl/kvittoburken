@@ -43,8 +43,10 @@ message AccountingSettingsProto {
 }
 
 message AccountingProto {
-  repeated AccountProto accounts = 1;
-  repeated TransactionRowProto transactions = 2;
-  TransactionRowProto initial_balance = 3;
-  AccountingSettingsProto settings = 4;
+  int32 schema_minor_version = 1;
+  string last_modified_by_commit = 2;
+  repeated AccountProto accounts = 3;
+  repeated TransactionRowProto transactions = 4;
+  TransactionRowProto initial_balance = 5;
+  AccountingSettingsProto settings = 6;
 }

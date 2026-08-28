@@ -33,6 +33,7 @@ func TestHandleCreateCompany(t *testing.T) {
 		Name:        "API Company",
 		LegalId:     "555555-5555",
 		CompanyType: companies.CompanyProtoRow_COMPANY_TYPE_PRIVATE,
+		Status:      companies.CompanyProtoRow_COMPANY_STATUS_MIGRATING, // Should be ignored
 	}
 	marshaled, _ := proto.Marshal(reqPayload)
 
@@ -58,6 +59,15 @@ func TestHandleCreateCompany(t *testing.T) {
 	rawID, exists := resp["id"]
 	if !exists || rawID == nil {
 		t.Fatal("Expected created ID in response, got empty")
+	}
+
+	idStr := rawID.(string)
+	savedComp := companies.GetCompanyByString(idStr)
+	if err := savedComp.UpdateFromStorage(); err != nil {
+		t.Fatalf("Failed to load saved company: %v", err)
+	}
+	if savedComp.Data.Status != companies.CompanyProtoRow_COMPANY_STATUS_ACTIVE {
+		t.Errorf("Expected Status to default to ACTIVE, got %v", savedComp.Data.Status)
 	}
 
 	// Confirm user was set as Admin
@@ -192,6 +202,7 @@ func TestHandleUpdateCompany(t *testing.T) {
 		Name:    "Updated C Inc",
 		LegalId: "333-updated",
 		VatId:   "SE333",
+		Status:  companies.CompanyProtoRow_COMPANY_STATUS_LOCKED, // Should be ignored
 	}
 	marshaled, _ := proto.Marshal(updatePayload)
 
@@ -215,6 +226,9 @@ func TestHandleUpdateCompany(t *testing.T) {
 	}
 	if comp.Name != "Updated C Inc" || comp.LegalId != "333-updated" {
 		t.Errorf("Mismatched updated payload: %+v", &comp)
+	}
+	if comp.Status != companies.CompanyProtoRow_COMPANY_STATUS_ACTIVE {
+		t.Errorf("Expected Status to remain ACTIVE, got %v", comp.Status)
 	}
 }
 

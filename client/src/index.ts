@@ -1,11 +1,11 @@
 import { UserManager, User } from "oidc-client-ts";
 import { I18n } from "./core/i18n.js";
 import { MenuManager } from "./core/menu.js";
-import { PageManager } from "./core/pagemanager.js";
+import { PageManager, PanelHandler } from "./core/pagemanager.js";
 import { HeaderHandler } from "./core/header.js";
 import { AuthManager } from "./core/auth.js";
 import { CompanyManager } from "./features/company/company_manager.js";
-import { CacheSync, CACHE_DOMAIN_COMPANIES } from "./core/cache_sync.js";
+import { CacheSync, CACHE_DOMAIN_COMPANIES, CACHE_DOMAIN_USERS } from "./core/cache_sync.js";
 import { setupProtoLogging } from "./proto/proto_logger.js";
 
 // Initialize protobuf debug logging
@@ -25,6 +25,8 @@ const menuManager = new MenuManager();
 const headerHandler = new HeaderHandler(authManager, companyManager, pageManager);
 
 // Register pages with lazy loading
+pageManager.registerPage('company-summary-panel', async () => new PanelHandler('company-summary-panel'));
+
 pageManager.registerPage('select-company-panel', async () => {
     const { CompanySelectionPage } = await import('./features/company/company_selection_page.js');
     return new CompanySelectionPage(companyManager);
@@ -127,7 +129,7 @@ async function init(): Promise<void> {
             const currentCompanyId = companyManager.getCompanyId();
             if (!payload.companyId || String(payload.companyId) === String(currentCompanyId)) {
                 await pageManager.refreshActivePanel();
-                if (payload.domain === CACHE_DOMAIN_COMPANIES) {
+                if (payload.domain === CACHE_DOMAIN_COMPANIES || payload.domain === CACHE_DOMAIN_USERS) {
                     headerHandler.refresh();
                 }
             }

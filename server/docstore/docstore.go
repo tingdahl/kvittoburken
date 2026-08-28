@@ -6,31 +6,39 @@ import (
 	"sync"
 	"time"
 
+	"bokforing/common"
 	"bokforing/storage"
 
 	"github.com/aws/smithy-go"
 	"google.golang.org/protobuf/proto"
 )
 
-type Handler interface {
+var (
+	ErrNewerSchemaVersionWriteForbidden = errors.New("cannot write to storage because the document was modified by a newer schema version")
+)
+
+// DocumentClient is implemented by domain document structures to handle unmarshaling and version stamping.
+type DocumentClient interface {
 	ReadFromProto([]byte) error
+	GetSchemaMinorVersion() int32
+	StampVersion(msg proto.Message, schemaMinor int32, commit string)
 }
 
 // DocumentUpdateFunc is a callback function passed to Document.Update.
 // It receives a cloned, type-safe representation of the document's protobuf message,
 // modifies it in-place, and returns any validation or application-level errors.
-// type DocumentUpdateFunc is already defined, keeping it
 type DocumentUpdateFunc func(proto.Message) error
 
 type Document struct {
-	Handler    Handler
-	Storage    storage.StorageClient
-	BucketName string
-	ObjectName string
-	Revision   string
-	LastRead   time.Time
-	Rwlock     sync.RWMutex
-	ProtoMsg   proto.Message
+	Client               DocumentClient
+	Storage              storage.StorageClient
+	BucketName           string
+	ObjectName           string
+	Revision             string
+	LastRead             time.Time
+	Rwlock               sync.RWMutex
+	ProtoMsg             proto.Message
+	SupportedSchemaMinor int32
 }
 
 func (d *Document) UpdateFromStorage() error {
@@ -63,9 +71,11 @@ func (d *Document) DoLoad() error {
 			if d.ProtoMsg != nil {
 				proto.Reset(d.ProtoMsg)
 			}
-			err = d.Handler.ReadFromProto(nil)
-			if err != nil {
-				return err
+			if d.Client != nil {
+				err = d.Client.ReadFromProto(nil)
+				if err != nil {
+					return err
+				}
 			}
 			d.Revision = ""
 			d.LastRead = time.Now()
@@ -77,9 +87,11 @@ func (d *Document) DoLoad() error {
 	if d.ProtoMsg != nil {
 		proto.Reset(d.ProtoMsg)
 	}
-	err = d.Handler.ReadFromProto(data)
-	if err != nil {
-		return err
+	if d.Client != nil {
+		err = d.Client.ReadFromProto(data)
+		if err != nil {
+			return err
+		}
 	}
 	d.Revision = revision
 	d.LastRead = time.Now()
@@ -95,9 +107,17 @@ func (d *Document) Update(ctx context.Context, updateFn DocumentUpdateFunc) erro
 			return err
 		}
 
+		if d.Client != nil && d.Client.GetSchemaMinorVersion() > d.SupportedSchemaMinor {
+			return ErrNewerSchemaVersionWriteForbidden
+		}
+
 		cloned := proto.Clone(d.ProtoMsg)
 		if err := updateFn(cloned); err != nil {
 			return err
+		}
+
+		if d.Client != nil {
+			d.Client.StampVersion(cloned, d.SupportedSchemaMinor, common.GetGitCommit())
 		}
 
 		newProtobuf, err := proto.Marshal(cloned)
@@ -118,9 +138,11 @@ func (d *Document) Update(ctx context.Context, updateFn DocumentUpdateFunc) erro
 		if d.ProtoMsg != nil {
 			proto.Reset(d.ProtoMsg)
 		}
-		err = d.Handler.ReadFromProto(newProtobuf)
-		if err != nil {
-			return err
+		if d.Client != nil {
+			err = d.Client.ReadFromProto(newProtobuf)
+			if err != nil {
+				return err
+			}
 		}
 
 		return nil

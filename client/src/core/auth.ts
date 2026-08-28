@@ -2,7 +2,15 @@ import { User, UserManager, WebStorageStateStore } from "oidc-client-ts";
 import { PanelHandler } from "./pagemanager.js";
 import { users } from "../proto/compiled_proto.js";
 import { I18n } from "./i18n.js";
-import { getAuthBearerString, HEADER_AUTHORIZATION, HTTP_EVENT_CLICK } from "./common.js";
+import {
+    getAuthBearerString,
+    HEADER_AUTHORIZATION,
+    HTTP_EVENT_CLICK,
+    API_CONFIG_PATH,
+    API_USERS_ME_PATH,
+    API_AUTH_TOKEN_PATH,
+} from "./common.js";
+import { CacheSync, CACHE_DOMAIN_USERS, CACHE_DOMAIN_ALL } from "./cache_sync.js";
 
 interface OIDCConfig {
     authority: string;
@@ -16,12 +24,14 @@ export enum Role {
     EMPLOYEE = 3,
 }
 
-export function roleToString(role: Role): string {
+export function roleToString(role: Role | null | undefined): string {
+    if (role === null || role === undefined) return '';
     switch (role) {
         case Role.ADMIN: return I18n.t('ROLE_ADMIN');
         case Role.CONTRIBUTOR: return I18n.t('ROLE_CONTRIBUTOR');
         case Role.READER: return I18n.t('ROLE_READER');
         case Role.EMPLOYEE: return I18n.t('ROLE_EMPLOYEE');
+        default: return '';
     }
 }
 
@@ -34,11 +44,17 @@ export class AuthManager {
     constructor(onError: (msg?: string) => void) {
         this.userManager = null;
         this.onError = onError;
+
+        CacheSync.onInvalidate(async (payload) => {
+            if (payload.domain === CACHE_DOMAIN_USERS || payload.domain === CACHE_DOMAIN_ALL) {
+                await this.refreshCurrentUser();
+            }
+        });
     }
 
     public async init() {
 
-        const response: Response = await fetch('/api/v1/config');
+        const response: Response = await fetch(API_CONFIG_PATH);
         if (!response.ok)
             throw new Error("OIDC not configured on backend.");
 
@@ -46,6 +62,10 @@ export class AuthManager {
 
         if (!config.authority || !config.client_id)
             throw new Error("OIDC not configured on backend.");
+
+        const tokenEndpoint = API_AUTH_TOKEN_PATH.startsWith("http")
+            ? API_AUTH_TOKEN_PATH
+            : window.location.origin + API_AUTH_TOKEN_PATH;
 
         this.userManager = new UserManager({
             authority: config.authority,
@@ -55,20 +75,27 @@ export class AuthManager {
             response_type: 'code',
             scope: 'openid email profile',
             metadataSeed: {
-                token_endpoint: window.location.origin + '/api/v1/auth/token',
+                token_endpoint: tokenEndpoint,
             },
             userStore: new WebStorageStateStore({ store: window.localStorage }),
             stateStore: new WebStorageStateStore({ store: window.localStorage }),
             automaticSilentRenew: false,
         });
 
-        const signInLink: HTMLAnchorElement | null = document.getElementById('sign-in-link') as HTMLAnchorElement;
-        if (signInLink) {
-            signInLink.addEventListener(HTTP_EVENT_CLICK, (e) => {
-                e.preventDefault();
-                this.signinRedirect();
-            });
-        }
+        this.userManager.events.addUserLoaded((user: User) => {
+            console.log("User loaded:", user);
+        });
+
+        this.userManager.events.addSilentRenewError((error: Error) => {
+            console.error("Silent renew error:", error);
+            this.onError("Session renewal failed. Please sign in again.");
+        });
+
+        this.userManager.events.addUserSignedOut(() => {
+            console.log("User signed out");
+            this.currentUser = null;
+            this.userManager?.removeUser();
+        });
     }
 
     async signinCallback(): Promise<void> {
@@ -89,13 +116,18 @@ export class AuthManager {
         }
     }
 
-    async getUser(): Promise<User | null> {
+    public async getUser(): Promise<User | null> {
         if (!this.userManager)
             return null;
-        return await this.userManager.getUser();
+        try {
+            return await this.userManager.getUser();
+        } catch (err) {
+            console.error("Error getting user from storage:", err);
+            return null;
+        }
     }
 
-    async getIdToken(): Promise<string | null> {
+    public async getIdToken(): Promise<string | null> {
         const user = await this.getUser();
         if (!user)
             return null;
@@ -112,10 +144,13 @@ export class AuthManager {
     }
 
     async establishSession(): Promise<boolean> {
-        // Process OIDC redirect callback if returning from identity provider (handles both code query params and token hash fragments)
+        // Process OIDC redirect callback if returning from identity provider (handles code/state search query params and hash fragments)
         if (
-            (window.location.search.includes("code=") && window.location.search.includes("state=")) ||
-            (window.location.hash.includes("id_token=") || window.location.hash.includes("access_token=") || window.location.hash.includes("state="))
+            window.location.search.includes("code=") ||
+            window.location.search.includes("state=") ||
+            window.location.hash.includes("id_token=") ||
+            window.location.hash.includes("access_token=") ||
+            window.location.hash.includes("state=")
         ) {
             try {
                 await this.userManager?.signinCallback();
@@ -141,6 +176,11 @@ export class AuthManager {
         return this.currentUser !== null;
     }
 
+    public async refreshCurrentUser(): Promise<users.IUserProtoRow | null> {
+        this.currentUser = await this.fetchCurrentUser();
+        return this.currentUser;
+    }
+
     private async fetchCurrentUser(): Promise<users.IUserProtoRow | null> {
         try {
             const token = await this.getIdToken();
@@ -149,7 +189,7 @@ export class AuthManager {
                 headers[HEADER_AUTHORIZATION] = getAuthBearerString(token);
             }
 
-            const response = await fetch('/api/v1/users/me', { headers });
+            const response = await fetch(API_USERS_ME_PATH, { headers });
             if (!response.ok) {
                 console.error(`Failed to fetch current user: ${response.statusText}`);
                 return null;

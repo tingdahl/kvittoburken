@@ -265,9 +265,14 @@ func isAllowedOrigin(origin string, reqHost string) bool {
 	if origin == "" {
 		return false
 	}
-	if allowedEnv := os.Getenv("ALLOWED_ORIGIN"); allowedEnv != "" {
+	allowedEnv := os.Getenv("CORS_ALLOWED_ORIGINS")
+	if allowedEnv == "" {
+		allowedEnv = os.Getenv("ALLOWED_ORIGIN")
+	}
+	if allowedEnv != "" {
 		for _, o := range strings.Split(allowedEnv, ",") {
-			if strings.TrimSpace(o) == origin {
+			trimmed := strings.TrimSpace(o)
+			if trimmed == "*" || trimmed == origin {
 				return true
 			}
 		}
@@ -334,6 +339,8 @@ func initCSP(publicDir string) {
 
 	var scriptSrcParts []string
 	scriptSrcParts = append(scriptSrcParts, "'self'")
+
+	// Add deterministic SHA-256 hashes of any inline scripts
 	var sortedHashes []string
 	for h := range hashes {
 		sortedHashes = append(sortedHashes, h)
@@ -353,13 +360,18 @@ func buildCSP(scriptSources ...string) string {
 		scriptSrc = strings.Join(scriptSources, " ")
 	}
 
+	connectSrc := "'self' https://accounts.google.com https://oauth2.googleapis.com https://*.scw.cloud https://*.storage.googleapis.com https://*.s3.nl-ams.scw.cloud"
+	if apiBase := os.Getenv("API_BASE_URL"); apiBase != "" {
+		connectSrc += " " + apiBase
+	}
+
 	directives := []string{
 		"default-src 'self'",
 		fmt.Sprintf("script-src %s", scriptSrc),
 		"style-src 'self' https://fonts.googleapis.com",
 		"font-src 'self' https://fonts.gstatic.com",
 		"img-src 'self' data: blob: https://*.googleusercontent.com",
-		"connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://*.scw.cloud https://*.storage.googleapis.com https://*.s3.nl-ams.scw.cloud",
+		fmt.Sprintf("connect-src %s", connectSrc),
 		"frame-src 'self' blob:",
 		"worker-src 'self' blob:",
 		"object-src 'none'",

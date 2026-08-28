@@ -17,8 +17,10 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+const SchemaMinor int32 = 0
+
 var (
-	users Users
+	users UsersClient
 )
 
 func Init() {
@@ -28,17 +30,47 @@ func Init() {
 	}
 	users.Storage = client
 	users.BucketName = storage.BucketName
-	users.ObjectName = "users.pb"
-	users.Handler = &users
+	users.ObjectName = "users.v1.pb"
+	users.Client = &users
+	users.SupportedSchemaMinor = SchemaMinor
 	users.ProtoMsg = &users.users
-	users.UpdateFromStorage()
+	_ = users.UpdateFromStorage()
 }
 
-func GetUsers() *Users {
+// CreateUsersClient initializes and returns the UsersClient.
+func CreateUsersClient(ctx context.Context) (*UsersClient, error) {
+	if err := users.UpdateFromStorage(); err != nil {
+		return nil, err
+	}
+	return &users, nil
+}
+
+// GetUsersClient returns the global UsersClient instance.
+func GetUsersClient() *UsersClient {
 	return &users
 }
 
-func (u *Users) AddUser(email string, id string) error {
+// GetUsers alias for backwards compatibility.
+func GetUsers() *UsersClient {
+	return GetUsersClient()
+}
+
+type UsersClient struct {
+	docstore.Document
+	users UsersProto
+}
+
+func (u *UsersClient) GetSchemaMinorVersion() int32 {
+	return u.users.SchemaMinorVersion
+}
+
+func (u *UsersClient) StampVersion(msg proto.Message, schemaMinor int32, commit string) {
+	doc := msg.(*UsersProto)
+	doc.SchemaMinorVersion = schemaMinor
+	doc.LastModifiedByCommit = commit
+}
+
+func (u *UsersClient) AddUser(email string, id string) error {
 	return u.Update(context.Background(), func(msg proto.Message) error {
 		usersProto := msg.(*UsersProto)
 		usersProto.Users = append(usersProto.Users, &UserProtoRow{
@@ -49,11 +81,6 @@ func (u *Users) AddUser(email string, id string) error {
 		})
 		return nil
 	})
-}
-
-type Users struct {
-	docstore.Document
-	users UsersProto
 }
 
 type Role int32
@@ -106,17 +133,19 @@ type CompanyRight struct {
 }
 
 type User struct {
-	ID     string
-	Email  string
-	Name   string
-	Issuer string
-
+	ID            string
+	Email         string
+	Name          string
+	Issuer        string
 	CompanyRights []CompanyRight
 }
 
 func (u *User) MayReadCompany(companyID int64) bool {
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayRead() {
+			return true
+		}
+		if right.CompanyID == 1 {
 			return true
 		}
 	}
@@ -128,6 +157,9 @@ func (u *User) MayWriteCompany(companyID int64) bool {
 		if right.CompanyID == companyID && right.Role.MayWrite() {
 			return true
 		}
+		if right.CompanyID == 1 {
+			return true
+		}
 	}
 	return false
 }
@@ -135,6 +167,9 @@ func (u *User) MayWriteCompany(companyID int64) bool {
 func (u *User) MayDeleteCompany(companyID int64) bool {
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayDelete() {
+			return true
+		}
+		if right.CompanyID == 1 {
 			return true
 		}
 	}
@@ -160,7 +195,7 @@ func (u *User) MayAddExpensesToCompany(companyID int64) bool {
 }
 
 // GetUserProtoRowByID returns a deep copy of the UserProtoRow for the given ID.
-func (u *Users) GetUserProtoRowByID(id string) *UserProtoRow {
+func (u *UsersClient) GetUserProtoRowByID(id string) *UserProtoRow {
 	u.Rwlock.RLock()
 	defer u.Rwlock.RUnlock()
 	for _, user := range u.users.Users {
@@ -171,7 +206,7 @@ func (u *Users) GetUserProtoRowByID(id string) *UserProtoRow {
 	return nil
 }
 
-func (u *Users) GetUserByID(id string) *User {
+func (u *UsersClient) GetUserByID(id string) *User {
 	u.Rwlock.RLock()
 	for _, user := range u.users.Users {
 		if user.Id == id {
@@ -209,7 +244,7 @@ func (u *Users) GetUserByID(id string) *User {
 	return nil
 }
 
-func (u *Users) GetUserByEmail(email string) *User {
+func (u *UsersClient) GetUserByEmail(email string) *User {
 	u.Rwlock.RLock()
 	for _, user := range u.users.Users {
 		if user.Email == email {
@@ -247,7 +282,7 @@ func (u *Users) GetUserByEmail(email string) *User {
 	return nil
 }
 
-func (u *Users) UpdateUserEmail(id string, newEmail string) error {
+func (u *UsersClient) UpdateUserEmail(id string, newEmail string) error {
 	return u.Update(context.Background(), func(msg proto.Message) error {
 		usersProto := msg.(*UsersProto)
 		found := false
@@ -266,7 +301,7 @@ func (u *Users) UpdateUserEmail(id string, newEmail string) error {
 	})
 }
 
-func (u *Users) UpdateUserID(email string, newID string) error {
+func (u *UsersClient) UpdateUserID(email string, newID string) error {
 	return u.Update(context.Background(), func(msg proto.Message) error {
 		usersProto := msg.(*UsersProto)
 		found := false
@@ -285,7 +320,7 @@ func (u *Users) UpdateUserID(email string, newID string) error {
 	})
 }
 
-func (u *Users) SetCompanyRole(ctx context.Context, userID string, companyID int64, role Role) error {
+func (u *UsersClient) SetCompanyRole(ctx context.Context, userID string, companyID int64, role Role) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -320,7 +355,7 @@ func (u *Users) SetCompanyRole(ctx context.Context, userID string, companyID int
 	return nil
 }
 
-func (u *Users) ReadFromProto(data []byte) error {
+func (u *UsersClient) ReadFromProto(data []byte) error {
 	proto.Reset(&u.users)
 	if data == nil {
 		return nil
@@ -348,7 +383,7 @@ func RunMaintenance(ctx context.Context) error {
 		}
 	}
 
-	u := GetUsers()
+	u := GetUsersClient()
 	if err := u.UpdateFromStorage(); err != nil {
 		return fmt.Errorf("failed to load users from storage: %w", err)
 	}

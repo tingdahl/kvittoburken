@@ -47,8 +47,10 @@ func init() {
 	Init()
 }
 
+const SchemaMinor int32 = 0
+
 func FilesCatalogObjectName(companyId string) string {
-	return fmt.Sprintf("companies/%s/files.pb.br", companyId)
+	return fmt.Sprintf("companies/%s/files.v1.pb.br", companyId)
 }
 
 func FileRawObjectName(companyId string, fileId int32) string {
@@ -73,6 +75,16 @@ func (f *FilesClient) ReadFromProto(data []byte) error {
 	return proto.Unmarshal(data, &f.data)
 }
 
+func (f *FilesClient) GetSchemaMinorVersion() int32 {
+	return f.data.SchemaMinorVersion
+}
+
+func (f *FilesClient) StampVersion(msg proto.Message, schemaMinor int32, commit string) {
+	doc := msg.(*FilesCatalogProto)
+	doc.SchemaMinorVersion = schemaMinor
+	doc.LastModifiedByCommit = commit
+}
+
 // CreateFilesClient initializes the Files document for a given company ID.
 func CreateFilesClient(ctx context.Context, companyId string) (*FilesClient, error) {
 	var fc FilesClient
@@ -84,7 +96,8 @@ func CreateFilesClient(ctx context.Context, companyId string) (*FilesClient, err
 	fc.Storage = client
 	fc.BucketName = storage.BucketName
 	fc.ObjectName = FilesCatalogObjectName(companyId)
-	fc.Handler = &fc
+	fc.Client = &fc
+	fc.SupportedSchemaMinor = SchemaMinor
 	fc.ProtoMsg = &fc.data
 	fc.companyId = companyId
 	_ = fc.UpdateFromStorage()

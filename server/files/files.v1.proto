@@ -26,7 +26,9 @@ message FileMetadataProto {
 }
 
 message FilesCatalogProto {
-  repeated FileMetadataProto files = 1;
+  int32 schema_minor_version = 1;
+  string last_modified_by_commit = 2;
+  repeated FileMetadataProto files = 3;
 }
 
 message RequestFileUploadRequestProto {

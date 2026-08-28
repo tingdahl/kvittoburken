@@ -1,4 +1,5 @@
 export PATH := $(shell go env GOPATH)/bin:$(PATH)
+API_BASE_URL ?=
 
 .PHONY: all run-debug bootstrap build-assets build-proto build-proto-go build-proto-js clean lint lint-go lint-client test check
 
@@ -9,27 +10,18 @@ build-proto: build-proto-go build-proto-js
 build-proto-go:
 	@echo "Compiling Go protobufs..."
 	cd server && PATH=$(shell go env GOPATH)/bin:$(PATH) protoc --go_out=. --go_opt=paths=source_relative \
-		companies/companies.proto users/users.proto common/common.proto accounting/accounting.proto files/files.proto banking/banking.proto
+		companies/companies.v1.proto users/users.v1.proto common/common.v1.proto accounting/accounting.v1.proto files/files.v1.proto banking/banking.v1.proto
 
 build-proto-js:
 	@echo "Compiling JS protobufs..."
 	cd client && npm run build-proto
 
 build-assets: build-proto
-	@echo "Compiling frontend assets..."
-	cd client && npm run build
-	@echo "Copying vendor assets..."
+	@echo "Compiling and bundling frontend assets..."
+	cd client && API_BASE_URL=$(API_BASE_URL) npm run build
+	@echo "Copying worker assets..."
 	mkdir -p client/public/vendor/pdfjs
-	cp client/node_modules/pdfjs-dist/build/pdf.min.mjs client/public/vendor/pdfjs/pdf.min.mjs
 	cp client/node_modules/pdfjs-dist/build/pdf.worker.min.mjs client/public/vendor/pdfjs/pdf.worker.min.mjs
-	mkdir -p client/public/vendor/oidc
-	cp client/node_modules/oidc-client-ts/dist/esm/oidc-client-ts.js client/public/vendor/oidc/oidc-client-ts.js
-	cp client/node_modules/oidc-client-ts/dist/esm/oidc-client-ts.js.map client/public/vendor/oidc/oidc-client-ts.js.map
-	mkdir -p client/public/vendor/jwt-decode
-	cp client/node_modules/jwt-decode/build/esm/index.js client/public/vendor/jwt-decode/index.js
-	mkdir -p client/public/vendor/protobufjs
-	cp client/node_modules/protobufjs/dist/minimal/protobuf.min.js client/public/vendor/protobufjs/protobuf.min.js
-	cp client/node_modules/protobufjs/dist/minimal/protobuf.min.js.map client/public/vendor/protobufjs/protobuf.min.js.map
 	@echo "Copying static assets..."
 	mkdir -p client/public
 	cp -r client/assets/* client/public/
@@ -62,6 +54,7 @@ check: lint test
 clean:
 	@echo "Cleaning up generated artifacts..."
 	rm -f server/companies/*.pb.go server/users/*.pb.go server/common/*.pb.go server/accounting/*.pb.go server/files/*.pb.go server/banking/*.pb.go
+	rm -f server/companies/*.v1.pb.go server/users/*.v1.pb.go server/common/*.v1.pb.go server/accounting/*.v1.pb.go server/files/*.v1.pb.go server/banking/*.v1.pb.go
 	rm -f client/src/proto/compiled_proto.js client/src/proto/compiled_proto.d.ts
 	rm -rf client/public/*
 

@@ -50,8 +50,10 @@ func init() {
 	Init()
 }
 
+const SchemaMinor int32 = 0
+
 func BankingCatalogObjectName(companyId string) string {
-	return fmt.Sprintf("companies/%s/banking.pb.br", companyId)
+	return fmt.Sprintf("companies/%s/banking.v1.pb.br", companyId)
 }
 
 // CalculateImportHash generates a deterministic SHA-256 hash for a bank transaction record.
@@ -86,6 +88,16 @@ func (b *BankingClient) ReadFromProto(data []byte) error {
 	return nil
 }
 
+func (b *BankingClient) GetSchemaMinorVersion() int32 {
+	return b.data.SchemaMinorVersion
+}
+
+func (b *BankingClient) StampVersion(msg proto.Message, schemaMinor int32, commit string) {
+	doc := msg.(*BankingProto)
+	doc.SchemaMinorVersion = schemaMinor
+	doc.LastModifiedByCommit = commit
+}
+
 // CreateBankingClient initializes the Banking document for a given company ID.
 func CreateBankingClient(ctx context.Context, companyId string) (*BankingClient, error) {
 	var bc BankingClient
@@ -97,7 +109,8 @@ func CreateBankingClient(ctx context.Context, companyId string) (*BankingClient,
 	bc.Storage = client
 	bc.BucketName = storage.BucketName
 	bc.ObjectName = BankingCatalogObjectName(companyId)
-	bc.Handler = &bc
+	bc.Client = &bc
+	bc.SupportedSchemaMinor = SchemaMinor
 	bc.ProtoMsg = &bc.data
 	bc.companyId = companyId
 	_ = bc.UpdateFromStorage()

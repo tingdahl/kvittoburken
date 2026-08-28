@@ -84,11 +84,11 @@ func TestAddUser_Success(t *testing.T) {
 		data:     []byte{}, // Empty protobuf initially
 	}
 
-	u := &Users{}
+	u := &UsersClient{}
 	u.Storage = mockStore
 	u.BucketName = "test-bucket"
-	u.ObjectName = "users.pb"
-	u.Handler = u
+	u.ObjectName = "users.v1.pb"
+	u.Client = u
 	u.ProtoMsg = &u.users
 
 	// Add first user
@@ -115,11 +115,11 @@ func TestAddUser_RevisionMismatchRetry(t *testing.T) {
 		failRevision: true, // Trigger one revision mismatch error
 	}
 
-	u := &Users{}
+	u := &UsersClient{}
 	u.Storage = mockStore
 	u.BucketName = "test-bucket"
-	u.ObjectName = "users.pb"
-	u.Handler = u
+	u.ObjectName = "users.v1.pb"
+	u.Client = u
 	u.ProtoMsg = &u.users
 
 	err := u.AddUser("test2@example.com", "user-2")
@@ -148,11 +148,11 @@ func TestUpdateMethods(t *testing.T) {
 		data:     []byte{}, // Empty protobuf initially
 	}
 
-	u := &Users{}
+	u := &UsersClient{}
 	u.Storage = mockStore
 	u.BucketName = "test-bucket"
-	u.ObjectName = "users.pb"
-	u.Handler = u
+	u.ObjectName = "users.v1.pb"
+	u.Client = u
 	u.ProtoMsg = &u.users
 
 	// 1. Add a user
@@ -237,11 +237,11 @@ func TestGetUsersRetrieval(t *testing.T) {
 		revision: "rev-1",
 		data:     []byte{},
 	}
-	u := &Users{}
+	u := &UsersClient{}
 	u.Storage = mockStore
 	u.BucketName = "test-bucket"
-	u.ObjectName = "users.pb"
-	u.Handler = u
+	u.ObjectName = "users.v1.pb"
+	u.Client = u
 	u.ProtoMsg = &u.users
 
 	// Add users
@@ -320,11 +320,11 @@ func TestAddUser_GCSObjectNotExist(t *testing.T) {
 		err: errors.New("storage: object doesn't exist"),
 	}
 
-	u := &Users{}
+	u := &UsersClient{}
 	u.Storage = mockStore
 	u.BucketName = "test-bucket"
-	u.ObjectName = "users.pb"
-	u.Handler = u
+	u.ObjectName = "users.v1.pb"
+	u.Client = u
 	u.ProtoMsg = &u.users
 
 	// Verify writing works on non-existent object
@@ -349,11 +349,11 @@ func TestAddUser_S3NoSuchKey(t *testing.T) {
 		err: &mockAPIError{code: "NoSuchKey", message: "The specified key does not exist."},
 	}
 
-	u := &Users{}
+	u := &UsersClient{}
 	u.Storage = mockStore
 	u.BucketName = "test-bucket"
-	u.ObjectName = "users.pb"
-	u.Handler = u
+	u.ObjectName = "users.v1.pb"
+	u.Client = u
 	u.ProtoMsg = &u.users
 
 	// Verify writing works on non-existent S3 object
@@ -460,10 +460,10 @@ func TestUsers_RunMaintenance(t *testing.T) {
 		Name:            "Active Co",
 		CreatedAtUnixMs: 1000,
 	})
-	multiStore.objects["companies/"+validCompStr+"/company.pb"] = validCompData
-	multiStore.revisions["companies/"+validCompStr+"/company.pb"] = "rev-valid"
+	multiStore.objects["companies/"+validCompStr+"/company.v1.pb"] = validCompData
+	multiStore.revisions["companies/"+validCompStr+"/company.v1.pb"] = "rev-valid"
 
-	// Setup users.pb with 1 user possessing roles in both valid and stale company
+	// Setup users.v1.pb with 1 user possessing roles in both valid and stale company
 	initialUsers := &UsersProto{
 		Users: []*UserProtoRow{
 			{
@@ -477,16 +477,16 @@ func TestUsers_RunMaintenance(t *testing.T) {
 		},
 	}
 	rawUsers, _ := proto.Marshal(initialUsers)
-	multiStore.objects["users.pb"] = rawUsers
-	multiStore.revisions["users.pb"] = "rev-u1"
+	multiStore.objects["users.v1.pb"] = rawUsers
+	multiStore.revisions["users.v1.pb"] = "rev-u1"
 
 	// Configure globals
 	companies.SetStorageClientForTest(multiStore, "test-bucket")
-	users = Users{}
+	users = UsersClient{}
 	users.Storage = multiStore
 	users.BucketName = "test-bucket"
-	users.ObjectName = "users.pb"
-	users.Handler = &users
+	users.ObjectName = "users.v1.pb"
+	users.Client = &users
 	users.ProtoMsg = &users.users
 	_ = users.UpdateFromStorage()
 

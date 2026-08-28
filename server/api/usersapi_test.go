@@ -21,12 +21,12 @@ func TestHandleUsersMe(t *testing.T) {
 	// Configure the users package-level client to use our mockStore
 	users.GetUsers().Storage = mockStore
 	users.GetUsers().BucketName = "test-bucket"
-	users.GetUsers().ObjectName = "users.pb"
-	users.GetUsers().Handler = users.GetUsers()
+	users.GetUsers().ObjectName = "users.v1.pb"
+	users.GetUsers().Client = users.GetUsers()
 
 	// Clear mock database
-	mockStore.data["users.pb"] = []byte{}
-	mockStore.revisions["users.pb"] = ""
+	mockStore.data["users.v1.pb"] = []byte{}
+	mockStore.revisions["users.v1.pb"] = ""
 
 	// Add user to database
 	_ = users.GetUsers().AddUser("me@example.com", "my-id")

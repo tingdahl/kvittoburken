@@ -4,6 +4,7 @@ export const CACHE_DOMAIN_ACCOUNTING = 'accounting' as const;
 export const CACHE_DOMAIN_BANKING = 'banking' as const;
 export const CACHE_DOMAIN_FILES = 'files' as const;
 export const CACHE_DOMAIN_COMPANIES = 'companies' as const;
+export const CACHE_DOMAIN_USERS = 'users' as const;
 export const CACHE_DOMAIN_ALL = 'all' as const;
 
 export type CacheDomain =
@@ -11,6 +12,7 @@ export type CacheDomain =
     | typeof CACHE_DOMAIN_BANKING
     | typeof CACHE_DOMAIN_FILES
     | typeof CACHE_DOMAIN_COMPANIES
+    | typeof CACHE_DOMAIN_USERS
     | typeof CACHE_DOMAIN_ALL;
 
 export const CACHE_ENTITY_TRANSACTION = 'transaction' as const;

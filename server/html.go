@@ -19,6 +19,7 @@ import (
 	"bokforing/api"
 	"bokforing/common"
 	"bokforing/observability"
+	"bokforing/storage"
 	"bokforing/users"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -31,6 +32,7 @@ func init() {
 	_ = mime.AddExtensionType(".wasm", "application/wasm")
 	_ = mime.AddExtensionType(".json", common.ContentTypeApplicationJson)
 	_ = mime.AddExtensionType(".css", "text/css")
+	_ = mime.AddExtensionType(".svg", "image/svg+xml")
 }
 
 type webServer struct {
@@ -199,6 +201,94 @@ func getSessionAndTraceFromRequest(r *http.Request) (string, string) {
 	return sessionID, traceID
 }
 
+var hashedAssetRegex = regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|mjs|css|js\.map|mjs\.map)$`)
+
+func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, filePath string) {
+	// Check if client accepts Brotli compression
+	acceptEncoding := r.Header.Get("Accept-Encoding")
+	supportsBr := strings.Contains(acceptEncoding, "br")
+
+	brPath := filePath + ".br"
+	hasBr := false
+	if fi, err := os.Stat(brPath); err == nil && !fi.IsDir() {
+		hasBr = true
+	}
+
+	hasUncompressed := false
+	if fi, err := os.Stat(filePath); err == nil && !fi.IsDir() {
+		hasUncompressed = true
+	}
+
+	if !hasBr && !hasUncompressed {
+		http.NotFound(w, r)
+		return
+	}
+
+	// Always set Vary: Accept-Encoding for static assets
+	w.Header().Set("Vary", "Accept-Encoding")
+
+	// Set Cache-Control header
+	base := filepath.Base(filePath)
+	if hashedAssetRegex.MatchString(base) {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else if strings.HasSuffix(base, ".html") {
+		w.Header().Set("Cache-Control", "no-cache, must-revalidate")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+	}
+
+	// Set Content-Type header based on original file extension
+	ext := filepath.Ext(filePath)
+	ctype := mime.TypeByExtension(ext)
+	if ctype == "" {
+		switch ext {
+		case ".js", ".mjs":
+			ctype = common.ContentTypeApplicationJavascript
+		case ".json":
+			ctype = common.ContentTypeApplicationJson
+		case ".css":
+			ctype = "text/css"
+		case ".html":
+			ctype = "text/html; charset=utf-8"
+		case ".svg":
+			ctype = "image/svg+xml"
+		case ".wasm":
+			ctype = "application/wasm"
+		case ".map":
+			ctype = common.ContentTypeApplicationJson
+		default:
+			ctype = "application/octet-stream"
+		}
+	}
+	w.Header().Set(common.ContentTypeString, ctype)
+
+	if supportsBr && hasBr {
+		w.Header().Set("Content-Encoding", "br")
+		http.ServeFile(w, r, brPath)
+		return
+	}
+
+	if hasUncompressed {
+		http.ServeFile(w, r, filePath)
+		return
+	}
+
+	// If only .br exists but client doesn't support br, decompress on the fly
+	if hasBr {
+		compressedBytes, err := os.ReadFile(brPath)
+		if err == nil {
+			decompressed, err := storage.DecompressBrotli(compressedBytes)
+			if err == nil {
+				w.Header().Set("Content-Length", fmt.Sprintf("%d", len(decompressed)))
+				w.Write(decompressed)
+				return
+			}
+		}
+	}
+
+	http.NotFound(w, r)
+}
+
 func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 
@@ -237,7 +327,7 @@ func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 
 	// Handle dedicated file viewer routes (/viewfile, /viewfile/{companyId}/{fileId})
 	if path == "/viewfile" || strings.HasPrefix(path, "/viewfile/") {
-		http.ServeFile(w, r, filepath.Join(s.publicDir, "viewfile.html"))
+		s.serveStaticAsset(w, r, filepath.Join(s.publicDir, "viewfile.html"))
 		return
 	}
 
@@ -246,18 +336,26 @@ func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 		htmlPath := filepath.Join(s.publicDir, cleanPath+".html")
 		if strings.HasPrefix(htmlPath, s.publicDir) {
 			if fi, err := os.Stat(htmlPath); err == nil && !fi.IsDir() {
-				http.ServeFile(w, r, htmlPath)
+				s.serveStaticAsset(w, r, htmlPath)
+				return
+			}
+			if fi, err := os.Stat(htmlPath + ".br"); err == nil && !fi.IsDir() {
+				s.serveStaticAsset(w, r, htmlPath)
 				return
 			}
 		}
 		// Fallback: serve index.html for unmatched SPA routes
-		http.ServeFile(w, r, filepath.Join(s.publicDir, "index.html"))
+		s.serveStaticAsset(w, r, filepath.Join(s.publicDir, "index.html"))
+		return
+	}
+
+	if path == "/" {
+		s.serveStaticAsset(w, r, filepath.Join(s.publicDir, "index.html"))
 		return
 	}
 
 	// Default: serve static files (JS, CSS, images, etc.)
-	fs := http.FileServer(http.Dir(s.publicDir))
-	fs.ServeHTTP(w, r)
+	s.serveStaticAsset(w, r, fullPath)
 }
 
 // isAllowedOrigin checks if the incoming request origin is allowed
@@ -318,18 +416,31 @@ func initCSP(publicDir string) {
 	files, err := os.ReadDir(publicDir)
 	if err == nil {
 		for _, f := range files {
-			if strings.HasSuffix(f.Name(), ".html") {
-				content, err := os.ReadFile(filepath.Join(publicDir, f.Name()))
-				if err == nil {
-					matches := reScript.FindAllSubmatch(content, -1)
-					for _, m := range matches {
-						if len(m) > 1 {
-							scriptContent := string(m[1])
-							if strings.TrimSpace(scriptContent) != "" {
-								sum := sha256.Sum256([]byte(scriptContent))
-								b64 := base64.StdEncoding.EncodeToString(sum[:])
-								hashes[b64] = true
-							}
+			name := f.Name()
+			var content []byte
+			var err error
+			if strings.HasSuffix(name, ".html") {
+				content, err = os.ReadFile(filepath.Join(publicDir, name))
+			} else if strings.HasSuffix(name, ".html.br") {
+				raw, rErr := os.ReadFile(filepath.Join(publicDir, name))
+				if rErr == nil {
+					content, err = storage.DecompressBrotli(raw)
+				} else {
+					err = rErr
+				}
+			} else {
+				continue
+			}
+
+			if err == nil {
+				matches := reScript.FindAllSubmatch(content, -1)
+				for _, m := range matches {
+					if len(m) > 1 {
+						scriptContent := string(m[1])
+						if strings.TrimSpace(scriptContent) != "" {
+							sum := sha256.Sum256([]byte(scriptContent))
+							b64 := base64.StdEncoding.EncodeToString(sum[:])
+							hashes[b64] = true
 						}
 					}
 				}

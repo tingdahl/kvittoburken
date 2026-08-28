@@ -12,8 +12,7 @@ import (
 	"bokforing/companies"
 	"bokforing/files"
 	"bokforing/observability"
-	"bokforing/publicclouds/gcp"
-	"bokforing/publicclouds/scaleway"
+	"bokforing/publicclouds"
 	"bokforing/secrets"
 	"bokforing/storage"
 	"bokforing/users"
@@ -34,7 +33,7 @@ func main() {
 	var bootstrap bool
 	var publicCloud string
 	flag.BoolVar(&bootstrap, "bootstrap", false, "Run the database bootstrap initialization sequence")
-	flag.StringVar(&publicCloud, "public_cloud", "", "Public cloud to bootstrap (gcp or scaleway)")
+	flag.StringVar(&publicCloud, "public_cloud", "", "Public cloud to bootstrap (e.g. gcp, scaleway)")
 	flag.Parse()
 
 	if bootstrap {
@@ -45,13 +44,8 @@ func main() {
 			targetCloud = os.Getenv(EnvPublicCloud)
 		}
 
-		switch targetCloud {
-		case gcp.ProviderName:
-			gcp.RunBootstrap()
-		case scaleway.ProviderName:
-			scaleway.RunBootstrap()
-		default:
-			slog.Error("Invalid public cloud specified for bootstrap", "cloud", targetCloud)
+		if err := publicclouds.RunBootstrap(targetCloud); err != nil {
+			slog.Error("Bootstrap failed", "error", err)
 			os.Exit(1)
 		}
 
@@ -69,19 +63,8 @@ func main() {
 	}
 
 	cloudBackend := os.Getenv(EnvPublicCloud)
-	switch cloudBackend {
-	case gcp.ProviderName:
-		if err := gcp.Init(); err != nil {
-			slog.Error("GCP Backend initialization failed", "error", err)
-			os.Exit(1)
-		}
-	case scaleway.ProviderName:
-		if err := scaleway.Init(); err != nil {
-			slog.Error("Scaleway Backend initialization failed", "error", err)
-			os.Exit(1)
-		}
-	default:
-		slog.Error("Invalid PUBLIC_CLOUD specified", "cloudBackend", cloudBackend)
+	if err := publicclouds.InitBackend(cloudBackend); err != nil {
+		slog.Error("Cloud Backend initialization failed", "error", err)
 		os.Exit(1)
 	}
 

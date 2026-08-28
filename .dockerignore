@@ -1,0 +1,6 @@
+.git
+.dockerignore
+.vscode
+.idea
+client/node_modules
+client/public

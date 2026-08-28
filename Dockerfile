@@ -1,42 +1,60 @@
-# Stage 1: Build the frontend
-FROM node:20 AS build-client
-WORKDIR /app
-# Copy everything so we can access protos in parent directories
-COPY . .
-WORKDIR /app/client
-RUN npm install
-RUN npm run build-proto
-RUN npm run build
+# Use base golang image from Docker Hub
+FROM golang:1.26-bookworm AS build
 
-# Stage 2: Build the backend
-FROM golang:1.22-bookworm AS build-server
-# Install protoc
-RUN apt-get update && apt-get install -y protobuf-compiler
+# Install Node.js 24 from official image
+COPY --from=node:24-bookworm /usr/local/bin /usr/local/bin
+COPY --from=node:24-bookworm /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN apt-get -q update && apt-get -q install -y \
+    protobuf-compiler \
+    bash \
+    ca-certificates \
+    build-essential \
+    pkg-config \
+    libcairo2-dev \
+    libpango1.0-dev \
+    libjpeg-dev \
+    libgif-dev \
+    librsvg2-dev
+
 # Install protoc-gen-go
 RUN go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
-# Ensure go/bin is in PATH
 ENV PATH=$PATH:/go/bin
 
+# Copy the application source code
 WORKDIR /app
-COPY server/go.mod server/go.sum* ./server/
-RUN cd server && go mod download
 COPY . ./
 
-# Run protobuf generation for Go
-RUN make build-proto-go
+# Install npm dependencies
+WORKDIR /app/client
+RUN npm ci
 
-# Copy client assets from the other stage so we can version them
-COPY --from=build-client /app/client/public ./client/public
-RUN go run scripts/version_assets.go
-RUN cd server && go build -mod=readonly -v -o /server
-
-# Stage 3: Separate deployment image
-FROM ubuntu:noble
-RUN apt-get -q update && apt-get -q install -y ca-certificates && update-ca-certificates
-
+# Run build and checks from project root
 WORKDIR /app
-COPY --from=build-server /server ./server
-COPY --from=build-server /app/client/public ./client/public
+ARG API_BASE_URL=""
+RUN make build-proto
+RUN make build-assets API_BASE_URL="${API_BASE_URL}"
+RUN make check
+
+# Compile the application statically to /app/server-bin
+ARG SKAFFOLD_GO_GCFLAGS
+ARG BACKEND=""
+RUN echo "Go gcflags: ${SKAFFOLD_GO_GCFLAGS}, Backend build tag: ${BACKEND}"
+WORKDIR /app/server
+RUN CGO_ENABLED=0 go build -tags="${BACKEND}" -ldflags="-w -s" -gcflags="${SKAFFOLD_GO_GCFLAGS}" -mod=readonly -v -o /app/server-bin
+
+# Create minimal deployment image from empty container
+FROM scratch
+
+# Copy root CA certificates for HTTPS/TLS requests
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+
+# Copy application binary and static assets
+WORKDIR /app
+COPY --from=build /app/server-bin ./server
+COPY --from=build /app/client/public client/public
+
+# Run as non-root (nobody:nogroup)
+USER 65534:65534
 
 ENV PORT=8080
 EXPOSE 8080

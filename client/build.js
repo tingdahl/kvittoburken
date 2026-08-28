@@ -1,8 +1,8 @@
 import esbuild from 'esbuild';
 
-const apiBaseUrl = process.env.API_BASE_URL || '';
+const assetsBaseUrl = process.env.ASSETS_BASE_URL ? process.env.ASSETS_BASE_URL.replace(/\/+$/, '') : '';
 
-console.log(`Building frontend bundle (API_BASE_URL: "${apiBaseUrl}")...`);
+console.log(`Building frontend bundle (ASSETS_BASE_URL: "${assetsBaseUrl}")...`);
 
 const noInquirePlugin = {
     name: 'no-inquire',
@@ -25,11 +25,12 @@ await esbuild.build({
     format: 'esm',
     target: 'es2022',
     outdir: 'public',
+    publicPath: assetsBaseUrl ? `${assetsBaseUrl}/` : '/',
     treeShaking: true,
     sourcemap: true,
     plugins: [noInquirePlugin],
     define: {
-        __API_BASE_URL__: JSON.stringify(apiBaseUrl),
+        __ASSETS_BASE_URL__: JSON.stringify(assetsBaseUrl),
     },
 });
 

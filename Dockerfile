@@ -30,9 +30,9 @@ RUN npm ci
 
 # Run build and checks from project root
 WORKDIR /app
-ARG API_BASE_URL=""
+ARG ASSETS_BASE_URL=""
 RUN make build-proto
-RUN make build-assets API_BASE_URL="${API_BASE_URL}"
+RUN make build-assets ASSETS_BASE_URL="${ASSETS_BASE_URL}"
 RUN make check
 
 # Compile the application statically to /app/server-bin

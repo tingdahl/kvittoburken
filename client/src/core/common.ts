@@ -19,14 +19,14 @@ export const HTTP_STATUS_UNPROCESSABLE_ENTITY = 422 as const;
 export const HTTP_EVENT_CLICK = 'click' as const;
 
 
-declare const __API_BASE_URL__: string | undefined;
+declare const __ASSETS_BASE_URL__: string | undefined;
 
-export const API_BASE_URL: string = typeof __API_BASE_URL__ !== 'undefined' ? __API_BASE_URL__ : '';
-export const API_BASE_PATH = `${API_BASE_URL}/api/v1` as const;
-export const API_COMPANIES_PATH = `${API_BASE_URL}/api/v1/companies` as const;
-export const API_CONFIG_PATH = `${API_BASE_URL}/api/v1/config` as const;
-export const API_USERS_ME_PATH = `${API_BASE_URL}/api/v1/users/me` as const;
-export const API_AUTH_TOKEN_PATH = `${API_BASE_URL}/api/v1/auth/token` as const;
+export const ASSETS_BASE_URL: string = typeof __ASSETS_BASE_URL__ !== 'undefined' ? __ASSETS_BASE_URL__ : '';
+export const API_BASE_PATH = '/api/v1' as const;
+export const API_COMPANIES_PATH = '/api/v1/companies' as const;
+export const API_CONFIG_PATH = '/api/v1/config' as const;
+export const API_USERS_ME_PATH = '/api/v1/users/me' as const;
+export const API_AUTH_TOKEN_PATH = '/api/v1/auth/token' as const;
 
 export function getCompanyApiPath(companyId: string | number | any, subpath?: string): string {
     const compIdStr = String(companyId);

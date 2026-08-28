@@ -24,7 +24,7 @@ func main() {
 	importMapPath := filepath.Join(sourceDir, "importmap.json")
 
 	// 0. Cleanup: remove existing hashed and .br files to avoid accumulation
-	hashedRegex := regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|mjs|css|js\.map|mjs\.map)(\.br)?$`)
+	hashedRegex := regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|mjs|css|svg|json|js\.map|mjs\.map)(\.br)?$`)
 	err := filepath.Walk(publicDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil
@@ -38,7 +38,7 @@ func main() {
 		log.Printf("Warning during hashed cleanup: %v", err)
 	}
 
-	// 1. Identify all JS/CSS assets in publicDir recursively and compute hashes
+	// 1. Identify all JS/CSS/SVG/JSON assets in publicDir recursively and compute hashes
 	type AssetInfo struct {
 		OriginalName string
 		HashedName   string
@@ -56,7 +56,7 @@ func main() {
 		}
 
 		ext := filepath.Ext(info.Name())
-		if ext != ".js" && ext != ".mjs" && ext != ".css" && !strings.HasSuffix(info.Name(), ".js.map") && !strings.HasSuffix(info.Name(), ".mjs.map") {
+		if ext != ".js" && ext != ".mjs" && ext != ".css" && ext != ".svg" && ext != ".json" && !strings.HasSuffix(info.Name(), ".js.map") && !strings.HasSuffix(info.Name(), ".mjs.map") {
 			return nil
 		}
 		if hashedRegex.MatchString(info.Name()) {
@@ -96,7 +96,7 @@ func main() {
 		log.Fatalf("Failed to walk public dir: %v", err)
 	}
 
-	// 2. Process JS/CSS files to update internal references
+	// 2. Process JS/CSS/JSON files to update internal references
 	var targetList []AssetInfo
 	for _, targetInfo := range assetMap {
 		targetList = append(targetList, targetInfo)
@@ -116,6 +116,7 @@ func main() {
 
 		content := string(data)
 		isMapFile := strings.HasSuffix(info.OriginalName, ".js.map")
+		isBinary := strings.HasSuffix(info.OriginalName, ".png") || strings.HasSuffix(info.OriginalName, ".ico") || strings.HasSuffix(info.OriginalName, ".jpg") || strings.HasSuffix(info.OriginalName, ".webp")
 
 		if isMapFile {
 			// If map has no sources, populate a placeholder source to prevent DevTools "No sources are declared" warnings
@@ -127,20 +128,22 @@ func main() {
 			}
 		}
 
-		for _, targetInfo := range targetList {
-			if !isMapFile {
-				if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
-					// Boundary-aware filename replacement (preceded by / ' " = ( or whitespace, followed by ' " ) whitespace ? # or end of line)
-					re := regexp.MustCompile(`([/'"=\(\s])` + regexp.QuoteMeta(targetInfo.OriginalName) + `(['"\)\s\?#]|$)`)
-					content = re.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
+		if !isBinary {
+			for _, targetInfo := range targetList {
+				if !isMapFile {
+					if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
+						// Boundary-aware filename replacement (preceded by / ' " = ( or whitespace, followed by ' " ) whitespace ? # or end of line)
+						re := regexp.MustCompile(`([/'"=\(\s])` + regexp.QuoteMeta(targetInfo.OriginalName) + `(['"\)\s\?#]|$)`)
+						content = re.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
+					} else {
+						reSourceMap := regexp.MustCompile(`(sourceMappingURL=)` + regexp.QuoteMeta(targetInfo.OriginalName) + `(\s|$)`)
+						content = reSourceMap.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
+					}
 				} else {
-					reSourceMap := regexp.MustCompile(`(sourceMappingURL=)` + regexp.QuoteMeta(targetInfo.OriginalName) + `(\s|$)`)
-					content = reSourceMap.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
-				}
-			} else {
-				if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
-					reMap := regexp.MustCompile(`("file"\s*:\s*")` + regexp.QuoteMeta(targetInfo.OriginalName) + `(")`)
-					content = reMap.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
+					if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
+						reMap := regexp.MustCompile(`("file"\s*:\s*")` + regexp.QuoteMeta(targetInfo.OriginalName) + `(")`)
+						content = reMap.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
+					}
 				}
 			}
 		}
@@ -160,12 +163,22 @@ func main() {
 		assetMap[relPath] = info
 	}
 
-
-	// 3. Remove unhashed original JS, MJS and map files
+	// 3. Remove unhashed original assets (JS, MJS, CSS, SVG, JSON, map files)
 	for _, info := range assetMap {
-		if strings.HasSuffix(info.OriginalName, ".js") || strings.HasSuffix(info.OriginalName, ".mjs") || strings.HasSuffix(info.OriginalName, ".js.map") || strings.HasSuffix(info.OriginalName, ".mjs.map") {
-			os.Remove(info.OriginalPath)
+		os.Remove(info.OriginalPath)
+	}
+
+	// Remove any leftover typescript definition files in publicDir
+	_ = filepath.Walk(publicDir, func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() && strings.HasSuffix(info.Name(), ".d.ts") {
+			os.Remove(path)
 		}
+		return nil
+	})
+
+	assetsBaseUrl := strings.TrimRight(os.Getenv("ASSETS_BASE_URL"), "/")
+	if assetsBaseUrl != "" {
+		log.Printf("Using ASSETS_BASE_URL: %s", assetsBaseUrl)
 	}
 
 	// 4. Build versioned import map content and compute SRI for external CDN dependencies
@@ -190,7 +203,7 @@ func main() {
 							if dir != "." {
 								newUrl = "/" + filepath.Join(dir, info.HashedName)
 							}
-							imports[modName] = newUrl
+							imports[modName] = assetsBaseUrl + newUrl
 						} else {
 							for _, info := range assetMap {
 								if filepath.Base(cleanUrl) == info.OriginalName {
@@ -199,7 +212,7 @@ func main() {
 									if dir != "." {
 										newUrl = "/" + filepath.Join(dir, info.HashedName)
 									}
-									imports[modName] = newUrl
+									imports[modName] = assetsBaseUrl + newUrl
 									break
 								}
 							}
@@ -238,7 +251,7 @@ func main() {
 		log.Fatalf("Failed to read source dir: %v", err)
 	}
 
-	reAttr := regexp.MustCompile(`(src|href)="(\/[^"]+\.(js|css))"`)
+	reAttr := regexp.MustCompile(`(src|href)="([^"]+\.(js|css|svg|png|ico|jpg|webp))"`)
 	reImportMapTag := regexp.MustCompile(`(?s)<script\s+type="importmap".*?</script>`)
 
 	for _, f := range sourceFiles {
@@ -259,30 +272,47 @@ func main() {
 			content = reImportMapTag.ReplaceAllString(content, versionedImportMapJSON)
 		}
 
-		// Replace src/href with SRI
+		// Replace src/href with SRI and assetsBaseUrl
 		newContent := reAttr.ReplaceAllStringFunc(content, func(match string) string {
 			parts := reAttr.FindStringSubmatch(match)
 			attr := parts[1]
 			url := parts[2]
 
 			cleanUrl := strings.TrimPrefix(url, "/")
+			var matchedInfo *AssetInfo
 			if info, ok := assetMap[cleanUrl]; ok {
-				dir := filepath.Dir(cleanUrl)
-				newUrl := "/" + info.HashedName
-				if dir != "." {
-					newUrl = "/" + filepath.Join(dir, info.HashedName)
-				}
-				return fmt.Sprintf(`%s="%s" integrity="sha256-%s"`, attr, newUrl, info.SRI)
-			}
-			for _, info := range assetMap {
-				if filepath.Base(cleanUrl) == info.OriginalName {
-					dir := filepath.Dir(cleanUrl)
-					newUrl := "/" + info.HashedName
-					if dir != "." {
-						newUrl = "/" + filepath.Join(dir, info.HashedName)
+				matchedInfo = &info
+			} else {
+				for _, info := range assetMap {
+					if filepath.Base(cleanUrl) == info.OriginalName {
+						matchedInfo = &info
+						break
 					}
-					return fmt.Sprintf(`%s="%s" integrity="sha256-%s"`, attr, newUrl, info.SRI)
 				}
+			}
+
+			if matchedInfo != nil {
+				newUrl := "/" + matchedInfo.HashedName
+				if matchedInfo.RelDir != "." && matchedInfo.RelDir != "" {
+					newUrl = "/" + filepath.Join(matchedInfo.RelDir, matchedInfo.HashedName)
+				}
+				fullUrl := assetsBaseUrl + newUrl
+				isScriptOrStyle := strings.HasSuffix(matchedInfo.HashedName, ".js") || strings.HasSuffix(matchedInfo.HashedName, ".css")
+				if assetsBaseUrl != "" {
+					if isScriptOrStyle && matchedInfo.SRI != "" {
+						return fmt.Sprintf(`%s="%s" integrity="sha256-%s" crossorigin="anonymous"`, attr, fullUrl, matchedInfo.SRI)
+					}
+					return fmt.Sprintf(`%s="%s" crossorigin="anonymous"`, attr, fullUrl)
+				}
+				if isScriptOrStyle && matchedInfo.SRI != "" {
+					return fmt.Sprintf(`%s="%s" integrity="sha256-%s"`, attr, fullUrl, matchedInfo.SRI)
+				}
+				return fmt.Sprintf(`%s="%s"`, attr, fullUrl)
+			}
+
+			// If assetsBaseUrl is set and it's an unhashed media file not in assetMap
+			if assetsBaseUrl != "" && !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
+				return fmt.Sprintf(`%s="%s/%s"`, attr, assetsBaseUrl, strings.TrimPrefix(url, "/"))
 			}
 
 			return match

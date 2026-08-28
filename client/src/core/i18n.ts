@@ -1,3 +1,9 @@
+import { ASSETS_BASE_URL } from './common.js';
+
+const localeMap: Record<string, string> = {
+    sv: '/locales/sv.json',
+};
+
 export class I18n {
     private static translations: Record<string, string> = {};
 
@@ -7,7 +13,8 @@ export class I18n {
 
     static async load(lang: string = 'sv'): Promise<void> {
         try {
-            const response = await fetch(`/locales/${lang}.json`);
+            const relPath = localeMap[lang] || `/locales/${lang}.json`;
+            const response = await fetch(`${ASSETS_BASE_URL}${relPath}`);
             if (!response.ok) throw new Error(`Failed to load ${lang} translations`);
             this.translations = await response.json();
             this.translatePage();

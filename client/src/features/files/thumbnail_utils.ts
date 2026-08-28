@@ -131,7 +131,8 @@ export async function generatePdfThumbnail(file: Blob, maxDimension: number = 12
         // Configure local worker if available in browser runtime
         const isNode = typeof (globalThis as any).process !== 'undefined' && Boolean((globalThis as any).process?.versions?.node);
         if (!isNode && typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
-            pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
+            const assetsBase = typeof (window as any).__ASSETS_BASE_URL__ !== 'undefined' ? (window as any).__ASSETS_BASE_URL__ : '';
+            pdfjsLib.GlobalWorkerOptions.workerSrc = `${assetsBase}/vendor/pdfjs/pdf.worker.min.mjs`;
         }
 
         const getDoc = pdfjsLib.getDocument || (pdfjsLib as any).default?.getDocument;

@@ -201,7 +201,7 @@ func getSessionAndTraceFromRequest(r *http.Request) (string, string) {
 	return sessionID, traceID
 }
 
-var hashedAssetRegex = regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|mjs|css|js\.map|mjs\.map)$`)
+var hashedAssetRegex = regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|mjs|css|svg|json|js\.map|mjs\.map)$`)
 
 func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, filePath string) {
 	// Check if client accepts Brotli compression
@@ -471,20 +471,30 @@ func buildCSP(scriptSources ...string) string {
 		scriptSrc = strings.Join(scriptSources, " ")
 	}
 
+	styleSrc := "'self' https://fonts.googleapis.com"
+	fontSrc := "'self' https://fonts.gstatic.com"
+	imgSrc := "'self' data: blob: https://*.googleusercontent.com"
 	connectSrc := "'self' https://accounts.google.com https://oauth2.googleapis.com https://*.scw.cloud https://*.storage.googleapis.com https://*.s3.nl-ams.scw.cloud"
-	if apiBase := os.Getenv("API_BASE_URL"); apiBase != "" {
-		connectSrc += " " + apiBase
+	workerSrc := "'self' blob:"
+
+	if assetsBase := os.Getenv("ASSETS_BASE_URL"); assetsBase != "" {
+		scriptSrc += " " + assetsBase
+		styleSrc += " " + assetsBase
+		fontSrc += " " + assetsBase
+		imgSrc += " " + assetsBase
+		connectSrc += " " + assetsBase
+		workerSrc += " " + assetsBase
 	}
 
 	directives := []string{
 		"default-src 'self'",
 		fmt.Sprintf("script-src %s", scriptSrc),
-		"style-src 'self' https://fonts.googleapis.com",
-		"font-src 'self' https://fonts.gstatic.com",
-		"img-src 'self' data: blob: https://*.googleusercontent.com",
+		fmt.Sprintf("style-src %s", styleSrc),
+		fmt.Sprintf("font-src %s", fontSrc),
+		fmt.Sprintf("img-src %s", imgSrc),
 		fmt.Sprintf("connect-src %s", connectSrc),
 		"frame-src 'self' blob:",
-		"worker-src 'self' blob:",
+		fmt.Sprintf("worker-src %s", workerSrc),
 		"object-src 'none'",
 		"base-uri 'self'",
 		"form-action 'self'",

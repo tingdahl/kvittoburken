@@ -2,7 +2,7 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Launch Local",
+            "name": "Launch Local Backend",
             "type": "go",
             "request": "launch",
             "mode": "auto",
@@ -43,16 +43,34 @@
         },
         {
             "name": "Debug Frontend (Chrome)",
-            "type": "chrome",
+            "type": "pwa-chrome",
             "request": "launch",
             "url": "http://localhost:8080",
             "webRoot": "${workspaceFolder}/client/public",
             "sourceMapPathOverrides": {
                 "../src/*": "${workspaceFolder}/client/src/*",
                 "/src/*": "${workspaceFolder}/client/src/*",
-                "http://localhost:8080/src/*": "${workspaceFolder}/client/src/*",
-                "/home/kristofer.tingdahl@canonical.com/Development/kvittoburken.se/*": "${workspaceFolder}/*"
-            },
+                "http://localhost:8080/src/*": "${workspaceFolder}/client/src/*"
+            }
+        },
+        {
+            "name": "Debug Frontend (Firefox)",
+            "type": "firefox",
+            "request": "launch",
+            "url": "http://localhost:8080",
+            "webRoot": "${workspaceFolder}/client/public",
+            "pathMappings": [
+                {
+                    "url": "http://localhost:8080",
+                    "path": "${workspaceFolder}/client/public"
+                }
+            ]
+        }
+    ],
+    "compounds": [
+        {
+            "name": "Full-Stack (Backend + Chrome)",
+            "configurations": ["Launch Local Backend", "Debug Frontend (Chrome)"]
         }
     ]
 }

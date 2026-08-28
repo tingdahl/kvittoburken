@@ -136,7 +136,7 @@ func main() {
 						re := regexp.MustCompile("([/'\"=\\(\\s`])" + regexp.QuoteMeta(targetInfo.OriginalName) + "(['\"`\\)\\s\\?#;,]|$)")
 						content = re.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
 					} else {
-						reSourceMap := regexp.MustCompile(`(sourceMappingURL=)` + regexp.QuoteMeta(targetInfo.OriginalName) + `(\s|$)`)
+						reSourceMap := regexp.MustCompile(`(sourceMappingURL=(?:https?://[^\s/]+)?(?:/)?)(?:` + regexp.QuoteMeta(targetInfo.OriginalName) + `)(\s|$)`)
 						content = reSourceMap.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
 					}
 				} else {

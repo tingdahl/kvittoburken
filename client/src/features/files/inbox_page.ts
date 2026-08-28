@@ -396,8 +396,8 @@ export class InboxPage extends PanelHandler {
 
                 return `
                     <div class="unassigned-card" data-file-id="${file.fileId}">
-                        <div class="unassigned-card-thumb" style="${thumbDataUrl ? `background-image: url('${thumbDataUrl}')` : ''}">
-                            ${!thumbDataUrl ? `<span class="unassigned-card-fallback-icon">${isPdf ? '📄' : '🖼️'}</span>` : ''}
+                        <div class="unassigned-card-thumb">
+                            ${thumbDataUrl ? `<img src="${thumbDataUrl}" alt="${file.name || 'Dokument'}">` : `<span class="unassigned-card-fallback-icon">${isPdf ? '📄' : '🖼️'}</span>`}
                             <button type="button" class="unassigned-card-view-btn inbox-view-btn" title="${I18n.t('PREVIEW')}">
                                 🔍
                             </button>

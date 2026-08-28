@@ -132,8 +132,8 @@ func main() {
 			for _, targetInfo := range targetList {
 				if !isMapFile {
 					if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
-						// Boundary-aware filename replacement (preceded by / ' " = ( or whitespace, followed by ' " ) whitespace ? # or end of line)
-						re := regexp.MustCompile(`([/'"=\(\s])` + regexp.QuoteMeta(targetInfo.OriginalName) + `(['"\)\s\?#]|$)`)
+						// Boundary-aware filename replacement (preceded by / ' " ` = ( or whitespace, followed by ' " ` ) whitespace ? # ; , or end of line)
+						re := regexp.MustCompile("([/'\"=\\(\\s`])" + regexp.QuoteMeta(targetInfo.OriginalName) + "(['\"`\\)\\s\\?#;,]|$)")
 						content = re.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
 					} else {
 						reSourceMap := regexp.MustCompile(`(sourceMappingURL=)` + regexp.QuoteMeta(targetInfo.OriginalName) + `(\s|$)`)

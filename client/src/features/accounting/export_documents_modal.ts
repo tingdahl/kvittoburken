@@ -184,7 +184,7 @@ export class ExportDocumentsModal {
                         <span id="export-doc-percent-text" class="text-muted text-sm">0%</span>
                     </div>
                     <div class="export-doc-progress-bar-bg">
-                        <div id="export-doc-progress-bar-fill" class="export-doc-progress-bar-fill" style="width: 0%;"></div>
+                        <div id="export-doc-progress-bar-fill" class="export-doc-progress-bar-fill"></div>
                     </div>
                     <p id="export-doc-current-filename" class="export-doc-current-file text-muted text-xs font-mono"></p>
                 </div>

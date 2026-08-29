@@ -523,3 +523,49 @@ func TestUsers_RunMaintenance(t *testing.T) {
 		t.Errorf("Expected valid company role to be preserved, got: %v (exists: %v)", role, exists)
 	}
 }
+
+func TestUserIdentities_MultiProviderLinking(t *testing.T) {
+	client := &mockStorageClient{}
+	u := &UsersClient{}
+	u.Storage = client
+	u.BucketName = "test-bucket"
+	u.ObjectName = "users.v1.pb"
+	u.Client = u
+	u.ProtoMsg = &u.users
+
+	// 1. Add a user with Google provider
+	err := u.AddUserWithIdentity("alice@example.com", "google-sub-100", "google", "google-sub-100")
+	if err != nil {
+		t.Fatalf("AddUserWithIdentity failed: %v", err)
+	}
+
+	// 2. Lookup by Google identity
+	foundUser := u.GetUserByIdentity("google", "google-sub-100")
+	if foundUser == nil {
+		t.Fatalf("Expected to find user by Google identity")
+	}
+	if foundUser.Email != "alice@example.com" {
+		t.Errorf("Expected email alice@example.com, got %s", foundUser.Email)
+	}
+
+	// 3. User later logs in via Microsoft: Link Microsoft identity to existing user
+	err = u.LinkUserIdentity(foundUser.ID, "microsoft", "ms-sub-200")
+	if err != nil {
+		t.Fatalf("LinkUserIdentity failed: %v", err)
+	}
+
+	// 4. Lookup by Microsoft identity
+	foundMS := u.GetUserByIdentity("microsoft", "ms-sub-200")
+	if foundMS == nil {
+		t.Fatalf("Expected to find user by Microsoft identity")
+	}
+	if foundMS.ID != "google-sub-100" || foundMS.Email != "alice@example.com" {
+		t.Errorf("Expected linked user, got ID=%s Email=%s", foundMS.ID, foundMS.Email)
+	}
+
+	// 5. Lookup by Google identity still works
+	foundGoogle := u.GetUserByIdentity("google", "google-sub-100")
+	if foundGoogle == nil || foundGoogle.Email != "alice@example.com" {
+		t.Errorf("Expected Google identity lookup to still work")
+	}
+}

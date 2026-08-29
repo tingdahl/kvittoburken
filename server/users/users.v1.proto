@@ -18,6 +18,9 @@ message UserProtoRow {
     // Key is the company ID (int64), value is the role of the user in that company.
     // 1 - is all companies (e.g. for site admins)
     map<int64, Role> company_roles = 10;
+
+    // Key is the OIDC provider ID (e.g. 'google', 'microsoft'), value is the provider subject ID (sub).
+    map<string, string> identities = 11;
 }
 
 message UsersProto {

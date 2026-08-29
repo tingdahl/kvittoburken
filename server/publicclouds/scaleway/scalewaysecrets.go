@@ -23,33 +23,23 @@ func GetSecret(ctx context.Context, secretName string) (string, error) {
 
 	api := secret.NewAPI(client)
 
-	// Ensure we have a region set, using SCW_REGION
-	regionStr := os.Getenv(EnvScwRegion)
+	// Ensure we have a region set, using S3_REGION or SCW_REGION
+	regionStr := os.Getenv("S3_REGION")
 	if regionStr == "" {
-		if defaultReg, ok := client.GetDefaultRegion(); ok && defaultReg != "" {
-			regionStr = string(defaultReg)
-		}
+		regionStr = os.Getenv(EnvScwRegion)
 	}
 	if regionStr == "" {
-		return "", fmt.Errorf("SCW_REGION is not configured in the environment; please set it to your Scaleway Region in your .env file")
+		return "", fmt.Errorf("S3_REGION is not configured in the environment")
 	}
 	region, err := scw.ParseRegion(regionStr)
 	if err != nil {
-		return "", fmt.Errorf("failed to parse region: %w", err)
+		return "", fmt.Errorf("failed to parse region %q: %w", regionStr, err)
 	}
 
 	// Ensure we have a project ID configured
 	projectID := os.Getenv("SCW_PROJECT_ID")
 	if projectID == "" {
-		projectID = os.Getenv("SCW_DEFAULT_PROJECT_ID")
-	}
-	if projectID == "" {
-		if defaultProj, ok := client.GetDefaultProjectID(); ok && defaultProj != "" {
-			projectID = defaultProj
-		}
-	}
-	if projectID == "" {
-		return "", fmt.Errorf("SCW_PROJECT_ID is not configured in the environment; please set it to your Scaleway Project ID (UUID) in your .env file")
+		return "", fmt.Errorf("SCW_PROJECT_ID is not configured in the environment")
 	}
 
 	// Default path and name

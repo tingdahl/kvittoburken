@@ -4,6 +4,7 @@ import (
 	"bokforing/common"
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"time"
 )
@@ -78,13 +79,18 @@ func SetStorageConstructor(c func() (StorageClient, error)) {
 	constructor = c
 }
 
-func DetermineBucketName() string {
-	Environment = common.Environment
+const EnvS3AppDataName = "S3_APPDATA_NAME"
 
-	return Environment + "-kvittoburken"
+func DetermineBucketName() string {
+	return os.Getenv(EnvS3AppDataName)
 }
 
 func Init() error {
-	BucketName = DetermineBucketName()
+	if BucketName == "" {
+		BucketName = DetermineBucketName()
+	}
+	if BucketName == "" {
+		return errors.New("environment variable S3_APPDATA_NAME is required but not set")
+	}
 	return nil
 }

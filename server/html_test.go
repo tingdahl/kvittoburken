@@ -5,9 +5,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"bokforing/storage"
+	"bokforing/users"
 )
 
 func TestServeStaticAsset_BrotliAndHeaders(t *testing.T) {
@@ -138,5 +140,52 @@ func TestServeStaticAsset_BrotliAndHeaders(t *testing.T) {
 	initCSP(tempDir)
 	if cspHeaderValue == "" {
 		t.Errorf("Expected non-empty CSP header value from initCSP with .html.br")
+	}
+}
+
+func TestHandleConfig_AuthProviders(t *testing.T) {
+	registry := &users.OIDCRegistry{
+		Providers: []users.RegisteredProvider{
+			{
+				Config: users.AuthProviderConfig{
+					ID:           "microsoft",
+					Name:         "Microsoft Entra ID",
+					Icon:         "microsoft",
+					Issuer:       "https://login.microsoftonline.com/common/v2.0",
+					ClientID:     "ms-client-123",
+					RedirectPath: "/auth/callback/microsoft",
+				},
+			},
+			{
+				Config: users.AuthProviderConfig{
+					ID:           "google",
+					Name:         "Google",
+					Icon:         "google",
+					Issuer:       "https://accounts.google.com",
+					ClientID:     "google-client-456",
+					RedirectPath: "/auth/callback/google",
+				},
+			},
+		},
+	}
+
+	srv := &webServer{
+		oidcRegistry: registry,
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/config", nil)
+	rec := httptest.NewRecorder()
+	srv.handleConfig(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Expected 200 OK, got %d", rec.Code)
+	}
+
+	body := rec.Body.String()
+	if !strings.Contains(body, "auth_providers") {
+		t.Errorf("Expected body to contain auth_providers, got %s", body)
+	}
+	if !strings.Contains(body, "ms-client-123") || !strings.Contains(body, "google-client-456") {
+		t.Errorf("Expected client IDs in config response, got %s", body)
 	}
 }

@@ -17,5 +17,7 @@ server/coverage.out
 /client/public/
 /client/src/proto/compiled_proto.*
 
-# Service account key (never commit)
+# Service account key and local OIDC configs (never commit)
 sa-key.json
+oidc-config.json
+server/oidc-config.json

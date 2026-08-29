@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -22,7 +23,6 @@ import (
 	"bokforing/storage"
 	"bokforing/users"
 
-	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/time/rate"
 )
 
@@ -36,17 +36,14 @@ func init() {
 }
 
 type webServer struct {
-	oidcProvider     *oidc.Provider
-	oidcIssuer       string
-	oidcClientID     string
-	oidcClientSecret string
-	publicDir        string
+	oidcRegistry *users.OIDCRegistry
+	publicDir    string
 }
 
 // setupRoutes initializes all HTTP handlers and static file serving for the application
-func setupRoutes(auditLogger *slog.Logger, oidcProvider *oidc.Provider, oidcIssuer, oidcClientID, oidcClientSecret string) {
+func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry) {
 	// Wrap specific authenticated routes under OIDC validation
-	jwtAuth := users.AuthMiddleware(auditLogger, oidcProvider, oidcClientID)
+	jwtAuth := users.AuthMiddleware(auditLogger, oidcRegistry)
 
 	// Determine public directory once
 	publicDir := "./client/public"
@@ -57,11 +54,8 @@ func setupRoutes(auditLogger *slog.Logger, oidcProvider *oidc.Provider, oidcIssu
 	initCSP(cleanPublicDir)
 
 	srv := &webServer{
-		oidcProvider:     oidcProvider,
-		oidcIssuer:       oidcIssuer,
-		oidcClientID:     oidcClientID,
-		oidcClientSecret: oidcClientSecret,
-		publicDir:        cleanPublicDir,
+		oidcRegistry: oidcRegistry,
+		publicDir:    cleanPublicDir,
 	}
 
 	// Initialize API routing
@@ -104,9 +98,44 @@ func setupRoutes(auditLogger *slog.Logger, oidcProvider *oidc.Provider, oidcIssu
 	http.Handle("/", finalHandler)
 }
 
+type AuthProviderPublic struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Icon         string `json:"icon,omitempty"`
+	Authority    string `json:"authority"`
+	ClientID     string `json:"client_id"`
+	RedirectPath string `json:"redirect_path,omitempty"`
+}
+
+type ConfigResponse struct {
+	AuthProviders []AuthProviderPublic `json:"auth_providers"`
+}
+
 func (s *webServer) handleConfig(w http.ResponseWriter, r *http.Request) {
+	var publicProviders []AuthProviderPublic
+	if s.oidcRegistry != nil {
+		for _, p := range s.oidcRegistry.Providers {
+			icon := p.Config.Icon
+			if icon == "" {
+				icon = p.Config.ID
+			}
+			redirectPath := p.Config.RedirectPath
+			if redirectPath == "" {
+				redirectPath = "/"
+			}
+			publicProviders = append(publicProviders, AuthProviderPublic{
+				ID:           p.Config.ID,
+				Name:         p.Config.Name,
+				Icon:         icon,
+				Authority:    p.Config.Issuer,
+				ClientID:     p.Config.ClientID,
+				RedirectPath: redirectPath,
+			})
+		}
+	}
+	resp := ConfigResponse{AuthProviders: publicProviders}
 	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
-	fmt.Fprintf(w, `{"authority": "%s", "client_id": "%s"}`, s.oidcIssuer, s.oidcClientID)
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 func (s *webServer) handleAuthToken(w http.ResponseWriter, r *http.Request) {
@@ -128,9 +157,7 @@ func (s *webServer) handleAuthToken(w http.ResponseWriter, r *http.Request) {
 	redirectURI := r.FormValue("redirect_uri")
 	grantType := r.FormValue("grant_type")
 	clientID := r.FormValue("client_id")
-	if clientID == "" {
-		clientID = s.oidcClientID
-	}
+	providerID := r.FormValue("provider_id")
 
 	if code == "" {
 		http.Error(w, "Missing code", http.StatusBadRequest)
@@ -140,20 +167,42 @@ func (s *webServer) handleAuthToken(w http.ResponseWriter, r *http.Request) {
 		grantType = "authorization_code"
 	}
 
-	tokenURL := ""
-	if s.oidcProvider != nil {
-		tokenURL = s.oidcProvider.Endpoint().TokenURL
+	var matchedProvider *users.RegisteredProvider
+	if s.oidcRegistry != nil {
+		if providerID != "" {
+			matchedProvider = s.oidcRegistry.GetProviderByID(providerID)
+		}
+		if matchedProvider == nil && clientID != "" {
+			matchedProvider = s.oidcRegistry.GetProviderByClientID(clientID)
+		}
+		if matchedProvider == nil && len(s.oidcRegistry.Providers) == 1 {
+			matchedProvider = &s.oidcRegistry.Providers[0]
+		}
 	}
+
+	tokenURL := ""
+	clientSecret := ""
+	if matchedProvider != nil {
+		if matchedProvider.Provider != nil {
+			tokenURL = matchedProvider.Provider.Endpoint().TokenURL
+		}
+		if clientID == "" {
+			clientID = matchedProvider.Config.ClientID
+		}
+		clientSecret = matchedProvider.ClientSecret
+	}
+
 	if tokenURL == "" {
-		tokenURL = "https://oauth2.googleapis.com/token"
+		http.Error(w, "Unable to resolve identity provider token endpoint", http.StatusBadRequest)
+		return
 	}
 
 	form := url.Values{}
 	form.Set("grant_type", grantType)
 	form.Set("code", code)
 	form.Set("client_id", clientID)
-	if s.oidcClientSecret != "" {
-		form.Set("client_secret", s.oidcClientSecret)
+	if clientSecret != "" {
+		form.Set("client_secret", clientSecret)
 	}
 	if codeVerifier != "" {
 		form.Set("code_verifier", codeVerifier)
@@ -376,6 +425,12 @@ func isAllowedOrigin(origin string, reqHost string) bool {
 		}
 	}
 
+	if appDomain := os.Getenv("APP_DOMAIN"); appDomain != "" {
+		if origin == "https://"+appDomain || origin == "http://"+appDomain {
+			return true
+		}
+	}
+
 	parsed, err := url.Parse(origin)
 	if err != nil {
 		return false
@@ -474,16 +529,24 @@ func buildCSP(scriptSources ...string) string {
 	styleSrc := "'self' https://fonts.googleapis.com"
 	fontSrc := "'self' https://fonts.gstatic.com"
 	imgSrc := "'self' data: blob: https://*.googleusercontent.com"
-	connectSrc := "'self' https://accounts.google.com https://oauth2.googleapis.com https://*.scw.cloud https://*.storage.googleapis.com https://*.s3.nl-ams.scw.cloud"
+	connectSrc := "'self' https://accounts.google.com https://oauth2.googleapis.com https://login.microsoftonline.com https://*.scw.cloud https://*.storage.googleapis.com https://*.s3.nl-ams.scw.cloud"
 	workerSrc := "'self' blob:"
 
-	if assetsBase := os.Getenv("ASSETS_BASE_URL"); assetsBase != "" {
+	assetsBase := os.Getenv("ASSETS_URL")
+	if assetsBase == "" {
+		assetsBase = os.Getenv("ASSETS_BASE_URL")
+	}
+	if assetsBase != "" {
 		scriptSrc += " " + assetsBase
 		styleSrc += " " + assetsBase
 		fontSrc += " " + assetsBase
 		imgSrc += " " + assetsBase
 		connectSrc += " " + assetsBase
 		workerSrc += " " + assetsBase
+	}
+
+	if apiBase := os.Getenv("API_BASE_URL"); apiBase != "" {
+		connectSrc += " " + apiBase
 	}
 
 	directives := []string{

@@ -71,13 +71,22 @@ func (u *UsersClient) StampVersion(msg proto.Message, schemaMinor int32, commit 
 }
 
 func (u *UsersClient) AddUser(email string, id string) error {
+	return u.AddUserWithIdentity(email, id, "", "")
+}
+
+func (u *UsersClient) AddUserWithIdentity(email string, id string, providerID string, subjectID string) error {
 	return u.Update(context.Background(), func(msg proto.Message) error {
 		usersProto := msg.(*UsersProto)
+		identities := make(map[string]string)
+		if providerID != "" && subjectID != "" {
+			identities[providerID] = subjectID
+		}
 		usersProto.Users = append(usersProto.Users, &UserProtoRow{
 			Id:              id,
 			Email:           email,
 			CreatedAtUnixMs: time.Now().UnixMilli(),
 			UpdatedAtUnixMs: time.Now().UnixMilli(),
+			Identities:      identities,
 		})
 		return nil
 	})
@@ -137,6 +146,7 @@ type User struct {
 	Email         string
 	Name          string
 	Issuer        string
+	Identities    map[string]string
 	CompanyRights []CompanyRight
 }
 
@@ -217,8 +227,12 @@ func (u *UsersClient) GetUserByID(id string) *User {
 					Role:      Role(role),
 				})
 			}
+			identities := make(map[string]string)
+			for k, v := range user.Identities {
+				identities[k] = v
+			}
 			u.Rwlock.RUnlock()
-			return &User{ID: user.Id, Email: user.Email, CompanyRights: rights}
+			return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
 		}
 	}
 	u.Rwlock.RUnlock()
@@ -236,12 +250,100 @@ func (u *UsersClient) GetUserByID(id string) *User {
 						Role:      Role(role),
 					})
 				}
-				return &User{ID: user.Id, Email: user.Email, CompanyRights: rights}
+				identities := make(map[string]string)
+				for k, v := range user.Identities {
+					identities[k] = v
+				}
+				return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
 			}
 		}
 	}
 
 	return nil
+}
+
+func (u *UsersClient) GetUserByIdentity(providerID string, subjectID string) *User {
+	if providerID == "" || subjectID == "" {
+		return nil
+	}
+	u.Rwlock.RLock()
+	for _, user := range u.users.Users {
+		if user.Identities != nil && user.Identities[providerID] == subjectID {
+			rights := make([]CompanyRight, 0, len(user.CompanyRoles))
+			for compID, role := range user.CompanyRoles {
+				rights = append(rights, CompanyRight{
+					CompanyID: compID,
+					Role:      Role(role),
+				})
+			}
+			identities := make(map[string]string)
+			for k, v := range user.Identities {
+				identities[k] = v
+			}
+			u.Rwlock.RUnlock()
+			return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
+		}
+		if user.Id == subjectID {
+			rights := make([]CompanyRight, 0, len(user.CompanyRoles))
+			for compID, role := range user.CompanyRoles {
+				rights = append(rights, CompanyRight{
+					CompanyID: compID,
+					Role:      Role(role),
+				})
+			}
+			identities := make(map[string]string)
+			for k, v := range user.Identities {
+				identities[k] = v
+			}
+			u.Rwlock.RUnlock()
+			return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
+		}
+	}
+	u.Rwlock.RUnlock()
+
+	// Reload from storage fallback
+	if err := u.UpdateFromStorage(); err == nil {
+		u.Rwlock.RLock()
+		defer u.Rwlock.RUnlock()
+		for _, user := range u.users.Users {
+			if (user.Identities != nil && user.Identities[providerID] == subjectID) || user.Id == subjectID {
+				rights := make([]CompanyRight, 0, len(user.CompanyRoles))
+				for compID, role := range user.CompanyRoles {
+					rights = append(rights, CompanyRight{
+						CompanyID: compID,
+						Role:      Role(role),
+					})
+				}
+				identities := make(map[string]string)
+				for k, v := range user.Identities {
+					identities[k] = v
+				}
+				return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
+			}
+		}
+	}
+
+	return nil
+}
+
+func (u *UsersClient) LinkUserIdentity(userID string, providerID string, subjectID string) error {
+	if providerID == "" || subjectID == "" {
+		return errors.New("providerID and subjectID cannot be empty")
+	}
+	return u.Update(context.Background(), func(msg proto.Message) error {
+		usersProto := msg.(*UsersProto)
+		for _, user := range usersProto.Users {
+			if user.Id == userID || user.Email == userID {
+				if user.Identities == nil {
+					user.Identities = make(map[string]string)
+				}
+				user.Identities[providerID] = subjectID
+				user.UpdatedAtUnixMs = time.Now().UnixMilli()
+				return nil
+			}
+		}
+		return errors.New("user not found to link identity")
+	})
 }
 
 func (u *UsersClient) GetUserByEmail(email string) *User {
@@ -255,8 +357,12 @@ func (u *UsersClient) GetUserByEmail(email string) *User {
 					Role:      Role(role),
 				})
 			}
+			identities := make(map[string]string)
+			for k, v := range user.Identities {
+				identities[k] = v
+			}
 			u.Rwlock.RUnlock()
-			return &User{ID: user.Id, Email: user.Email, CompanyRights: rights}
+			return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
 		}
 	}
 	u.Rwlock.RUnlock()
@@ -274,7 +380,11 @@ func (u *UsersClient) GetUserByEmail(email string) *User {
 						Role:      Role(role),
 					})
 				}
-				return &User{ID: user.Id, Email: user.Email, CompanyRights: rights}
+				identities := make(map[string]string)
+				for k, v := range user.Identities {
+					identities[k] = v
+				}
+				return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
 			}
 		}
 	}

@@ -176,9 +176,12 @@ func main() {
 		return nil
 	})
 
-	assetsBaseUrl := strings.TrimRight(os.Getenv("ASSETS_BASE_URL"), "/")
+	assetsBaseUrl := strings.TrimRight(os.Getenv("ASSETS_URL"), "/")
+	if assetsBaseUrl == "" {
+		assetsBaseUrl = strings.TrimRight(os.Getenv("ASSETS_BASE_URL"), "/")
+	}
 	if assetsBaseUrl != "" {
-		log.Printf("Using ASSETS_BASE_URL: %s", assetsBaseUrl)
+		log.Printf("Using assets base URL: %s", assetsBaseUrl)
 	}
 
 	// 4. Build versioned import map content and compute SRI for external CDN dependencies

@@ -30,10 +30,22 @@ RUN npm ci
 
 # Run build and checks from project root
 WORKDIR /app
+ARG ASSETS_URL=""
 ARG ASSETS_BASE_URL=""
-RUN make build-proto
-RUN make build-assets ASSETS_BASE_URL="${ASSETS_BASE_URL}"
-RUN make check
+ARG API_BASE_URL=""
+ARG ENVIRONMENT="dev"
+
+RUN ASSET_URL="${ASSETS_URL:-$ASSETS_BASE_URL}" && \
+    make build-proto && \
+    make build-assets ASSETS_URL="${ASSET_URL}" API_BASE_URL="${API_BASE_URL}" && \
+    make check
+
+# Symlink /app/dist to client/public for automated static asset extraction
+RUN ln -s /app/client/public /app/dist
+
+# Prepare optional runtime configuration files if present in build context
+RUN mkdir -p /app/config && \
+    if [ -f /app/oidc-config.json ]; then cp /app/oidc-config.json /app/config/oidc-config.json; fi
 
 # Compile the application statically to /app/server-bin
 ARG SKAFFOLD_GO_GCFLAGS
@@ -48,15 +60,16 @@ FROM scratch
 # Copy root CA certificates for HTTPS/TLS requests
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 
-# Copy application binary and static assets
+# Copy application binary, static assets, and optional configuration
 WORKDIR /app
 COPY --from=build /app/server-bin ./server
 COPY --from=build /app/client/public client/public
+COPY --from=build /app/config/ ./
 
 # Run as non-root (nobody:nogroup)
 USER 65534:65534
 
-ENV PORT=8080
-EXPOSE 8080
+ENV PORT=80
+EXPOSE 80 8080
 
 ENTRYPOINT ["./server"]

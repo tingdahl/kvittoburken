@@ -1,5 +1,7 @@
 export PATH := $(shell go env GOPATH)/bin:$(PATH)
 ASSETS_BASE_URL ?=
+ASSETS_URL ?= $(ASSETS_BASE_URL)
+API_BASE_URL ?=
 
 .PHONY: all run-debug bootstrap build-assets build-proto build-proto-go build-proto-js clean lint lint-go lint-client test check
 
@@ -18,7 +20,7 @@ build-proto-js:
 
 build-assets: build-proto
 	@echo "Compiling and bundling frontend assets..."
-	cd client && ASSETS_BASE_URL=$(ASSETS_BASE_URL) npm run build
+	cd client && ASSETS_URL="$(ASSETS_URL)" API_BASE_URL="$(API_BASE_URL)" npm run build
 	@echo "Copying worker assets..."
 	mkdir -p client/public/vendor/pdfjs
 	cp client/node_modules/pdfjs-dist/build/pdf.worker.min.mjs client/public/vendor/pdfjs/pdf.worker.min.mjs
@@ -29,7 +31,7 @@ build-assets: build-proto
 	mkdir -p client/public/locales
 	cp client/locales/*.json client/public/locales/
 	@echo "Injecting SRI hashes and assets base URL into HTML..."
-	ASSETS_BASE_URL=$(ASSETS_BASE_URL) go run scripts/version_assets.go
+	ASSETS_URL="$(ASSETS_URL)" go run scripts/version_assets.go
 
 lint: lint-go lint-client
 	@echo "✓ Static code analysis passed."

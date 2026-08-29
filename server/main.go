@@ -19,11 +19,9 @@ import (
 )
 
 const (
-	EnvPublicCloud      = "PUBLIC_CLOUD"
-	EnvPort             = "PORT"
-	EnvOIDCIssuerURL    = "OIDC_ISSUER_URL"
-	EnvOIDCClientID     = "OIDC_CLIENT_ID"
-	EnvOIDCClientSecret = "OIDC_CLIENT_SECRET"
+	EnvPublicCloud           = "PUBLIC_CLOUD"
+	EnvPort                  = "PORT"
+	EnvOIDCProvidersConfig   = "OIDC_PROVIDERS_CONFIG"
 )
 
 func main() {
@@ -75,42 +73,55 @@ func main() {
 
 	port := os.Getenv(EnvPort)
 	if port == "" {
-		port = "8080"
+		port = "80"
 	}
 
-	// Initialize OIDC Client
+	// Initialize Multi-Provider OIDC Registry from OIDC_PROVIDERS_CONFIG JSON or oidc-config.json file
 	ctx := context.Background()
-	oidcIssuer := os.Getenv(EnvOIDCIssuerURL)
-	oidcClientID := os.Getenv(EnvOIDCClientID)
-	
-	// Load OIDC_CLIENT_SECRET from Secret Manager (Vault/Scaleway/GCP), fallback to env
-	oidcClientSecret := os.Getenv(EnvOIDCClientSecret)
-	if secretVal, err := secrets.GetSecret(ctx, EnvOIDCClientSecret); err == nil && secretVal != "" {
-		oidcClientSecret = secretVal
-		slog.Info("Successfully retrieved OIDC_CLIENT_SECRET from Secret Manager")
-	}
-
-	if oidcIssuer == "" || oidcClientID == "" {
-		slog.Warn("OIDC_ISSUER_URL or OIDC_CLIENT_ID not set! Authentication will fail.")
-	}
-	if oidcClientSecret == "" {
-		slog.Warn("OIDC_CLIENT_SECRET not set! Code exchange with identity providers will fail.")
-	}
-
-	oidcProvider, err := users.InitOIDCProvider(ctx, oidcIssuer)
-	if err != nil {
-		slog.Error("Failed to initialize OIDC Provider", "error", err)
+	oidcConfigJSON := loadOIDCConfigJSON()
+	var oidcRegistry *users.OIDCRegistry
+	if oidcConfigJSON != "" {
+		var err error
+		oidcRegistry, err = users.InitOIDCRegistry(ctx, oidcConfigJSON, secrets.GetSecret)
+		if err != nil {
+			slog.Error("Failed to initialize OIDC Registry", "error", err)
+		}
+	} else {
+		slog.Warn("Neither OIDC_PROVIDERS_CONFIG nor oidc-config.json found! Authentication will be disabled.")
 	}
 
 	auditHandler := slog.NewJSONHandler(os.Stdout, nil)
 	auditLogger := slog.New(&observability.ContextHandler{Next: auditHandler})
 
 	// Initialize all HTTP and HTML routing defined in html.go
-	setupRoutes(auditLogger, oidcProvider, oidcIssuer, oidcClientID, oidcClientSecret)
+	setupRoutes(auditLogger, oidcRegistry)
 
 	slog.Info("Starting bokforing secure runtime", "port", port)
 	if err := http.ListenAndServe(":"+port, nil); err != nil {
 		slog.Error("Server failed", "error", err)
 		os.Exit(1)
 	}
+}
+
+func loadOIDCConfigJSON() string {
+	if config := os.Getenv(EnvOIDCProvidersConfig); config != "" {
+		slog.Info("Loaded OIDC configuration from environment variable " + EnvOIDCProvidersConfig)
+		return config
+	}
+
+	searchPaths := []string{
+		"oidc-config.json",
+		"/app/oidc-config.json",
+		"../oidc-config.json",
+		"./server/oidc-config.json",
+	}
+
+	for _, p := range searchPaths {
+		if data, err := os.ReadFile(p); err == nil && len(data) > 0 {
+			slog.Info("Loaded OIDC configuration from file", "path", p)
+			return string(data)
+		}
+	}
+
+	return ""
 }

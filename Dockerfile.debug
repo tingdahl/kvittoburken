@@ -1,14 +1,16 @@
 # Stage 1: Build frontend
-FROM node:20 AS build-client
+FROM node:24-bookworm AS build-client
 WORKDIR /app
 COPY . .
+ARG ASSETS_URL=""
+ARG API_BASE_URL=""
 WORKDIR /app/client
 RUN npm install
 RUN npm run build-proto
-RUN npm run build
+RUN ASSETS_URL="${ASSETS_URL}" API_BASE_URL="${API_BASE_URL}" npm run build
 
 # Stage 2: Debug Backend
-FROM golang:1.22-bookworm AS build-stage
+FROM golang:1.26-bookworm AS build-stage
 
 # Install protoc
 RUN apt-get update && apt-get install -y protobuf-compiler
@@ -31,13 +33,11 @@ RUN make build-proto-go
 
 # Copy built frontend statically
 COPY --from=build-client /app/client/public ./client/public
-# Note: we don't run version_assets.go in debug as it might break local dev flows if not careful, 
-# but we could if needed.
 
 # Build app WITH complete debug symbols enabled
 RUN cd server && go build -gcflags="all=-N -l" -o /server
 
-EXPOSE 8080 40000
+EXPOSE 80 8080 40000
 
 # Start delve headless server immediately, listening on 40000, and continue execution
 CMD ["/go/bin/dlv", "--listen=:40000", "--headless=true", "--api-version=2", "--accept-multiclient", "exec", "/server", "--continue"]

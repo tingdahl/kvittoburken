@@ -10,7 +10,7 @@ RUN npm run build-proto
 RUN ASSETS_URL="${ASSETS_URL}" API_BASE_URL="${API_BASE_URL}" npm run build
 
 # Stage 2: Debug Backend
-FROM golang:1.26-bookworm AS build-stage
+FROM golang:1.27-bookworm AS build-stage
 
 # Install protoc
 RUN apt-get update && apt-get install -y protobuf-compiler

@@ -26,22 +26,10 @@ async function initViewer() {
     try {
         await I18n.load();
 
-        // 1. Extract companyId and fileId from path or query parameters
-        let companyId: string | null = null;
-        let fileId: string | null = null;
-
-        const pathParts = window.location.pathname.split('/').filter(Boolean);
-        // Expecting /viewfile/{companyId}/{fileId}
-        const viewfileIdx = pathParts.indexOf('viewfile');
-        if (viewfileIdx !== -1 && pathParts.length >= viewfileIdx + 3) {
-            companyId = pathParts[viewfileIdx + 1];
-            fileId = pathParts[viewfileIdx + 2];
-        } else {
-            // Fallback to query parameters
-            const urlParams = new URLSearchParams(window.location.search);
-            companyId = urlParams.get('company') || urlParams.get('companyId') || urlParams.get('compid');
-            fileId = urlParams.get('file') || urlParams.get('fileid') || urlParams.get('fileId');
-        }
+        // 1. Extract companyId and fileId from query parameters
+        const urlParams = new URLSearchParams(window.location.search);
+        const companyId = urlParams.get('company');
+        const fileId = urlParams.get('file');
 
         if (!companyId || !fileId) {
             showError("Ogiltig fil-länk", "Företags-ID eller fil-ID saknas i adressen.");

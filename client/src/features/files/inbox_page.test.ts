@@ -27,7 +27,7 @@ describe("InboxPage", () => {
             getUnassignedFiles: vi.fn().mockResolvedValue([]),
             uploadFile: vi.fn().mockResolvedValue({}),
             deleteFile: vi.fn().mockResolvedValue({}),
-            getViewFileUrl: vi.fn().mockReturnValue("/viewfile.html?id=1"),
+            getViewFileUrl: vi.fn().mockReturnValue("/viewfile.html?company=1&file=1"),
         };
 
         mockBankingManager = {

@@ -375,6 +375,7 @@ func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+
 	// Handle dedicated file viewer routes (/viewfile, /viewfile/{companyId}/{fileId})
 	if path == "/viewfile" || strings.HasPrefix(path, "/viewfile/") {
 		s.serveStaticAsset(w, r, filepath.Join(s.publicDir, "viewfile.html"))
@@ -398,6 +399,7 @@ func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 		s.serveStaticAsset(w, r, filepath.Join(s.publicDir, "index.html"))
 		return
 	}
+
 
 	if path == "/" {
 		s.serveStaticAsset(w, r, filepath.Join(s.publicDir, "index.html"))

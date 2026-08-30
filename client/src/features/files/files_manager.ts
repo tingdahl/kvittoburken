@@ -269,6 +269,6 @@ export class FilesManager {
         if (!companyId) {
             throw new Error("No company selected");
         }
-        return `/viewfile/${companyId}/${fileId}`;
+        return `/viewfile.html?company=${encodeURIComponent(String(companyId))}&file=${encodeURIComponent(String(fileId))}`;
     }
 }

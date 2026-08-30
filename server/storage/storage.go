@@ -4,6 +4,7 @@ import (
 	"bokforing/common"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"time"
@@ -94,3 +95,19 @@ func Init() error {
 	}
 	return nil
 }
+
+// CheckHealth verifies that the storage client constructor is initialized and can produce a valid client.
+func CheckHealth(ctx context.Context) error {
+	if constructor == nil {
+		return errors.New("storage client constructor not initialized")
+	}
+	client, err := NewStorageClient()
+	if err != nil {
+		return fmt.Errorf("failed to create storage client: %w", err)
+	}
+	if client == nil {
+		return errors.New("storage client is nil")
+	}
+	return nil
+}
+

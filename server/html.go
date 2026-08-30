@@ -66,6 +66,7 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry) {
 	api.HandleFilesRoutes(mainMux, jwtAuth)
 	api.HandleUserRoutes(mainMux, jwtAuth)
 	api.HandleCronRoutes(mainMux)
+	api.HandleHealthRoutes(mainMux)
 
 	// Register system and UI routes
 	mainMux.HandleFunc("/api/v1/config", srv.handleConfig)
@@ -447,7 +448,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 		if origin != "" && isAllowedOrigin(origin, r.Host) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Session-ID, Trace-ID, X-Cron-Key")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Session-ID, Trace-ID, X-Cron-Key, X-API-Key")
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
 			w.Header().Set("Vary", "Origin")
 		}

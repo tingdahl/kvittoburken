@@ -45,6 +45,7 @@ const (
 	MsgAuditUserRoleSet      MessageKey = "AUDIT_USER_ROLE_SET"
 	MsgAuditCompanyCreate    MessageKey = "AUDIT_COMPANY_CREATE"
 	MsgAuditCompanyDelete    MessageKey = "AUDIT_COMPANY_DELETE"
+	MsgAuditCompanyUndelete  MessageKey = "AUDIT_COMPANY_UNDELETE"
 	MsgAuditCompanyUpdate    MessageKey = "AUDIT_COMPANY_UPDATE"
 )
 
@@ -85,10 +86,11 @@ var svMessages = map[MessageKey]string{
 	MsgAuditFileDelete:          "Tog bort fil #%d ('%s')",
 
 	// Users & Company
-	MsgAuditUserRoleSet:   "Tilldelade rollen %s till användare %s",
-	MsgAuditCompanyCreate: "Skapade företag '%s' (Org: %s)",
-	MsgAuditCompanyDelete: "Tog bort företag #%d",
-	MsgAuditCompanyUpdate: "Uppdaterade företagsuppgifter (Namn: '%s', Org: %s)",
+	MsgAuditUserRoleSet:     "Tilldelade rollen %s till användare %s",
+	MsgAuditCompanyCreate:   "Skapade företag '%s' (Org: %s)",
+	MsgAuditCompanyDelete:   "Tog bort företag #%d",
+	MsgAuditCompanyUndelete: "Återställde företag #%d",
+	MsgAuditCompanyUpdate:   "Uppdaterade företagsuppgifter (Namn: '%s', Org: %s)",
 }
 
 var currentLocale = svMessages

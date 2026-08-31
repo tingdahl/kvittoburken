@@ -221,6 +221,30 @@ func SoftDeleteCompany(ctx context.Context, id int64) error {
 	return nil
 }
 
+func UndeleteCompany(ctx context.Context, id int64) error {
+	comp := GetCompanyClient(id)
+	err := comp.Update(ctx, func(msg proto.Message) error {
+		data := msg.(*CompanyProtoRow)
+		data.DeletedAtUnixMs = 0
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	_ = audit.Log(ctx, strconv.FormatInt(id, 10), audit.AuditEntry{
+		Module:       audit.ModuleCompany,
+		Action:       "COMPANY_UNDELETE",
+		HumanSummary: i18n.T(i18n.MsgAuditCompanyUndelete, id),
+		TechnicalDetails: map[string]string{
+			"undeleted_company_id": strconv.FormatInt(id, 10),
+		},
+	})
+
+	return nil
+}
+
+
 // DeleteCompany deletes a company and all its related data (accounting, files, raw uploads) from the storage bucket.
 func DeleteCompany(ctx context.Context, id int64) error {
 	idStr := strconv.FormatInt(id, 10)

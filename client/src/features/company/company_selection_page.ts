@@ -3,6 +3,7 @@ import { companies } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
 import { CompanyManager } from "./company_manager.js";
 import { HTTP_EVENT_CLICK } from "../../core/common.js";
+import { showConfirmationDialog } from "../../core/utils.js";
 
 export class CompanySelectionPage extends PanelHandler {
     private companyManager: CompanyManager;
@@ -60,10 +61,16 @@ export class CompanySelectionPage extends PanelHandler {
             if (dropdown) {
                 const currentCompanyId: string | null = this.companyManager.getCompanyId();
                 companiesList.forEach(company => {
+                    const isDeleted = Boolean(company.deletedAtUnixMs && Number(company.deletedAtUnixMs) !== 0);
                     const option = document.createElement('option');
                     option.value = company.id != null ? String(company.id) : '';
-                    option.text = company.name || 'Unnamed Company';
+                    const deletedBadge = isDeleted ? ` ${I18n.t('COMPANY_DELETED_BADGE', undefined, '(borttaget)')}` : '';
+                    const prefix = isDeleted ? '⛔ ' : '';
+                    option.text = `${prefix}${company.name || 'Unnamed Company'}${deletedBadge}`;
                     option.selected = String(company.id) === currentCompanyId;
+                    if (isDeleted) {
+                        option.dataset.deleted = 'true';
+                    }
                     dropdown.appendChild(option);
                 });
             }
@@ -79,14 +86,41 @@ export class CompanySelectionPage extends PanelHandler {
         }
     }
 
-    loadCompany(): void {
+    async loadCompany(): Promise<void> {
         const dropdown = document.getElementById(this.companySelectDropdownId) as HTMLSelectElement | null;
         if (!dropdown) return;
         const selectedCompanyId = dropdown.value;
-        if (selectedCompanyId) {
+        if (!selectedCompanyId) return;
+
+        try {
+            const companiesList = await this.companyManager.getCompanies(false);
+            const targetCompany = companiesList.find(c => String(c.id) === selectedCompanyId);
+            const isDeleted = Boolean(targetCompany?.deletedAtUnixMs && Number(targetCompany.deletedAtUnixMs) !== 0);
+
+            if (isDeleted) {
+                const companyName = targetCompany?.name || '';
+                const confirmed = await showConfirmationDialog({
+                    title: I18n.t('UNDELETE_COMPANY_CONFIRM_TITLE', undefined, 'Återställ borttaget företag'),
+                    message: I18n.t('UNDELETE_COMPANY_CONFIRM_MESSAGE', { name: companyName }, `Företaget "${companyName}" är markerat som borttaget. Vill du återställa det?`),
+                    confirmText: I18n.t('UNDELETE_COMPANY_CONFIRM_BUTTON', undefined, 'Ja, återställ'),
+                    cancelText: I18n.t('UNDELETE_COMPANY_CANCEL_BUTTON', undefined, 'Avbryt'),
+                });
+
+                if (!confirmed) {
+                    return;
+                }
+
+                await this.companyManager.undeleteCompany(selectedCompanyId);
+                await this.refresh();
+            }
+
             this.companyManager.selectCompany(selectedCompanyId);
+        } catch (error: any) {
+            console.error("Error loading company:", error);
+            alert(error?.message || I18n.t('ERROR_UNDELETE_FAILED') || 'Kunde inte återställa företaget');
         }
     }
+
 
     async createNewCompany(): Promise<void> {
         const companyNameHtmlElement = document.getElementById(this.newCompanyNameInputId) as HTMLInputElement | null;

@@ -77,13 +77,24 @@ export class CompanyManager {
             } catch { }
         }
 
-        if (this.cachedCompanies) {
-            const idx = this.cachedCompanies.findIndex(c => String(c.id) === compIdStr);
-            if (idx >= 0) {
-                this.cachedCompanies.splice(idx, 1);
-            }
+        this.cachedCompanies = await this.fetchCompaniesFromApi();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_COMPANIES);
+    }
+
+    async undeleteCompany(companyId: string | number | any): Promise<void> {
+        const compIdStr = String(companyId);
+        const headers = await this.setAuthorizationHeaders({});
+
+        const response = await fetch(getCompanyApiPath(compIdStr, 'undelete'), {
+            method: HTTP_METHOD_POST,
+            headers,
+        });
+
+        if (!response.ok) {
+            throw new Error(I18n.t('ERROR_UNDELETE_FAILED') || 'Kunde inte återställa företaget');
         }
 
+        this.cachedCompanies = await this.fetchCompaniesFromApi();
         CacheSync.broadcastInvalidation(CACHE_DOMAIN_COMPANIES);
     }
 
@@ -122,8 +133,9 @@ export class CompanyManager {
                     savedId = localStorage.getItem(LAST_COMPANY_ID_KEY);
                 } catch { }
 
-                const foundSaved = savedId ? this.cachedCompanies.find(company => String(company.id) === savedId) : null;
-                const selectedCompany = foundSaved || this.cachedCompanies[0];
+                const activeCompanies = this.cachedCompanies.filter(c => !c.deletedAtUnixMs || Number(c.deletedAtUnixMs) === 0);
+                const foundSaved = savedId ? activeCompanies.find(company => String(company.id) === savedId) : null;
+                const selectedCompany = foundSaved || activeCompanies[0];
                 if (selectedCompany?.id != null) {
                     this.selectCompany(selectedCompany.id);
                 }
@@ -131,6 +143,7 @@ export class CompanyManager {
         }
         return this.cachedCompanies || [];
     }
+
 
     async createNewCompany(companyName: string, companyType: companies.CompanyProtoRow.CompanyType): Promise<void> {
         const headers = await this.setAuthorizationHeaders({});

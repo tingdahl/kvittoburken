@@ -41,6 +41,9 @@ func HandleCompanyRoutes(mux *http.ServeMux, middleware func(http.Handler) http.
 	// Delete company by ID
 	mux.Handle("DELETE /api/v1/companies/{compid}", middleware(http.HandlerFunc(h.handleDeleteCompany)))
 
+	// Undelete company by ID
+	mux.Handle("POST /api/v1/companies/{compid}/undelete", middleware(http.HandlerFunc(h.handleUndeleteCompany)))
+
 	// Get company audit logs
 	mux.Handle("GET /api/v1/companies/{compid}/audit", middleware(http.HandlerFunc(h.handleGetAuditLogs)))
 
@@ -254,6 +257,39 @@ func (h *Handler) handleDeleteCompany(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *Handler) handleUndeleteCompany(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	user := users.GetUser(ctx)
+	if user == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	id, _, ok := GetCompanyID(w, r)
+	if !ok {
+		return
+	}
+
+	if !user.MayWriteCompany(id) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
+	if err := companies.UndeleteCompany(r.Context(), id); err != nil {
+		slog.Error("Failed to undelete company", "id", id, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	if h.auditLog != nil {
+		h.auditLog.InfoContext(r.Context(), "Undeleted company",
+			"companyId", id,
+			"userId", user.ID)
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+
 func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 	user := users.GetUser(r.Context())
 	if user == nil {
@@ -267,7 +303,7 @@ func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	comps, err := companies.ListCompanies(r.Context(), false)
+	comps, err := companies.ListCompanies(r.Context(), true)
 	if err != nil {
 		slog.Error("Failed to list companies", "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)

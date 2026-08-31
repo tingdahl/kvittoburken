@@ -163,10 +163,58 @@ func TestCompanyLifecycle(t *testing.T) {
 		t.Fatalf("ListCompanies failed: %v", err)
 	}
 
-	if len(companiesList) != 1 {
-		t.Fatalf("Expected exactly 1 company in list, got %d", len(companiesList))
+	// 5. SoftDeleteCompany and ListCompanies
+	err = SoftDeleteCompany(ctx, id)
+	if err != nil {
+		t.Fatalf("SoftDeleteCompany failed: %v", err)
 	}
-	if companiesList[0].Id != id || companiesList[0].Name != "Updated Name Inc." {
-		t.Errorf("Unexpected company list item: %+v", companiesList[0])
+
+	err = comp.UpdateFromStorage()
+	if err != nil {
+		t.Fatalf("UpdateFromStorage reload failed: %v", err)
+	}
+	if comp.Data.DeletedAtUnixMs == 0 {
+		t.Errorf("Expected DeletedAtUnixMs to be set, got 0")
+	}
+
+	// Should not be in ListCompanies(false)
+	companiesList, err = ListCompanies(ctx, false)
+	if err != nil {
+		t.Fatalf("ListCompanies(false) failed: %v", err)
+	}
+	if len(companiesList) != 0 {
+		t.Errorf("Expected 0 companies with includeSoftDeleted=false, got %d", len(companiesList))
+	}
+
+	// Should be in ListCompanies(true)
+	companiesList, err = ListCompanies(ctx, true)
+	if err != nil {
+		t.Fatalf("ListCompanies(true) failed: %v", err)
+	}
+	if len(companiesList) != 1 {
+		t.Fatalf("Expected 1 company with includeSoftDeleted=true, got %d", len(companiesList))
+	}
+
+	// 6. UndeleteCompany
+	err = UndeleteCompany(ctx, id)
+	if err != nil {
+		t.Fatalf("UndeleteCompany failed: %v", err)
+	}
+
+	err = comp.UpdateFromStorage()
+	if err != nil {
+		t.Fatalf("UpdateFromStorage reload failed: %v", err)
+	}
+	if comp.Data.DeletedAtUnixMs != 0 {
+		t.Errorf("Expected DeletedAtUnixMs to be 0 after undelete, got %d", comp.Data.DeletedAtUnixMs)
+	}
+
+	companiesList, err = ListCompanies(ctx, false)
+	if err != nil {
+		t.Fatalf("ListCompanies(false) failed: %v", err)
+	}
+	if len(companiesList) != 1 {
+		t.Errorf("Expected 1 company with includeSoftDeleted=false after undelete, got %d", len(companiesList))
 	}
 }
+

@@ -23,8 +23,8 @@ export class I18n {
         }
     }
 
-    static t(key: string, replacements?: Record<string, string | number>): string {
-        let text = this.translations[key] || key;
+    static t(key: string, replacements?: Record<string, string | number>, defaultValue?: string): string {
+        let text = this.translations[key] ?? defaultValue ?? key;
         if (replacements) {
             for (const [k, v] of Object.entries(replacements)) {
                 text = text.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));

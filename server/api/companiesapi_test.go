@@ -503,3 +503,75 @@ func TestHandleExportCompany(t *testing.T) {
 	}
 }
 
+func TestHandleDeleteAndUndeleteCompany(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	compID, _ := companies.CreateCompany(context.Background(), "Company Delete Test", "999", companies.CompanyProtoRow_COMPANY_TYPE_PRIVATE)
+	compIDStr := fmt.Sprintf("%d", compID)
+
+	adminUser := &users.User{
+		ID:    "admin-user",
+		Email: "admin@example.com",
+		CompanyRights: []users.CompanyRight{
+			{CompanyID: compID, Role: users.RoleAdmin},
+		},
+	}
+	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
+	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
+
+	mockStore.prefixes = []string{"companies/" + compIDStr + "/"}
+
+	mux := http.NewServeMux()
+	HandleCompanyRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
+
+	// 1. Delete company
+	delReq := httptest.NewRequest("DELETE", "/api/v1/companies/"+compIDStr, nil)
+	delReq = delReq.WithContext(users.WithUser(delReq.Context(), adminUser))
+	delRR := httptest.NewRecorder()
+	mux.ServeHTTP(delRR, delReq)
+
+	if delRR.Code != http.StatusOK {
+		t.Fatalf("Expected DELETE to return 200 OK, got %d", delRR.Code)
+	}
+
+	comp := companies.GetCompany(compID)
+	_ = comp.UpdateFromStorage()
+	if comp.Data.DeletedAtUnixMs == 0 {
+		t.Fatalf("Expected company to be soft-deleted (deleted_at_unix_ms != 0)")
+	}
+
+	// 2. List companies should still include the deleted company
+	listReq := httptest.NewRequest("GET", "/api/v1/companies", nil)
+	listReq = listReq.WithContext(users.WithUser(listReq.Context(), adminUser))
+	listRR := httptest.NewRecorder()
+	mux.ServeHTTP(listRR, listReq)
+
+	if listRR.Code != http.StatusOK {
+		t.Fatalf("Expected GET /api/v1/companies to return 200 OK, got %d", listRR.Code)
+	}
+
+	var listResp companies.CompaniesProto
+	if err := proto.Unmarshal(listRR.Body.Bytes(), &listResp); err != nil {
+		t.Fatalf("Failed to unmarshal list response: %v", err)
+	}
+	if len(listResp.Companies) != 1 || listResp.Companies[0].DeletedAtUnixMs == 0 {
+		t.Fatalf("Expected list to include soft-deleted company with deleted_at_unix_ms set, got %+v", listResp.Companies)
+	}
+
+	// 3. Undelete company
+	undelReq := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/undelete", nil)
+	undelReq = undelReq.WithContext(users.WithUser(undelReq.Context(), adminUser))
+	undelRR := httptest.NewRecorder()
+	mux.ServeHTTP(undelRR, undelReq)
+
+	if undelRR.Code != http.StatusOK {
+		t.Fatalf("Expected POST .../undelete to return 200 OK, got %d", undelRR.Code)
+	}
+
+	_ = comp.UpdateFromStorage()
+	if comp.Data.DeletedAtUnixMs != 0 {
+		t.Fatalf("Expected company to be undeleted (deleted_at_unix_ms == 0), got %d", comp.Data.DeletedAtUnixMs)
+	}
+}
+

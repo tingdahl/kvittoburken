@@ -55,12 +55,22 @@ func TestIPRateLimiter_AllowsAndLimits(t *testing.T) {
 }
 
 func TestGetClientIP_Headers(t *testing.T) {
+	// 1. Rightmost X-Forwarded-For should be used to prevent client IP spoofing
 	req := httptest.NewRequest("GET", "/", nil)
 	req.Header.Set("X-Forwarded-For", "203.0.113.195, 70.41.3.18")
 	req.RemoteAddr = "127.0.0.1:8080"
 
 	ip := GetClientIP(req)
-	if ip != "203.0.113.195" {
-		t.Errorf("Expected 203.0.113.195, got %s", ip)
+	if ip != "70.41.3.18" {
+		t.Errorf("Expected 70.41.3.18, got %s", ip)
+	}
+
+	// 2. X-Real-IP takes precedence if provided by reverse proxy
+	req2 := httptest.NewRequest("GET", "/", nil)
+	req2.Header.Set("X-Real-IP", "198.51.100.22")
+	req2.Header.Set("X-Forwarded-For", "203.0.113.195, 70.41.3.18")
+	ip2 := GetClientIP(req2)
+	if ip2 != "198.51.100.22" {
+		t.Errorf("Expected 198.51.100.22, got %s", ip2)
 	}
 }

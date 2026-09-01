@@ -68,21 +68,21 @@ func (i *IPRateLimiter) cleanupStaleVisitors(maxIdle time.Duration) {
 
 // GetClientIP extracts the real client IP address from standard reverse proxy headers or remote address.
 func GetClientIP(r *http.Request) string {
-	// Check Forwarded / X-Forwarded-For headers
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		parts := strings.Split(xff, ",")
-		if len(parts) > 0 {
-			ip := strings.TrimSpace(parts[0])
-			if net.ParseIP(ip) != nil {
-				return ip
-			}
-		}
-	}
-
 	if xrip := r.Header.Get("X-Real-IP"); xrip != "" {
 		ip := strings.TrimSpace(xrip)
 		if net.ParseIP(ip) != nil {
 			return ip
+		}
+	}
+
+	// Check Forwarded / X-Forwarded-For headers (scan right-to-left for closest upstream hop)
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		parts := strings.Split(xff, ",")
+		for i := len(parts) - 1; i >= 0; i-- {
+			ip := strings.TrimSpace(parts[i])
+			if net.ParseIP(ip) != nil {
+				return ip
+			}
 		}
 	}
 

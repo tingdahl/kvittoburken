@@ -70,9 +70,9 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry) {
 	api.HandleHealthRoutes(mainMux)
 
 	// Register system and UI routes
-	mainMux.HandleFunc("/api/v1/config", srv.handleConfig)
-	mainMux.HandleFunc("/api/v1/auth/token", srv.handleAuthToken)
-	mainMux.HandleFunc("/api/v1/status", srv.handleStatus)
+	mainMux.HandleFunc("GET /api/v1/config", srv.handleConfig)
+	mainMux.HandleFunc("POST /api/v1/auth/token", srv.handleAuthToken)
+	mainMux.HandleFunc("GET /api/v1/status", srv.handleStatus)
 	mainMux.HandleFunc("/", srv.handleSPA)
 
 	// In-memory rate limiter: 30 requests/sec with burst of 60 per IP
@@ -114,6 +114,10 @@ type ConfigResponse struct {
 }
 
 func (s *webServer) handleConfig(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, common.MethodNotAllowed, http.StatusMethodNotAllowed)
+		return
+	}
 	var publicProviders []AuthProviderPublic
 	if s.oidcRegistry != nil {
 		for _, p := range s.oidcRegistry.Providers {
@@ -142,7 +146,7 @@ func (s *webServer) handleConfig(w http.ResponseWriter, r *http.Request) {
 
 func (s *webServer) handleAuthToken(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, common.MethodNotAllowed, http.StatusMethodNotAllowed)
 		return
 	}
 
@@ -230,7 +234,8 @@ func (s *webServer) handleAuthToken(w http.ResponseWriter, r *http.Request) {
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	// Guard against unbounded response body from upstream identity provider (limit to 1 MB)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		http.Error(w, "Failed to read response from identity provider", http.StatusInternalServerError)
 		return
@@ -242,6 +247,10 @@ func (s *webServer) handleAuthToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *webServer) handleStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, common.MethodNotAllowed, http.StatusMethodNotAllowed)
+		return
+	}
 	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 	fmt.Fprintf(w, `{"status": "ok"}`)
 }
@@ -403,10 +412,10 @@ func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 	s.serveStaticAsset(w, r, fullPath)
 }
 
-// isAllowedOrigin checks if the incoming request origin is allowed
-func isAllowedOrigin(origin string, reqHost string) bool {
+// isAllowedOrigin checks if the incoming request origin is allowed and whether credentials should be permitted.
+func isAllowedOrigin(origin string, reqHost string) (allowed bool, allowCredentials bool) {
 	if origin == "" {
-		return false
+		return false, false
 	}
 	allowedEnv := os.Getenv("CORS_ALLOWED_ORIGINS")
 	if allowedEnv == "" {
@@ -415,37 +424,49 @@ func isAllowedOrigin(origin string, reqHost string) bool {
 	if allowedEnv != "" {
 		for _, o := range strings.Split(allowedEnv, ",") {
 			trimmed := strings.TrimSpace(o)
-			if trimmed == "*" || trimmed == origin {
-				return true
+			if trimmed == "*" {
+				return true, false
+			}
+			if trimmed == origin {
+				return true, true
 			}
 		}
 	}
 
 	if appDomain := os.Getenv("APP_DOMAIN"); appDomain != "" {
 		if origin == "https://"+appDomain || origin == "http://"+appDomain {
-			return true
+			return true, true
 		}
 	}
 
 	parsed, err := url.Parse(origin)
 	if err != nil {
-		return false
+		return false, false
 	}
 
 	// Allow same host origin by default
-	return strings.EqualFold(parsed.Host, reqHost)
+	if strings.EqualFold(parsed.Host, reqHost) {
+		return true, true
+	}
+	return false, false
 }
 
 // corsMiddleware intercepts requests and handles CORS headers tightly.
 func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		if origin != "" && isAllowedOrigin(origin, r.Host) {
-			w.Header().Set("Access-Control-Allow-Origin", origin)
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Session-ID, Trace-ID, X-Cron-Key, X-API-Key")
-			w.Header().Set("Access-Control-Allow-Credentials", "true")
-			w.Header().Set("Vary", "Origin")
+		if origin != "" {
+			if allowed, allowCredentials := isAllowedOrigin(origin, r.Host); allowed {
+				if allowCredentials {
+					w.Header().Set("Access-Control-Allow-Origin", origin)
+					w.Header().Set("Access-Control-Allow-Credentials", "true")
+				} else {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+				}
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Session-ID, Trace-ID, X-Cron-Key, X-API-Key")
+				w.Header().Set("Vary", "Origin")
+			}
 		}
 
 		if r.Method == http.MethodOptions {

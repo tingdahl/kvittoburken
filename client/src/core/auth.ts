@@ -264,11 +264,6 @@ export class AuthManager {
         const roles = this.currentUser?.companyRoles;
         if (!roles) return null;
 
-        // Check for site-wide admin role (key "1" = all companies)
-        if (roles['1'] !== undefined) {
-            return roles['1'] as number as Role;
-        }
-
         if (roles[companyId] !== undefined) {
             return roles[companyId] as number as Role;
         }
@@ -313,7 +308,11 @@ export class SignInPanelHandler extends PanelHandler {
                 const btn = document.createElement('button');
                 btn.className = 'sso-sign-in-btn';
                 btn.type = 'button';
-                btn.innerHTML = `${getProviderIconSVG(provider.icon, provider.id)} <span>${provider.name}</span>`;
+                btn.innerHTML = getProviderIconSVG(provider.icon, provider.id);
+                const nameSpan = document.createElement('span');
+                nameSpan.textContent = provider.name;
+                btn.appendChild(document.createTextNode(' '));
+                btn.appendChild(nameSpan);
                 btn.onclick = (e) => {
                     e.preventDefault();
                     this.authManager?.signinRedirect(provider.id);

@@ -161,8 +161,10 @@ func (s *S3StorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket
 		return *out.ETag, nil
 	}
 
-	// We need to match the existing revision (ETag)
-	// Since PutObject does not support If-Match, we do a HeadObject check.
+	// We need to match the existing revision (ETag).
+	// AWS S3 and modern S3-compatible providers support conditional writes via If-Match on PutObject.
+	// We also perform a HeadObject pre-check to fail early before uploading payloads, and set IfMatch
+	// on the PutObject request to eliminate TOCTOU race conditions where supported by the storage engine.
 	head, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{
 		Bucket: aws.String(bucket),
 		Key:    aws.String(file),
@@ -174,6 +176,7 @@ func (s *S3StorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket
 		return "", storage.RevisionWriteError
 	}
 
+	putInput.IfMatch = aws.String(revision)
 	out, err := s.client.PutObject(ctx, putInput)
 	if err != nil {
 		return "", err

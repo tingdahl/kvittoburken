@@ -2,7 +2,7 @@ import { PanelHandler } from "../../../core/pagemanager.js";
 import { I18n } from "../../../core/i18n.js";
 import { AccountingManager } from "../accounting_manager.js";
 import { AccountingCalculator, BalanceSheetReport, AccountClassReport, AccountGroupReport } from "./accounting_calculator.js";
-import { getCurrencyString, getYearFromDateNumber, getDateNumber, dateStringFromDateNumber } from "../../../core/utils.js";
+import { getCurrencyString, getYearFromDateNumber, getDateNumber, dateStringFromDateNumber, escapeHtml } from "../../../core/utils.js";
 import { accounting } from "../../../proto/compiled_proto.js";
 import { HTTP_EVENT_CLICK } from "../../../core/common.js";
 
@@ -156,7 +156,8 @@ export class BalanceSheetPage extends PanelHandler {
 
         } catch (err: any) {
             console.error("Failed to render Balance Sheet:", err);
-            reportBody.innerHTML = `<div class="status-error"><p>${err?.message || I18n.t('FAILED_TO_CONNECT')}</p></div>`;
+            const msg = escapeHtml(err?.message || I18n.t('FAILED_TO_CONNECT'));
+            reportBody.innerHTML = `<div class="status-error"><p>${msg}</p></div>`;
         }
     }
 

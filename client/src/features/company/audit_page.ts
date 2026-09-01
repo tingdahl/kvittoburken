@@ -205,9 +205,10 @@ export class AuditPage extends PanelHandler {
             this.renderEntries();
         } catch (err: any) {
             console.error("Failed to load audit logs:", err);
+            const msg = this.escapeHtml(err?.message || I18n.t('FAILED_TO_CONNECT'));
             streamContainer.innerHTML = `
                 <div class="status-error">
-                    <p>${err?.message || I18n.t('FAILED_TO_CONNECT')}</p>
+                    <p>${msg}</p>
                 </div>
             `;
         }

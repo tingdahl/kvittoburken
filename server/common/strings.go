@@ -6,8 +6,9 @@ const (
 	ContentTypeApplicationProtobuf   = "application/x-protobuf"
 	ContentTypeApplicationJavascript = "application/javascript"
 
-	Unauthorized = "Unauthorized"
-	Forbidden    = "Forbidden"
+	Unauthorized     = "Unauthorized"
+	Forbidden        = "Forbidden"
+	MethodNotAllowed = "Method not allowed"
 
 	AuthorizationHeader = "Authorization"
 	BearerPrefix        = "Bearer "

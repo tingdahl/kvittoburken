@@ -297,7 +297,7 @@ func (h *Handler) handleUndeleteCompany(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if !user.MayWriteCompany(id) {
+	if !user.MayWriteCompany(id) && !user.MayDeleteCompany(id) {
 		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return
 	}
@@ -427,6 +427,9 @@ func (h *Handler) handleGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 	if l := r.URL.Query().Get("limit"); l != "" {
 		if val, err := strconv.Atoi(l); err == nil && val > 0 {
 			limit = val
+			if limit > 1000 {
+				limit = 1000
+			}
 		}
 	}
 
@@ -488,7 +491,7 @@ func (h *Handler) handleImportCompany(w http.ResponseWriter, r *http.Request) {
 		result, err := companies.ImportCompanyData(ctx, req)
 		if err != nil {
 			slog.ErrorContext(ctx, "Failed to import company data", "error", err)
-			http.Error(w, "Failed to import company: "+err.Error(), http.StatusBadRequest)
+			http.Error(w, "Failed to import company data", http.StatusBadRequest)
 			return 0, "", nil, nil, false
 		}
 

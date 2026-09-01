@@ -149,7 +149,7 @@ type User struct {
 
 func (u *User) IsSiteAdmin() bool {
 	for _, right := range u.CompanyRights {
-		if right.CompanyID == common.SiteAdminCompanyID && right.Role.MayWrite() {
+		if right.CompanyID == common.SiteAdminCompanyID && right.Role == RoleAdmin {
 			return true
 		}
 	}
@@ -161,9 +161,6 @@ func (u *User) MayReadCompany(companyID int64) bool {
 		if right.CompanyID == companyID && right.Role.MayRead() {
 			return true
 		}
-		if right.CompanyID == common.SiteAdminCompanyID {
-			return true
-		}
 	}
 	return false
 }
@@ -171,9 +168,6 @@ func (u *User) MayReadCompany(companyID int64) bool {
 func (u *User) MayWriteCompany(companyID int64) bool {
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayWrite() {
-			return true
-		}
-		if right.CompanyID == common.SiteAdminCompanyID {
 			return true
 		}
 	}
@@ -185,7 +179,7 @@ func (u *User) MayDeleteCompany(companyID int64) bool {
 		if right.CompanyID == companyID && right.Role.MayDelete() {
 			return true
 		}
-		if right.CompanyID == common.SiteAdminCompanyID {
+		if right.CompanyID == common.SiteAdminCompanyID && right.Role == RoleAdmin {
 			return true
 		}
 	}
@@ -197,9 +191,6 @@ func (u *User) MayAddUsersToCompany(companyID int64) bool {
 		if right.CompanyID == companyID && right.Role.MayAddUsers() {
 			return true
 		}
-		if right.CompanyID == common.SiteAdminCompanyID {
-			return true
-		}
 	}
 	return false
 }
@@ -207,9 +198,6 @@ func (u *User) MayAddUsersToCompany(companyID int64) bool {
 func (u *User) MayAddExpensesToCompany(companyID int64) bool {
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayAddExpenses() {
-			return true
-		}
-		if right.CompanyID == common.SiteAdminCompanyID {
 			return true
 		}
 	}

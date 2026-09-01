@@ -19,8 +19,8 @@ import (
 
 	"bokforing/api"
 	"bokforing/common"
-	"bokforing/observability"
 	"bokforing/storage"
+	"bokforing/telemetry"
 	"bokforing/users"
 
 	"golang.org/x/time/rate"
@@ -76,7 +76,7 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry) {
 	mainMux.HandleFunc("/", srv.handleSPA)
 
 	// In-memory rate limiter: 30 requests/sec with burst of 60 per IP
-	rateLimiter := observability.NewIPRateLimiter(rate.Limit(30), 60)
+	rateLimiter := telemetry.NewIPRateLimiter(rate.Limit(30), 60)
 
 	// Cache-Control middleware for API endpoints: prevent sensitive financial data caching
 	apiCacheControl := func(next http.Handler) http.Handler {
@@ -91,7 +91,7 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry) {
 
 	// Final pipeline: RateLimit -> CORS -> SecurityHeaders -> ApiCacheControl -> Trace -> Routing
 	var finalHandler http.Handler = mainMux
-	finalHandler = observability.TraceMiddleware(finalHandler)
+	finalHandler = telemetry.TraceMiddleware(finalHandler)
 	finalHandler = apiCacheControl(finalHandler)
 	finalHandler = securityHeadersMiddleware(finalHandler)
 	finalHandler = corsMiddleware(finalHandler)
@@ -247,8 +247,8 @@ func (s *webServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func getSessionAndTraceFromRequest(r *http.Request) (string, string) {
-	sessionID := observability.GetSessionID(r.Context())
-	traceID := observability.GetTraceID(r.Context())
+	sessionID := telemetry.GetSessionID(r.Context())
+	traceID := telemetry.GetTraceID(r.Context())
 	return sessionID, traceID
 }
 

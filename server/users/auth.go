@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"bokforing/observability"
+	"bokforing/telemetry"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 )
@@ -238,8 +238,8 @@ func AuthMiddleware(auditLogger *slog.Logger, registry *OIDCRegistry) func(http.
 				return
 			}
 
-			// Embed structured User back into native routing Context and observability context
-			ctx := observability.WithUser(r.Context(), user.ID, user.Email)
+			// Embed structured User back into native routing Context and telemetry context
+			ctx := telemetry.WithUser(r.Context(), user.ID, user.Email)
 			ctx = WithUser(ctx, user)
 			auditLogger.InfoContext(ctx, "User authenticated", "provider", matchedProvider.Config.ID, "email", user.Email)
 			next.ServeHTTP(w, r.WithContext(ctx))
@@ -256,7 +256,7 @@ func GetUser(ctx context.Context) *User {
 // WithUser injects an authenticated User into the context
 func WithUser(ctx context.Context, u *User) context.Context {
 	if u != nil {
-		ctx = observability.WithUserMetadata(ctx, u.ID, u.Email, u.Name, u.Issuer, u.OIDCSub)
+		ctx = telemetry.WithUserMetadata(ctx, u.ID, u.Email, u.Name, u.Issuer, u.OIDCSub)
 	}
 	return context.WithValue(ctx, userContextKey, u)
 }

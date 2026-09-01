@@ -11,11 +11,11 @@ import (
 	"bokforing/common"
 	"bokforing/companies"
 	"bokforing/files"
-	"bokforing/observability"
 	"bokforing/publicclouds"
 	"bokforing/secrets"
 	"bokforing/siteadmin"
 	"bokforing/storage"
+	"bokforing/telemetry"
 	"bokforing/users"
 )
 
@@ -27,7 +27,7 @@ const (
 
 func main() {
 	// Configure global slog with context-awareness
-	slog.SetDefault(slog.New(&observability.ContextHandler{Next: slog.NewTextHandler(os.Stderr, nil)}))
+	slog.SetDefault(slog.New(&telemetry.ContextHandler{Next: slog.NewTextHandler(os.Stderr, nil)}))
 
 	var bootstrap bool
 	var publicCloud string
@@ -93,7 +93,7 @@ func main() {
 	}
 
 	auditHandler := slog.NewJSONHandler(os.Stdout, nil)
-	auditLogger := slog.New(&observability.ContextHandler{Next: auditHandler})
+	auditLogger := slog.New(&telemetry.ContextHandler{Next: auditHandler})
 
 	// Initialize all HTTP and HTML routing defined in html.go
 	setupRoutes(auditLogger, oidcRegistry)

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"bokforing/observability"
 	"bokforing/storage"
+	"bokforing/telemetry"
 )
 
 type mockStorageClient struct {
@@ -106,9 +106,9 @@ func TestAuditLogSingleAndGet(t *testing.T) {
 	setupTestStorage(mockStore)
 
 	ctx := context.Background()
-	ctx = observability.WithClientIP(ctx, "192.168.1.50")
-	ctx = observability.WithUserAgent(ctx, "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")
-	ctx = observability.WithUserMetadata(ctx, "user-123", "alice@example.com", "Alice Lindgren", "https://accounts.google.com", "sub-99887766")
+	ctx = telemetry.WithClientIP(ctx, "192.168.1.50")
+	ctx = telemetry.WithUserAgent(ctx, "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")
+	ctx = telemetry.WithUserMetadata(ctx, "user-123", "alice@example.com", "Alice Lindgren", "https://accounts.google.com", "sub-99887766")
 
 	companyID := "1001"
 	err := Log(ctx, companyID, AuditEntry{
@@ -171,8 +171,8 @@ func TestAuditLogConcurrency(t *testing.T) {
 			defer wg.Done()
 			for j := 0; j < writesPerRoutine; j++ {
 				ctx := context.Background()
-				ctx = observability.WithClientIP(ctx, fmt.Sprintf("10.0.0.%d", writerID))
-				ctx = observability.WithUserMetadata(ctx, fmt.Sprintf("user-%d", writerID), fmt.Sprintf("user%d@example.com", writerID), "", "", "")
+				ctx = telemetry.WithClientIP(ctx, fmt.Sprintf("10.0.0.%d", writerID))
+				ctx = telemetry.WithUserMetadata(ctx, fmt.Sprintf("user-%d", writerID), fmt.Sprintf("user%d@example.com", writerID), "", "", "")
 
 				err := Log(ctx, companyID, AuditEntry{
 					Module:       ModuleBanking,

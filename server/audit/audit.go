@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"bokforing/common"
-	"bokforing/observability"
 	"bokforing/storage"
+	"bokforing/telemetry"
 
 	"github.com/google/uuid"
 )
@@ -88,33 +88,33 @@ func Log(ctx context.Context, companyId string, entry AuditEntry) error {
 
 	// Enrich from User in context if not explicitly set
 	if entry.UserID == "" {
-		entry.UserID = observability.GetUserIDFromContext(ctx)
+		entry.UserID = telemetry.GetUserIDFromContext(ctx)
 	}
 	if entry.UserEmail == "" {
-		entry.UserEmail = observability.GetEmailFromContext(ctx)
+		entry.UserEmail = telemetry.GetEmailFromContext(ctx)
 	}
 	if entry.UserName == "" {
-		entry.UserName = observability.GetUserNameFromContext(ctx)
+		entry.UserName = telemetry.GetUserNameFromContext(ctx)
 	}
 	if entry.OIDCIssuer == "" {
-		entry.OIDCIssuer = observability.GetOIDCIssuerFromContext(ctx)
+		entry.OIDCIssuer = telemetry.GetOIDCIssuerFromContext(ctx)
 	}
 	if entry.OIDCSub == "" {
-		entry.OIDCSub = observability.GetOIDCSubFromContext(ctx)
+		entry.OIDCSub = telemetry.GetOIDCSubFromContext(ctx)
 	}
 
 	// Enrich network & request metadata from context if not explicitly set
 	if entry.IPAddress == "" {
-		entry.IPAddress = observability.GetClientIPFromContext(ctx)
+		entry.IPAddress = telemetry.GetClientIPFromContext(ctx)
 	}
 	if entry.UserAgent == "" {
-		entry.UserAgent = observability.GetUserAgentFromContext(ctx)
+		entry.UserAgent = telemetry.GetUserAgentFromContext(ctx)
 	}
 	if entry.TraceID == "" {
-		entry.TraceID = observability.GetTraceID(ctx)
+		entry.TraceID = telemetry.GetTraceID(ctx)
 	}
 	if entry.SessionID == "" {
-		entry.SessionID = observability.GetSessionID(ctx)
+		entry.SessionID = telemetry.GetSessionID(ctx)
 	}
 
 	data, err := json.Marshal(entry)

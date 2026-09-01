@@ -37,7 +37,7 @@ export class I18n {
         document.querySelectorAll('[data-i18n]').forEach(el => {
             const key = el.getAttribute('data-i18n');
             if (key) {
-                if (el instanceof HTMLInputElement && el.placeholder) {
+                if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
                     el.placeholder = this.t(key);
                 } else {
                     el.textContent = this.t(key);

@@ -315,6 +315,7 @@ export interface AuditEntry {
     user_email?: string;
     user_name?: string;
     oidc_issuer?: string;
+    oidc_sub?: string;
     ip_address?: string;
     user_agent?: string;
     trace_id?: string;

@@ -17,6 +17,7 @@ const (
 	emailContextKey     contextKeyType = "email"
 	userNameContextKey  contextKeyType = "user_name"
 	oidcIssuerContextKey contextKeyType = "oidc_issuer"
+	oidcSubContextKey   contextKeyType = "oidc_sub"
 	clientIPContextKey  contextKeyType = "client_ip"
 	userAgentContextKey contextKeyType = "user_agent"
 )
@@ -209,6 +210,12 @@ func GetOIDCIssuerFromContext(ctx context.Context) string {
 	return val
 }
 
+// GetOIDCSubFromContext returns OIDC sub from context if present.
+func GetOIDCSubFromContext(ctx context.Context) string {
+	val, _ := ctx.Value(oidcSubContextKey).(string)
+	return val
+}
+
 // WithUser injects user identity into the context for automatic logging.
 func WithUser(ctx context.Context, userID, email string) context.Context {
 	ctx = context.WithValue(ctx, userIDContextKey, userID)
@@ -217,11 +224,12 @@ func WithUser(ctx context.Context, userID, email string) context.Context {
 }
 
 // WithUserMetadata injects full user metadata into context.
-func WithUserMetadata(ctx context.Context, userID, email, name, issuer string) context.Context {
+func WithUserMetadata(ctx context.Context, userID, email, name, issuer, oidcSub string) context.Context {
 	ctx = context.WithValue(ctx, userIDContextKey, userID)
 	ctx = context.WithValue(ctx, emailContextKey, email)
 	ctx = context.WithValue(ctx, userNameContextKey, name)
 	ctx = context.WithValue(ctx, oidcIssuerContextKey, issuer)
+	ctx = context.WithValue(ctx, oidcSubContextKey, oidcSub)
 	return ctx
 }
 

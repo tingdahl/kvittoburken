@@ -108,7 +108,7 @@ func TestAuditLogSingleAndGet(t *testing.T) {
 	ctx := context.Background()
 	ctx = observability.WithClientIP(ctx, "192.168.1.50")
 	ctx = observability.WithUserAgent(ctx, "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")
-	ctx = observability.WithUserMetadata(ctx, "user-123", "alice@example.com", "Alice Lindgren", "https://accounts.google.com")
+	ctx = observability.WithUserMetadata(ctx, "user-123", "alice@example.com", "Alice Lindgren", "https://accounts.google.com", "sub-99887766")
 
 	companyID := "1001"
 	err := Log(ctx, companyID, AuditEntry{
@@ -135,8 +135,11 @@ func TestAuditLogSingleAndGet(t *testing.T) {
 	}
 
 	entry := entries[0]
-	if entry.UserID != "user-123" || entry.UserEmail != "alice@example.com" || entry.UserName != "Alice Lindgren" {
+	if entry.UserID != "user-123" || entry.UserEmail != "alice@example.com" || entry.UserName != "Alice Lindgren" || entry.OIDCSub != "sub-99887766" {
 		t.Errorf("Unexpected user details: %+v", entry)
+	}
+	if entry.OIDCIssuer != "https://accounts.google.com" {
+		t.Errorf("Expected OIDCIssuer https://accounts.google.com, got %s", entry.OIDCIssuer)
 	}
 	if entry.IPAddress != "192.168.1.50" {
 		t.Errorf("Expected IP 192.168.1.50, got %s", entry.IPAddress)
@@ -169,7 +172,7 @@ func TestAuditLogConcurrency(t *testing.T) {
 			for j := 0; j < writesPerRoutine; j++ {
 				ctx := context.Background()
 				ctx = observability.WithClientIP(ctx, fmt.Sprintf("10.0.0.%d", writerID))
-				ctx = observability.WithUserMetadata(ctx, fmt.Sprintf("user-%d", writerID), fmt.Sprintf("user%d@example.com", writerID), "", "")
+				ctx = observability.WithUserMetadata(ctx, fmt.Sprintf("user-%d", writerID), fmt.Sprintf("user%d@example.com", writerID), "", "", "")
 
 				err := Log(ctx, companyID, AuditEntry{
 					Module:       ModuleBanking,

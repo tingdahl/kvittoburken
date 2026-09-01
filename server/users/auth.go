@@ -187,6 +187,7 @@ func upsertUser(token *oidc.IDToken, providerID string) (*User, error) {
 	if user != nil {
 		user.Name = claims.Name
 		user.Issuer = token.Issuer
+		user.OIDCSub = subjectID
 	}
 
 	return user, nil
@@ -255,7 +256,7 @@ func GetUser(ctx context.Context) *User {
 // WithUser injects an authenticated User into the context
 func WithUser(ctx context.Context, u *User) context.Context {
 	if u != nil {
-		ctx = observability.WithUserMetadata(ctx, u.ID, u.Email, u.Name, u.Issuer)
+		ctx = observability.WithUserMetadata(ctx, u.ID, u.Email, u.Name, u.Issuer, u.OIDCSub)
 	}
 	return context.WithValue(ctx, userContextKey, u)
 }

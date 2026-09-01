@@ -35,6 +35,7 @@ type AuditEntry struct {
 	UserEmail          string            `json:"user_email,omitempty"`
 	UserName           string            `json:"user_name,omitempty"`
 	OIDCIssuer         string            `json:"oidc_issuer,omitempty"`
+	OIDCSub            string            `json:"oidc_sub,omitempty"`
 	IPAddress          string            `json:"ip_address,omitempty"`
 	UserAgent          string            `json:"user_agent,omitempty"`
 	TraceID            string            `json:"trace_id,omitempty"`
@@ -97,6 +98,9 @@ func Log(ctx context.Context, companyId string, entry AuditEntry) error {
 	}
 	if entry.OIDCIssuer == "" {
 		entry.OIDCIssuer = observability.GetOIDCIssuerFromContext(ctx)
+	}
+	if entry.OIDCSub == "" {
+		entry.OIDCSub = observability.GetOIDCSubFromContext(ctx)
 	}
 
 	// Enrich network & request metadata from context if not explicitly set

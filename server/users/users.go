@@ -147,6 +147,7 @@ type User struct {
 	Email         string
 	Name          string
 	Issuer        string
+	OIDCSub       string
 	Identities    map[string]string
 	CompanyRights []CompanyRight
 }

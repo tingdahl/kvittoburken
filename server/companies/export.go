@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strconv"
 	"time"
+
+	"bokforing/common"
 )
 
 // ExportCompanyZip writes an uncompressed (zip.Store) ZIP archive of all raw storage objects
@@ -17,7 +20,7 @@ func ExportCompanyZip(ctx context.Context, compID int64, w io.Writer) (int, erro
 		Init()
 	}
 
-	prefix := fmt.Sprintf("%s/%d/", companiesPrefix, compID)
+	prefix := common.CompanyPathPrefix(strconv.FormatInt(compID, 10)) + "/"
 	objects, err := storageClient.ListObjects(ctx, bucketName, prefix)
 	if err != nil {
 		return 0, fmt.Errorf("failed to list company objects for export: %w", err)

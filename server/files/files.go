@@ -13,6 +13,7 @@ import (
 
 	"bokforing/accounting"
 	"bokforing/audit"
+	"bokforing/common"
 	"bokforing/docstore"
 	"bokforing/i18n"
 	"bokforing/storage"
@@ -54,9 +55,17 @@ func FilesCatalogObjectName(prefix string) string {
 	return fmt.Sprintf("%s/files.v1.pb.br", cleanPrefix)
 }
 
+func CompanyFilesCatalogObjectName(companyId string) string {
+	return FilesCatalogObjectName(common.CompanyPathPrefix(companyId))
+}
+
 func FileRawObjectName(prefix string, fileId int32) string {
 	cleanPrefix := strings.Trim(prefix, "/")
 	return fmt.Sprintf("%s/files/%d", cleanPrefix, fileId)
+}
+
+func CompanyFileRawObjectName(companyId string, fileId int32) string {
+	return FileRawObjectName(common.CompanyPathPrefix(companyId), fileId)
 }
 
 func FilesPrefix(prefix string) string {
@@ -75,8 +84,9 @@ func (f *FilesClient) Prefix() string {
 }
 
 func (f *FilesClient) auditTarget() string {
-	if strings.HasPrefix(f.prefix, "companies/") {
-		return strings.TrimPrefix(f.prefix, "companies/")
+	compPrefixWithSlash := common.CompaniesPathPrefix + "/"
+	if strings.HasPrefix(f.prefix, compPrefixWithSlash) {
+		return strings.TrimPrefix(f.prefix, compPrefixWithSlash)
 	}
 	return f.prefix
 }
@@ -127,7 +137,7 @@ func GetFilesClientForPrefix(ctx context.Context, prefix string) (*FilesClient, 
 
 // CreateFilesClient initializes the Files document for a given company ID.
 func CreateFilesClient(ctx context.Context, companyId string) (*FilesClient, error) {
-	return CreateFilesClientForPrefix(ctx, "companies/"+companyId)
+	return CreateFilesClientForPrefix(ctx, common.CompanyPathPrefix(companyId))
 }
 
 // GetFilesClient returns the FilesClient for a given company ID.

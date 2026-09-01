@@ -31,11 +31,10 @@ var (
 	clientOnce    sync.Once
 )
 
-const companiesPrefix = "companies"
 const SchemaMinor int32 = 0
 
 func companyObjectName(companyId int64) string {
-	return fmt.Sprintf("%s/%d/company.v1.pb", companiesPrefix, companyId)
+	return fmt.Sprintf("%s/company.v1.pb", common.CompanyPathPrefix(strconv.FormatInt(companyId, 10)))
 }
 
 func Init() {
@@ -272,12 +271,11 @@ func UndeleteCompany(ctx context.Context, id int64) error {
 	return nil
 }
 
-
 // DeleteCompany deletes a company and all its related data (accounting, files, raw uploads) from the storage bucket.
 func DeleteCompany(ctx context.Context, id int64) error {
 	idStr := strconv.FormatInt(id, 10)
 	// 1. Delete all raw files and documents under companies/{id}/ prefix
-	companyPrefix := fmt.Sprintf("%s/%s/", companiesPrefix, idStr)
+	companyPrefix := common.CompanyPathPrefix(idStr) + "/"
 	objects, err := storageClient.ListObjects(ctx, bucketName, companyPrefix)
 	if err == nil {
 		for _, obj := range objects {
@@ -288,21 +286,21 @@ func DeleteCompany(ctx context.Context, id int64) error {
 	// 2. Explicitly ensure primary objects are deleted
 	_ = storageClient.DeleteObject(ctx, bucketName, companyObjectName(id))
 	_ = storageClient.DeleteObject(ctx, bucketName, accounting.AccountingObjectName(idStr))
-	_ = storageClient.DeleteObject(ctx, bucketName, files.FilesCatalogObjectName(idStr))
+	_ = storageClient.DeleteObject(ctx, bucketName, files.CompanyFilesCatalogObjectName(idStr))
 	_ = storageClient.DeleteObject(ctx, bucketName, banking.BankingCatalogObjectName(idStr))
 	return nil
 }
 
 // ListCompanies discovers all companies in the storage bucket.
 func ListCompanies(ctx context.Context, includeSoftDeleted bool) ([]*CompanyProtoRow, error) {
-	prefixes, err := storageClient.ListPrefixes(ctx, bucketName, companiesPrefix+"/", "/")
+	prefixes, err := storageClient.ListPrefixes(ctx, bucketName, common.CompaniesPathPrefix+"/", "/")
 	if err != nil {
 		return nil, err
 	}
 
 	var result []*CompanyProtoRow
 	for _, p := range prefixes {
-		idStr := strings.TrimPrefix(p, companiesPrefix+"/")
+		idStr := strings.TrimPrefix(p, common.CompaniesPathPrefix+"/")
 		idStr = strings.TrimSuffix(idStr, "/")
 		id, err := strconv.ParseInt(idStr, 10, 64)
 		if err != nil {

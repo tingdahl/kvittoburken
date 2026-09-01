@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"bokforing/common"
 	"bokforing/companies"
 	"bokforing/storage"
 
@@ -463,7 +464,7 @@ func TestUsers_RunMaintenance(t *testing.T) {
 	multiStore := &mockMultiStorageClient{
 		objects:   make(map[string][]byte),
 		revisions: make(map[string]string),
-		prefixes:  []string{"companies/" + validCompStr + "/"},
+		prefixes:  []string{common.CompanyPathPrefix(validCompStr) + "/"},
 	}
 
 	// Setup valid company row
@@ -472,8 +473,8 @@ func TestUsers_RunMaintenance(t *testing.T) {
 		Name:            "Active Co",
 		CreatedAtUnixMs: 1000,
 	})
-	multiStore.objects["companies/"+validCompStr+"/company.v1.pb"] = validCompData
-	multiStore.revisions["companies/"+validCompStr+"/company.v1.pb"] = "rev-valid"
+	multiStore.objects[common.CompanyPathPrefix(validCompStr)+"/company.v1.pb"] = validCompData
+	multiStore.revisions[common.CompanyPathPrefix(validCompStr)+"/company.v1.pb"] = "rev-valid"
 
 	// Setup users.v1.pb with 1 user possessing roles in both valid and stale company
 	initialUsers := &UsersProto{

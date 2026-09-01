@@ -43,7 +43,7 @@ func handleGetFilesCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	objectName := files.FilesCatalogObjectName(compid)
+	objectName := files.CompanyFilesCatalogObjectName(compid)
 	rev, _ := storageClient.GetCurrentRevision(ctx, storage.BucketName, objectName)
 	if rev == "" {
 		// files.pb.br does not exist yet (e.g. existing company); initialize empty catalog in storage
@@ -153,7 +153,7 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rawObjectName := files.FileRawObjectName(compid, registered.FileId)
+	rawObjectName := files.CompanyFileRawObjectName(compid, registered.FileId)
 	contentType := storage.ContentTypeFromKey(sanitizedName)
 
 	storageClient, err := storage.NewStorageClient()
@@ -244,7 +244,7 @@ func handleGetFileDownloadLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	WriteSignedUrlResponse(w, r, files.FileRawObjectName(compid, fileId), DefaultSignedUrlValiditySeconds)
+	WriteSignedUrlResponse(w, r, files.CompanyFileRawObjectName(compid, fileId), DefaultSignedUrlValiditySeconds)
 }
 
 func handleDeleteFile(w http.ResponseWriter, r *http.Request) {
@@ -278,7 +278,7 @@ func handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 
 	storageClient, err := storage.NewStorageClient()
 	if err == nil {
-		rawObjectName := files.FileRawObjectName(compid, fileId)
+		rawObjectName := files.CompanyFileRawObjectName(compid, fileId)
 		_ = storageClient.DeleteObject(ctx, storage.BucketName, rawObjectName)
 	}
 

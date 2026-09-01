@@ -19,7 +19,15 @@ const (
 
 	// SiteAdminCompanyID is the special company ID representing root/global site admin privileges across all companies.
 	SiteAdminCompanyID int64 = 1
+
+	// CompaniesPathPrefix is the top-level object storage directory prefix for all company data.
+	CompaniesPathPrefix = "companies"
 )
+
+// CompanyPathPrefix returns the storage prefix for a given company ID (e.g. "companies/123").
+func CompanyPathPrefix(companyId string) string {
+	return fmt.Sprintf("%s/%s", CompaniesPathPrefix, companyId)
+}
 
 var (
 	Environment     string

@@ -14,6 +14,7 @@ import (
 
 	"bokforing/accounting"
 	"bokforing/audit"
+	"bokforing/common"
 	"bokforing/docstore"
 	"bokforing/i18n"
 	"bokforing/storage"
@@ -53,7 +54,7 @@ func init() {
 const SchemaMinor int32 = 0
 
 func BankingCatalogObjectName(companyId string) string {
-	return fmt.Sprintf("companies/%s/banking.v1.pb.br", companyId)
+	return fmt.Sprintf("%s/banking.v1.pb.br", common.CompanyPathPrefix(companyId))
 }
 
 // CalculateImportHash generates a deterministic SHA-256 hash for a bank transaction record.

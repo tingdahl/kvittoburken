@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"bokforing/audit"
+	"bokforing/common"
 	"bokforing/docstore"
 	"bokforing/i18n"
 	"bokforing/storage"
@@ -18,7 +19,7 @@ const InitialBalanceTransactionID int32 = 0
 const SchemaMinor int32 = 0
 
 func AccountingObjectName(companyId string) string {
-	return fmt.Sprintf("companies/%s/accounting.v1.pb.br", companyId)
+	return fmt.Sprintf("%s/accounting.v1.pb.br", common.CompanyPathPrefix(companyId))
 }
 
 type AccountingClient struct {

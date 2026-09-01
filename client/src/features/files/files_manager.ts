@@ -1,5 +1,5 @@
 import { files } from "../../proto/compiled_proto.js";
-import { fetchSignedUrlData } from "../../core/utils.js";
+import { fetchSignedUrlData, uploadToSignedUrl } from "../../core/utils.js";
 import { I18n } from "../../core/i18n.js";
 import { CacheSync, CACHE_DOMAIN_FILES, CACHE_DOMAIN_ACCOUNTING, CACHE_DOMAIN_ALL, CACHE_ENTITY_TRANSACTION } from "../../core/cache_sync.js";
 import {
@@ -148,18 +148,8 @@ export class FilesManager {
             throw new Error("No upload URL returned from server");
         }
 
-        // 3. Direct upload binary to S3/GCS
-        const uploadResponse = await fetch(uploadUrl, {
-            method: HTTP_METHOD_PUT,
-            body: file,
-            headers: {
-                [HEADER_CONTENT_TYPE]: file.type || CONTENT_TYPE_OCTET_STREAM
-            }
-        });
-
-        if (!uploadResponse.ok) {
-            throw new Error(`Direct upload to storage failed: ${uploadResponse.statusText}`);
-        }
+        // 3. Direct upload binary to S3/GCS with transparent checksum
+        await uploadToSignedUrl(uploadUrl, file, file.type || CONTENT_TYPE_OCTET_STREAM);
 
         // 4. Update local cache
         const newMeta: files.IFileMetadataProto = {

@@ -92,11 +92,12 @@ func preparePutObjectInput(bucket string, file string, data []byte) (*s3.PutObje
 	}
 
 	input := &s3.PutObjectInput{
-		Bucket:          aws.String(bucket),
-		Key:             aws.String(file),
-		Body:            bytes.NewReader(payload),
-		ContentType:     aws.String(contentType),
-		ContentEncoding: contentEncoding,
+		Bucket:            aws.String(bucket),
+		Key:               aws.String(file),
+		Body:              bytes.NewReader(payload),
+		ContentType:       aws.String(contentType),
+		ContentEncoding:   contentEncoding,
+		ChecksumAlgorithm: types.ChecksumAlgorithmSha256,
 	}
 	return input, nil
 }
@@ -124,11 +125,12 @@ func (s *S3StorageClient) WriteRawObject(ctx context.Context, bucket string, fil
 		contentEncoding = aws.String("br")
 	}
 	out, err := s.client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket:          aws.String(bucket),
-		Key:             aws.String(file),
-		Body:            bytes.NewReader(data),
-		ContentType:     aws.String(contentType),
-		ContentEncoding: contentEncoding,
+		Bucket:            aws.String(bucket),
+		Key:               aws.String(file),
+		Body:              bytes.NewReader(data),
+		ContentType:       aws.String(contentType),
+		ContentEncoding:   contentEncoding,
+		ChecksumAlgorithm: types.ChecksumAlgorithmSha256,
 	})
 	if err != nil {
 		return "", err

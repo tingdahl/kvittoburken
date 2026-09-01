@@ -1,9 +1,10 @@
-import { HTTP_EVENT_CLICK } from "./common.js";
+import { CONTENT_TYPE_OCTET_STREAM, HEADER_CONTENT_TYPE, HTTP_EVENT_CLICK, HTTP_METHOD_PUT } from "./common.js";
 
 /**
  * Helper function to perform a two-step fetch:
  * 1. Request a JSON payload from the API that contains a signed URL (`url` field).
  * 2. Fetch the actual file data from that signed URL (without forwarding headers like Authorization).
+ * 3. Transparently validates response SHA-256 checksum if returned by storage.
  * 
  * @param apiUrl The API endpoint that returns the signed URL JSON
  * @param init Optional RequestInit options (e.g. headers) for the first API call
@@ -27,7 +28,86 @@ export async function fetchSignedUrlData(apiUrl: string, init?: RequestInit): Pr
         throw err;
     }
 
-    return await fileResponse.arrayBuffer();
+    const buffer = await fileResponse.arrayBuffer();
+
+    // Verify SHA-256 checksum if exposed by storage response headers
+    const expectedSha256 = fileResponse.headers.get('x-amz-checksum-sha256');
+    if (expectedSha256 && typeof crypto !== 'undefined' && crypto.subtle) {
+        const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+        const hashBytes = new Uint8Array(hashBuffer);
+        let binary = '';
+        for (let i = 0; i < hashBytes.length; i++) {
+            binary += String.fromCharCode(hashBytes[i]);
+        }
+        const calculatedSha256 = btoa(binary);
+        if (calculatedSha256 !== expectedSha256) {
+            throw new Error('Downloaded file checksum mismatch: data corruption detected');
+        }
+    }
+
+    return buffer;
+}
+
+/**
+ * Uploads data directly to a presigned S3 PUT URL, computing and attaching
+ * an SHA-256 checksum header transparently.
+ *
+ * @param uploadUrl Presigned PUT URL
+ * @param data File, Blob, ArrayBuffer, or Uint8Array to upload
+ * @param contentType Optional Content-Type header
+ */
+export async function uploadToSignedUrl(
+    uploadUrl: string,
+    data: Blob | ArrayBuffer | Uint8Array,
+    contentType?: string
+): Promise<Response> {
+    let arrayBuffer: ArrayBuffer;
+    let bodyData: BodyInit;
+
+    if (data instanceof ArrayBuffer) {
+        arrayBuffer = data;
+        bodyData = data;
+    } else if (ArrayBuffer.isView(data)) {
+        arrayBuffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+        bodyData = data as unknown as BodyInit;
+    } else {
+        arrayBuffer = await (data as Blob).arrayBuffer();
+        bodyData = data;
+    }
+
+    const headers: Record<string, string> = {};
+    if (contentType) {
+        headers[HEADER_CONTENT_TYPE] = contentType;
+    }
+
+    // Transparently compute SHA-256 checksum if Web Cryptography API is available
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+        try {
+            const hashBuffer = await crypto.subtle.digest('SHA-256', arrayBuffer);
+            const hashBytes = new Uint8Array(hashBuffer);
+            let binary = '';
+            for (let i = 0; i < hashBytes.length; i++) {
+                binary += String.fromCharCode(hashBytes[i]);
+            }
+            headers['x-amz-checksum-sha256'] = btoa(binary);
+        } catch (e) {
+            console.warn('Could not compute upload checksum:', e);
+        }
+    }
+
+    const response = await fetch(uploadUrl, {
+        method: HTTP_METHOD_PUT,
+        headers,
+        body: bodyData,
+    });
+
+    if (!response.ok) {
+        const err: any = new Error(`Direct upload to storage failed: ${response.statusText}`);
+        err.status = response.status;
+        throw err;
+    }
+
+    return response;
 }
 
 export function dateStringFromDateNumber(date: number): string {

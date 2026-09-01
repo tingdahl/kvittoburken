@@ -1,0 +1,97 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { uploadToSignedUrl, fetchSignedUrlData, dateStringFromDateNumber, getCurrencyString } from "./utils.js";
+
+describe("utils - date & currency formatting", () => {
+    it("formats date numbers correctly", () => {
+        expect(dateStringFromDateNumber(20260901)).toBe("2026-09-01");
+        expect(dateStringFromDateNumber(20261231)).toBe("2026-12-31");
+    });
+
+    it("formats currency correctly", () => {
+        const str = getCurrencyString(15050);
+        expect(str).toContain("150,50");
+        expect(str).toContain("kr");
+    });
+});
+
+describe("utils - uploadToSignedUrl & fetchSignedUrlData with checksums", () => {
+    beforeEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("computes SHA-256 and includes x-amz-checksum-sha256 header on upload", async () => {
+        let sentHeaders: Record<string, string> = {};
+        let sentMethod = "";
+
+        global.fetch = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+            sentMethod = init?.method || "";
+            sentHeaders = init?.headers as Record<string, string>;
+            return new Response(null, { status: 200, statusText: "OK" });
+        });
+
+        const data = new TextEncoder().encode("Hello, Checksum World!");
+        await uploadToSignedUrl("https://storage.example.com/upload-url", data, "text/plain");
+
+        expect(sentMethod).toBe("PUT");
+        expect(sentHeaders["Content-Type"]).toBe("text/plain");
+        expect(sentHeaders["x-amz-checksum-sha256"]).toBeDefined();
+        expect(typeof sentHeaders["x-amz-checksum-sha256"]).toBe("string");
+        expect(sentHeaders["x-amz-checksum-sha256"].length).toBeGreaterThan(10);
+    });
+
+    it("validates SHA-256 checksum on fetchSignedUrlData if header is provided", async () => {
+        const payload = new TextEncoder().encode("Secure receipt content");
+        const hashBuffer = await crypto.subtle.digest("SHA-256", payload);
+        const hashBytes = new Uint8Array(hashBuffer);
+        let binary = "";
+        for (let i = 0; i < hashBytes.length; i++) {
+            binary += String.fromCharCode(hashBytes[i]);
+        }
+        const validSha256 = btoa(binary);
+
+        global.fetch = vi.fn().mockImplementation(async (url: string) => {
+            if (url === "/api/v1/get-url") {
+                return new Response(JSON.stringify({ url: "https://storage.example.com/download-url" }), {
+                    status: 200,
+                    headers: { "Content-Type": "application/json" }
+                });
+            }
+            if (url === "https://storage.example.com/download-url") {
+                return new Response(payload as unknown as BodyInit, {
+                    status: 200,
+                    headers: {
+                        "x-amz-checksum-sha256": validSha256
+                    }
+                });
+            }
+            return new Response(null, { status: 404 });
+        });
+
+        const buffer = await fetchSignedUrlData("/api/v1/get-url");
+        expect(Array.from(new Uint8Array(buffer))).toEqual(Array.from(payload));
+    });
+
+    it("throws error if downloaded SHA-256 checksum mismatches", async () => {
+        const payload = new TextEncoder().encode("Corrupted content");
+
+        global.fetch = vi.fn().mockImplementation(async (url: string) => {
+            if (url === "/api/v1/get-url") {
+                return new Response(JSON.stringify({ url: "https://storage.example.com/download-url" }), {
+                    status: 200,
+                    headers: { "Content-Type": "application/json" }
+                });
+            }
+            if (url === "https://storage.example.com/download-url") {
+                return new Response(payload as unknown as BodyInit, {
+                    status: 200,
+                    headers: {
+                        "x-amz-checksum-sha256": "invalid-tampered-checksum=="
+                    }
+                });
+            }
+            return new Response(null, { status: 404 });
+        });
+
+        await expect(fetchSignedUrlData("/api/v1/get-url")).rejects.toThrow(/checksum mismatch/);
+    });
+});

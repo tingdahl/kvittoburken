@@ -14,6 +14,7 @@ import (
 	"bokforing/observability"
 	"bokforing/publicclouds"
 	"bokforing/secrets"
+	"bokforing/siteadmin"
 	"bokforing/storage"
 	"bokforing/users"
 )
@@ -70,6 +71,7 @@ func main() {
 	users.Init()
 	files.Init()
 	banking.Init()
+	siteadmin.Init()
 
 	port := os.Getenv(EnvPort)
 	if port == "" {

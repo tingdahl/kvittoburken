@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 
 	"bokforing/accounting"
 	"bokforing/common"
+	"bokforing/storage"
 	"bokforing/users"
 
 	"google.golang.org/protobuf/proto"
@@ -35,6 +37,33 @@ func ReadLimitedBody(w http.ResponseWriter, r *http.Request, maxBytes int64) ([]
 		return nil, err
 	}
 	return body, nil
+}
+
+// DefaultSignedUrlValiditySeconds is the standard link validity duration (60 seconds).
+const DefaultSignedUrlValiditySeconds = 60
+
+// WriteSignedUrlResponse writes a JSON response with a signed storage download link {"url": "..."} valid for validitySeconds (or DefaultSignedUrlValiditySeconds if <= 0).
+func WriteSignedUrlResponse(w http.ResponseWriter, r *http.Request, objectName string, validitySeconds int) {
+	if validitySeconds <= 0 {
+		validitySeconds = DefaultSignedUrlValiditySeconds
+	}
+
+	client, err := storage.NewStorageClient()
+	if err != nil {
+		slog.Error("Failed to initialize storage client for signed URL", "error", err)
+		http.Error(w, "Storage unavailable", http.StatusInternalServerError)
+		return
+	}
+
+	url, err := client.GetObjectLink(r.Context(), storage.BucketName, objectName, validitySeconds, "")
+	if err != nil {
+		slog.Error("Failed to generate signed download link", "error", err, "object", objectName)
+		http.Error(w, "Failed to get download link", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
+	_ = json.NewEncoder(w).Encode(map[string]string{"url": url})
 }
 
 // WriteValidationError writes a protobuf-encoded ApiError response with HTTP 422.

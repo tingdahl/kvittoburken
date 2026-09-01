@@ -24,6 +24,7 @@ const (
 	ModuleFiles      AuditModule = "FILES"
 	ModuleUsers      AuditModule = "USERS"
 	ModuleCompany    AuditModule = "COMPANY"
+	ModuleSiteAdmin  AuditModule = "SITEADMIN"
 )
 
 type AuditEntry struct {

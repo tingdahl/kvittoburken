@@ -1,5 +1,6 @@
 import { FilesManager } from "./files_manager.js";
 import { I18n } from "../../core/i18n.js";
+import { CLASS_HIDDEN } from "../../core/common.js";
 import { thumbnailToDataUrl } from "./thumbnail_utils.js";
 
 function formatFileSize(bytes?: number | any): string {
@@ -28,11 +29,11 @@ export async function showUnassignedFilesModal(
             <p>${I18n.t('INITIALIZING')}</p>
         </div>
     `;
-    modal.classList.remove('hidden');
+    modal.classList.remove(CLASS_HIDDEN);
     modal.style.display = 'flex';
 
     const closeModal = () => {
-        modal.classList.add('hidden');
+        modal.classList.add(CLASS_HIDDEN);
         modal.style.display = 'none';
         modalBody.innerHTML = '';
         if (closeBtn) closeBtn.onclick = null;

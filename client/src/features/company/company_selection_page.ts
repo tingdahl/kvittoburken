@@ -1,7 +1,7 @@
 import { PanelHandler } from "../../core/pagemanager.js";
 import { companies } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
-import { CompanyManager } from "./company_manager.js";
+import { CompanyManager, isCompanyDeleted } from "./company_manager.js";
 import { HTTP_EVENT_CLICK } from "../../core/common.js";
 import { showConfirmationDialog } from "../../core/utils.js";
 
@@ -61,7 +61,7 @@ export class CompanySelectionPage extends PanelHandler {
             if (dropdown) {
                 const currentCompanyId: string | null = this.companyManager.getCompanyId();
                 companiesList.forEach(company => {
-                    const isDeleted = Boolean(company.deletedAtUnixMs && Number(company.deletedAtUnixMs) !== 0);
+                    const isDeleted = isCompanyDeleted(company);
                     const option = document.createElement('option');
                     option.value = company.id != null ? String(company.id) : '';
                     const deletedBadge = isDeleted ? ` ${I18n.t('COMPANY_DELETED_BADGE', undefined, '(borttaget)')}` : '';
@@ -95,7 +95,7 @@ export class CompanySelectionPage extends PanelHandler {
         try {
             const companiesList = await this.companyManager.getCompanies(false);
             const targetCompany = companiesList.find(c => String(c.id) === selectedCompanyId);
-            const isDeleted = Boolean(targetCompany?.deletedAtUnixMs && Number(targetCompany.deletedAtUnixMs) !== 0);
+            const isDeleted = isCompanyDeleted(targetCompany);
 
             if (isDeleted) {
                 const companyName = targetCompany?.name || '';

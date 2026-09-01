@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"log/slog"
 	"net/http"
 	"path"
@@ -56,15 +55,7 @@ func handleGetFilesCatalog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	url, err := storageClient.GetObjectLink(ctx, storage.BucketName, objectName, 60, "")
-	if err != nil {
-		slog.Error("Failed to generate files catalog link", "error", err, "object", objectName)
-		http.Error(w, "Failed to get file link", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
-	_ = json.NewEncoder(w).Encode(map[string]string{"url": url})
+	WriteSignedUrlResponse(w, r, objectName, DefaultSignedUrlValiditySeconds)
 }
 
 // MaxFileUploadSizeBytes is the maximum permitted file upload size (50 MB).
@@ -248,29 +239,12 @@ func handleGetFileDownloadLink(w http.ResponseWriter, r *http.Request) {
 	if !permitted {
 		return
 	}
-	ctx := r.Context()
 	fileId, ok := GetFileID(w, r)
 	if !ok {
 		return
 	}
 
-	storageClient, err := storage.NewStorageClient()
-	if err != nil {
-		slog.Error("Failed to initialize storage client", "error", err)
-		http.Error(w, "Storage unavailable", http.StatusInternalServerError)
-		return
-	}
-
-	rawObjectName := files.FileRawObjectName(compid, fileId)
-	downloadUrl, err := storageClient.GetObjectLink(ctx, storage.BucketName, rawObjectName, 60, "")
-	if err != nil {
-		slog.Error("Failed to generate download link", "error", err, "object", rawObjectName)
-		http.Error(w, "Failed to get download link", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
-	_ = json.NewEncoder(w).Encode(map[string]string{"url": downloadUrl})
+	WriteSignedUrlResponse(w, r, files.FileRawObjectName(compid, fileId), DefaultSignedUrlValiditySeconds)
 }
 
 func handleDeleteFile(w http.ResponseWriter, r *http.Request) {

@@ -7,7 +7,7 @@ import { BankStatementInterpreter, matchBankAccount, ParsedBankStatement } from 
 import { thumbnailToDataUrl } from "./thumbnail_utils.js";
 import { showConfirmationDialog, dateStringFromDateNumber, getCurrencyString } from "../../core/utils.js";
 import { files } from "../../proto/compiled_proto.js";
-import { HTTP_EVENT_CLICK } from "../../core/common.js";
+import { HTTP_EVENT_CLICK, CLASS_HIDDEN, CLASS_DRAGOVER, CLASS_SELECTED } from "../../core/common.js";
 
 /**
  * Inbox Page with Two Subsections:
@@ -178,19 +178,19 @@ export class InboxPage extends PanelHandler {
         dropzone.addEventListener('dragover', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            dropzone.classList.add('dragover');
+            dropzone.classList.add(CLASS_DRAGOVER);
         });
 
         dropzone.addEventListener('dragleave', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            dropzone.classList.remove('dragover');
+            dropzone.classList.remove(CLASS_DRAGOVER);
         });
 
         dropzone.addEventListener('drop', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            dropzone.classList.remove('dragover');
+            dropzone.classList.remove(CLASS_DRAGOVER);
             const dragEvent = e as DragEvent;
             if (dragEvent.dataTransfer?.files) {
                 handleFiles(dragEvent.dataTransfer.files);
@@ -213,7 +213,7 @@ export class InboxPage extends PanelHandler {
         let pendingStatement: ParsedBankStatement | null = null;
 
         const hideModal = () => {
-            if (modal) modal.classList.add('hidden');
+            if (modal) modal.classList.add(CLASS_HIDDEN);
             pendingStatement = null;
         };
 
@@ -335,7 +335,7 @@ export class InboxPage extends PanelHandler {
                             const accNum = acc.accountNumber || acc.iban || '';
                             return `<option value="${acc.accountId}">${name} ${accNum ? `(${accNum})` : ''}</option>`;
                         }).join('');
-                        modal.classList.remove('hidden');
+                        modal.classList.remove(CLASS_HIDDEN);
                     }
                 }
             } catch (err: any) {
@@ -358,10 +358,10 @@ export class InboxPage extends PanelHandler {
 
         if (deleteSelectedBtn) {
             if (selectedCount > 0) {
-                deleteSelectedBtn.classList.remove('hidden');
+                deleteSelectedBtn.classList.remove(CLASS_HIDDEN);
                 deleteSelectedBtn.innerHTML = `<span>🗑️</span> ${I18n.t('DELETE_SELECTED')} (${selectedCount})`;
             } else {
-                deleteSelectedBtn.classList.add('hidden');
+                deleteSelectedBtn.classList.add(CLASS_HIDDEN);
             }
         }
 
@@ -582,12 +582,12 @@ export class InboxPage extends PanelHandler {
                             if (accountId && txId) {
                                 this.selectedBankTxKeys.add(`${accountId}:${txId}`);
                             }
-                            cb.closest('tr')?.classList.add('selected');
+                            cb.closest('tr')?.classList.add(CLASS_SELECTED);
                         });
                     } else {
                         rowCheckboxes.forEach(cb => {
                             cb.checked = false;
-                            cb.closest('tr')?.classList.remove('selected');
+                            cb.closest('tr')?.classList.remove(CLASS_SELECTED);
                         });
                         this.selectedBankTxKeys.clear();
                     }
@@ -606,10 +606,10 @@ export class InboxPage extends PanelHandler {
 
                     if (cb.checked) {
                         this.selectedBankTxKeys.add(key);
-                        row?.classList.add('selected');
+                        row?.classList.add(CLASS_SELECTED);
                     } else {
                         this.selectedBankTxKeys.delete(key);
-                        row?.classList.remove('selected');
+                        row?.classList.remove(CLASS_SELECTED);
                     }
 
                     this.updateSelectedBankTxUI();

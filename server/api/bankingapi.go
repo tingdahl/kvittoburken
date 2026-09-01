@@ -93,15 +93,7 @@ func handleGetBankingCatalog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	url, err := storageClient.GetObjectLink(ctx, storage.BucketName, objectName, 60, "")
-	if err != nil {
-		slog.Error("Failed to get banking catalog link", "error", err)
-		http.Error(w, "Failed to get download link", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
-	_ = json.NewEncoder(w).Encode(map[string]string{"url": url})
+	WriteSignedUrlResponse(w, r, objectName, DefaultSignedUrlValiditySeconds)
 }
 
 func handleCreateBankAccount(w http.ResponseWriter, r *http.Request) {

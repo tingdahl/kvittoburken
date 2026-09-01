@@ -16,6 +16,9 @@ const (
 
 	HealthStatusOK  = "OK"
 	HealthStatusNOK = "NOK"
+
+	// SiteAdminCompanyID is the special company ID representing root/global site admin privileges across all companies.
+	SiteAdminCompanyID int64 = 1
 )
 
 var (
@@ -70,4 +73,23 @@ func GetDateNumber(year int32, month int32, day int32) int32 {
 
 func GetDateNumberFromTime(date time.Time) int32 {
 	return GetDateNumber(int32(date.Year()), int32(date.Month()), int32(date.Day()))
+}
+
+// TimeFromDateNumber parses YYYYMMDD into time.Time at midnight.
+func TimeFromDateNumber(dateNumber int32) time.Time {
+	year := int(dateNumber / 10000)
+	month := time.Month((dateNumber % 10000) / 100)
+	day := int(dateNumber % 100)
+	loc := DefaultLocation
+	if loc == nil {
+		loc = time.UTC
+	}
+	return time.Date(year, month, day, 0, 0, 0, 0, loc)
+}
+
+// AddDaysToDateNumber adds the specified number of days to a YYYYMMDD date integer.
+func AddDaysToDateNumber(dateNumber int32, days int) int32 {
+	t := TimeFromDateNumber(dateNumber)
+	t = t.AddDate(0, 0, days)
+	return GetDateNumberFromTime(t)
 }

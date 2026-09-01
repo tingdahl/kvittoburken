@@ -337,3 +337,55 @@ func TestFilesClient_OnAccountingTransactionHooks(t *testing.T) {
 		t.Errorf("Expected file1 to become unassigned on delete, got %+v", f1Deleted.Reference)
 	}
 }
+
+func TestFilesClientForPrefix(t *testing.T) {
+	storage.BucketName = "test-bucket"
+	mockStore := newMockFilesStorage()
+	storage.SetStorageConstructor(func() (storage.StorageClient, error) {
+		return mockStore, nil
+	})
+
+	ctx := context.Background()
+	prefix := "siteadmin/receipts"
+
+	client, err := CreateFilesClientForPrefix(ctx, prefix)
+	if err != nil {
+		t.Fatalf("CreateFilesClientForPrefix failed: %v", err)
+	}
+
+	if client.Prefix() != prefix {
+		t.Errorf("Expected Prefix() to be %s, got %s", prefix, client.Prefix())
+	}
+	if client.ObjectName != "siteadmin/receipts/files.v1.pb.br" {
+		t.Errorf("Expected ObjectName to be siteadmin/receipts/files.v1.pb.br, got %s", client.ObjectName)
+	}
+
+	userId := []byte("admin-1")
+	fileMeta, err := client.AddFile(ctx, &FileMetadataProto{
+		Name:      "invoice-101.pdf",
+		SizeBytes: 1024,
+	}, userId)
+	if err != nil {
+		t.Fatalf("AddFile failed: %v", err)
+	}
+
+	if fileMeta.FileId != 1 {
+		t.Errorf("Expected FileId 1, got %d", fileMeta.FileId)
+	}
+
+	pdfContent := []byte("%PDF-1.4 test receipt content")
+	err = client.WriteFileContent(ctx, fileMeta.FileId, pdfContent)
+	if err != nil {
+		t.Fatalf("WriteFileContent failed: %v", err)
+	}
+
+	readBytes, err := client.ReadFileContent(ctx, fileMeta.FileId)
+	if err != nil {
+		t.Fatalf("ReadFileContent failed: %v", err)
+	}
+
+	if string(readBytes) != string(pdfContent) {
+		t.Errorf("Read content mismatch: got %s, expected %s", string(readBytes), string(pdfContent))
+	}
+}
+

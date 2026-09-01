@@ -26,8 +26,8 @@ message CompanyProtoRow {
     int64 created_at_unix_ms = 8;
     int64 updated_at_unix_ms = 9;
     string vat_id = 10;
-    int64 deleted_at_unix_ms = 11;
-    string currency = 12;
+    string currency = 11;
+    int32 delete_on_dateid = 12;
 }
 
 message CompaniesProto {

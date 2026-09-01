@@ -1,7 +1,7 @@
 import { PanelHandler } from "../../core/pagemanager.js";
 import { I18n } from "../../core/i18n.js";
 import { CompanyManager, AuditEntry } from "./company_manager.js";
-import { HTTP_EVENT_CLICK } from "../../core/common.js";
+import { HTTP_EVENT_CLICK, CLASS_ACTIVE } from "../../core/common.js";
 
 export class AuditPage extends PanelHandler {
     private companyManager: CompanyManager;
@@ -63,14 +63,14 @@ export class AuditPage extends PanelHandler {
                 <div class="audit-controls-right">
                     <!-- Functional vs Technical Mode Slider -->
                     <div class="audit-mode-slider-container">
-                        <span class="mode-label ${!this.isTechnicalMode ? 'active' : ''}" id="mode-functional-label">
+                        <span class="mode-label ${!this.isTechnicalMode ? CLASS_ACTIVE : ''}" id="mode-functional-label">
                             👤 ${I18n.t('AUDIT_FUNCTIONAL_MODE')}
                         </span>
                         <label class="switch audit-switch" title="Växla mellan funktionellt och tekniskt läge">
                             <input type="checkbox" id="audit-mode-slider" ${this.isTechnicalMode ? 'checked' : ''}>
                             <span class="slider round"></span>
                         </label>
-                        <span class="mode-label ${this.isTechnicalMode ? 'active' : ''}" id="mode-technical-label">
+                        <span class="mode-label ${this.isTechnicalMode ? CLASS_ACTIVE : ''}" id="mode-technical-label">
                             ⚙️ ${I18n.t('AUDIT_TECHNICAL_MODE')}
                         </span>
                     </div>
@@ -79,22 +79,22 @@ export class AuditPage extends PanelHandler {
 
             <!-- Module Filter Pills -->
             <div class="audit-module-pills" id="audit-module-pills">
-                <button type="button" class="audit-pill ${this.selectedModule === 'ALL' ? 'active' : ''}" data-module="ALL">
+                <button type="button" class="audit-pill ${this.selectedModule === 'ALL' ? CLASS_ACTIVE : ''}" data-module="ALL">
                     ${I18n.t('ALL_MODULES')}
                 </button>
-                <button type="button" class="audit-pill ${this.selectedModule === 'ACCOUNTING' ? 'active' : ''}" data-module="ACCOUNTING">
+                <button type="button" class="audit-pill ${this.selectedModule === 'ACCOUNTING' ? CLASS_ACTIVE : ''}" data-module="ACCOUNTING">
                     <span class="module-dot module-dot-accounting"></span> ${I18n.t('MODULE_ACCOUNTING')}
                 </button>
-                <button type="button" class="audit-pill ${this.selectedModule === 'BANKING' ? 'active' : ''}" data-module="BANKING">
+                <button type="button" class="audit-pill ${this.selectedModule === 'BANKING' ? CLASS_ACTIVE : ''}" data-module="BANKING">
                     <span class="module-dot module-dot-banking"></span> ${I18n.t('MODULE_BANKING')}
                 </button>
-                <button type="button" class="audit-pill ${this.selectedModule === 'FILES' ? 'active' : ''}" data-module="FILES">
+                <button type="button" class="audit-pill ${this.selectedModule === 'FILES' ? CLASS_ACTIVE : ''}" data-module="FILES">
                     <span class="module-dot module-dot-files"></span> ${I18n.t('MODULE_FILES')}
                 </button>
-                <button type="button" class="audit-pill ${this.selectedModule === 'COMPANY' ? 'active' : ''}" data-module="COMPANY">
+                <button type="button" class="audit-pill ${this.selectedModule === 'COMPANY' ? CLASS_ACTIVE : ''}" data-module="COMPANY">
                     <span class="module-dot module-dot-company"></span> ${I18n.t('MODULE_COMPANY')}
                 </button>
-                <button type="button" class="audit-pill ${this.selectedModule === 'USERS' ? 'active' : ''}" data-module="USERS">
+                <button type="button" class="audit-pill ${this.selectedModule === 'USERS' ? CLASS_ACTIVE : ''}" data-module="USERS">
                     <span class="module-dot module-dot-users"></span> ${I18n.t('MODULE_USERS')}
                 </button>
             </div>
@@ -171,8 +171,8 @@ export class AuditPage extends PanelHandler {
                 pill.addEventListener(HTTP_EVENT_CLICK, () => {
                     const mod = pill.getAttribute('data-module') || 'ALL';
                     this.selectedModule = mod;
-                    pillsContainer.querySelectorAll('.audit-pill').forEach(p => p.classList.remove('active'));
-                    pill.classList.add('active');
+                    pillsContainer.querySelectorAll('.audit-pill').forEach(p => p.classList.remove(CLASS_ACTIVE));
+                    pill.classList.add(CLASS_ACTIVE);
                     this.renderEntries();
                 });
             });
@@ -183,8 +183,8 @@ export class AuditPage extends PanelHandler {
         const funcLabel = this.panelElement?.querySelector('#mode-functional-label');
         const techLabel = this.panelElement?.querySelector('#mode-technical-label');
         if (funcLabel && techLabel) {
-            funcLabel.classList.toggle('active', !this.isTechnicalMode);
-            techLabel.classList.toggle('active', this.isTechnicalMode);
+            funcLabel.classList.toggle(CLASS_ACTIVE, !this.isTechnicalMode);
+            techLabel.classList.toggle(CLASS_ACTIVE, this.isTechnicalMode);
         }
     }
 

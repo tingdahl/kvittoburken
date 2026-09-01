@@ -8,7 +8,7 @@ import { TransactionEditor } from "./transaction_editor/transaction_editor.js";
 import { thumbnailToDataUrl } from "../files/thumbnail_utils.js";
 import { showUnassignedFilesModal } from "../files/unassigned_files_modal.js";
 import { showAttachBankTransactionsModal } from "../banking/attach_bank_transactions_modal.js";
-import { HTTP_EVENT_CLICK } from "../../core/common.js";
+import { HTTP_EVENT_CLICK, CLASS_EXPANDED, CLASS_DRAGOVER } from "../../core/common.js";
 import { SieHandler } from "./sie.js";
 import { ExportDocumentsModal } from "./export_documents_modal.js";
 
@@ -236,7 +236,7 @@ export class TransactionPage extends PanelHandler {
                 this.activeEditor = null;
             }
             nextRow.remove();
-            row.classList.remove('expanded');
+            row.classList.remove(CLASS_EXPANDED);
             return;
         }
 
@@ -247,11 +247,11 @@ export class TransactionPage extends PanelHandler {
         }
         const expandedRows = this.transactionsTableBody.querySelectorAll('.transaction-detail-row');
         expandedRows.forEach(r => r.remove());
-        const rowElements = this.transactionsTableBody.querySelectorAll('.transaction-row.expanded');
-        rowElements.forEach(r => r.classList.remove('expanded'));
+        const rowElements = this.transactionsTableBody.querySelectorAll(`.transaction-row.${CLASS_EXPANDED}`);
+        rowElements.forEach(r => r.classList.remove(CLASS_EXPANDED));
 
         // Insert new detail row directly below the clicked row
-        row.classList.add('expanded');
+        row.classList.add(CLASS_EXPANDED);
         const detailRow = this.transactionsTableBody.insertRow(row.rowIndex);
         detailRow.classList.add('transaction-detail-row');
 
@@ -684,19 +684,19 @@ export class TransactionPage extends PanelHandler {
                         uploadBox.addEventListener('dragover', (e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            uploadBox.classList.add('dragover');
+                            uploadBox.classList.add(CLASS_DRAGOVER);
                         });
 
                         uploadBox.addEventListener('dragleave', (e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            uploadBox.classList.remove('dragover');
+                            uploadBox.classList.remove(CLASS_DRAGOVER);
                         });
 
                         uploadBox.addEventListener('drop', (e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            uploadBox.classList.remove('dragover');
+                            uploadBox.classList.remove(CLASS_DRAGOVER);
                             if (e.dataTransfer?.files) {
                                 handleFiles(e.dataTransfer.files);
                             }

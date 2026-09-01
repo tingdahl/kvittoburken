@@ -65,6 +65,7 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry) {
 	api.HandleBankingRoutes(mainMux, jwtAuth)
 	api.HandleFilesRoutes(mainMux, jwtAuth)
 	api.HandleUserRoutes(mainMux, jwtAuth)
+	api.HandleSiteAdminRoutes(mainMux, jwtAuth)
 	api.HandleCronRoutes(mainMux)
 	api.HandleHealthRoutes(mainMux)
 

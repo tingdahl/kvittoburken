@@ -15,9 +15,11 @@ import (
 	"bokforing/accounting"
 	"bokforing/audit"
 	"bokforing/banking"
+	"bokforing/common"
 	"bokforing/docstore"
 	"bokforing/files"
 	"bokforing/i18n"
+	"bokforing/siteadmin"
 	"bokforing/storage"
 
 	"google.golang.org/protobuf/proto"
@@ -85,7 +87,12 @@ func (c *CompanyClient) GetCurrency() string {
 
 // IsWritable returns true if the company is in an active, non-migrating, non-deleted state.
 func (c *CompanyClient) IsWritable() bool {
-	return c.Data.Status == CompanyProtoRow_COMPANY_STATUS_ACTIVE && c.Data.DeletedAtUnixMs == 0
+	return c.Data.Status == CompanyProtoRow_COMPANY_STATUS_ACTIVE && !c.IsDeleted()
+}
+
+// IsDeleted returns true if the company is marked for deletion (DeleteOnDateid > 0).
+func (c *CompanyClient) IsDeleted() bool {
+	return c.Data.DeleteOnDateid > 0
 }
 
 // IsMigrating returns true if the company is currently undergoing migration.
@@ -139,18 +146,23 @@ func GetCompanyByString(idStr string) *CompanyClient {
 	return GetCompanyClientByString(idStr)
 }
 
-// generateRandomCompanyID generates a cryptographically secure random positive int64 within JavaScript MAX_SAFE_INTEGER.
+// generateRandomCompanyID generates a cryptographically secure random positive int64 within JavaScript MAX_SAFE_INTEGER,
+// guaranteeing it will never collide with the reserved common.SiteAdminCompanyID.
 func generateRandomCompanyID() (int64, error) {
-	var b [8]byte
-	if _, err := crand.Read(b[:]); err != nil {
-		return 0, err
+	for {
+		var b [8]byte
+		if _, err := crand.Read(b[:]); err != nil {
+			return 0, err
+		}
+		// Mask to 50 bits (max ~1,125,899,906,842,623, well within JS Number.MAX_SAFE_INTEGER = 9,007,199,254,740,991)
+		val := int64(binary.BigEndian.Uint64(b[:]) & 0x0003ffffffffffff)
+		if val < 100000 {
+			val += 100000
+		}
+		if val != common.SiteAdminCompanyID {
+			return val, nil
+		}
 	}
-	// Mask to 50 bits (max ~1,125,899,906,842,623, well within JS Number.MAX_SAFE_INTEGER = 9,007,199,254,740,991)
-	val := int64(binary.BigEndian.Uint64(b[:]) & 0x0003ffffffffffff)
-	if val < 100000 {
-		val += 100000
-	}
-	return val, nil
 }
 
 // CreateCompany creates a new company in storage with a random positive int64 ID, retrying on collision.
@@ -199,10 +211,25 @@ func CreateCompany(ctx context.Context, name string, legalId string, companyType
 }
 
 func SoftDeleteCompany(ctx context.Context, id int64) error {
+	graceDays := int(siteadmin.GetSiteAdminClient().GetCompanyDeletionGraceDays())
 	comp := GetCompanyClient(id)
+	var deleteOnDateID int32
 	err := comp.Update(ctx, func(msg proto.Message) error {
 		data := msg.(*CompanyProtoRow)
-		data.DeletedAtUnixMs = time.Now().UnixMilli()
+		now := time.Now()
+
+		softDeletedDate := common.GetDateNumberFromTime(now)
+		baseDate := softDeletedDate
+
+		adminSettings := siteadmin.GetSiteAdminClient().GetCompanyAdminSettings(id)
+		if adminSettings != nil && adminSettings.PaidUntilDateid > 0 {
+			if adminSettings.PaidUntilDateid < baseDate {
+				baseDate = adminSettings.PaidUntilDateid
+			}
+		}
+
+		data.DeleteOnDateid = common.AddDaysToDateNumber(baseDate, graceDays)
+		deleteOnDateID = data.DeleteOnDateid
 		return nil
 	})
 	if err != nil {
@@ -215,6 +242,7 @@ func SoftDeleteCompany(ctx context.Context, id int64) error {
 		HumanSummary: i18n.T(i18n.MsgAuditCompanyDelete, id),
 		TechnicalDetails: map[string]string{
 			"deleted_company_id": strconv.FormatInt(id, 10),
+			"delete_on_dateid":   strconv.Itoa(int(deleteOnDateID)),
 		},
 	})
 
@@ -225,7 +253,7 @@ func UndeleteCompany(ctx context.Context, id int64) error {
 	comp := GetCompanyClient(id)
 	err := comp.Update(ctx, func(msg proto.Message) error {
 		data := msg.(*CompanyProtoRow)
-		data.DeletedAtUnixMs = 0
+		data.DeleteOnDateid = 0
 		return nil
 	})
 	if err != nil {
@@ -283,7 +311,7 @@ func ListCompanies(ctx context.Context, includeSoftDeleted bool) ([]*CompanyProt
 
 		comp := GetCompanyClient(id)
 		if err := comp.UpdateFromStorage(); err == nil {
-			if !includeSoftDeleted && comp.Data.DeletedAtUnixMs != 0 {
+			if !includeSoftDeleted && comp.Data.DeleteOnDateid != 0 {
 				continue
 			}
 			result = append(result, &comp.Data)

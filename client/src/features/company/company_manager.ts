@@ -19,6 +19,13 @@ import { BankingManager } from "../banking/banking_manager.js";
 
 const LAST_COMPANY_ID_KEY = 'kvittoburken_last_company_id';
 
+/**
+ * Returns true if the company is marked for deletion (deleteOnDateid > 0).
+ */
+export function isCompanyDeleted(company: companies.ICompanyProtoRow | null | undefined): boolean {
+    return Boolean(company?.deleteOnDateid && Number(company.deleteOnDateid) !== 0);
+}
+
 export class CompanyManager {
     public readonly companySummaryPanelId = 'company-summary-panel';
     public readonly settingsPanelId = 'company-settings-panel';
@@ -133,7 +140,7 @@ export class CompanyManager {
                     savedId = localStorage.getItem(LAST_COMPANY_ID_KEY);
                 } catch { }
 
-                const activeCompanies = this.cachedCompanies.filter(c => !c.deletedAtUnixMs || Number(c.deletedAtUnixMs) === 0);
+                const activeCompanies = this.cachedCompanies.filter(c => !isCompanyDeleted(c));
                 const foundSaved = savedId ? activeCompanies.find(company => String(company.id) === savedId) : null;
                 const selectedCompany = foundSaved || activeCompanies[0];
                 if (selectedCompany?.id != null) {

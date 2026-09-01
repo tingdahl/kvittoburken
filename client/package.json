@@ -7,7 +7,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build": "tsc --noEmit && node build.js",
-    "build-proto": "mkdir -p src/proto public/proto && npx -y -p protobufjs-cli pbjs -t static-module -w es6 -o src/proto/compiled_proto.js ../server/companies/companies.v1.proto ../server/users/users.v1.proto ../server/common/common.v1.proto ../server/accounting/accounting.v1.proto ../server/files/files.v1.proto ../server/banking/banking.v1.proto && npx -y -p protobufjs-cli pbts -o src/proto/compiled_proto.d.ts src/proto/compiled_proto.js && cp src/proto/compiled_proto.js public/proto/compiled_proto.js && cp src/proto/compiled_proto.d.ts public/proto/compiled_proto.d.ts"
+    "build-proto": "mkdir -p src/proto public/proto && npx -y -p protobufjs-cli pbjs -t static-module -w es6 -o src/proto/compiled_proto.js ../server/companies/companies.v1.proto ../server/users/users.v1.proto ../server/common/common.v1.proto ../server/accounting/accounting.v1.proto ../server/files/files.v1.proto ../server/banking/banking.v1.proto ../server/siteadmin/siteadmin.v1.proto && npx -y -p protobufjs-cli pbts -o src/proto/compiled_proto.d.ts src/proto/compiled_proto.js && cp src/proto/compiled_proto.js public/proto/compiled_proto.js && cp src/proto/compiled_proto.d.ts public/proto/compiled_proto.d.ts"
   },
   "keywords": [],
   "author": "",

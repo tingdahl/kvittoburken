@@ -1,4 +1,5 @@
 import { I18n } from "../../../core/i18n.js";
+import { CLASS_SELECTED, CLASS_HIGHLIGHTED } from "../../../core/common.js";
 
 export interface AccountItem {
     number: number;
@@ -162,10 +163,10 @@ export class AccountCombobox {
             const li = document.createElement('li');
             li.className = 'combobox-option';
             if (index === this.highlightedIndex) {
-                li.classList.add('highlighted');
+                li.classList.add(CLASS_HIGHLIGHTED);
             }
             if (acc.number === this.selectedNumber) {
-                li.classList.add('selected');
+                li.classList.add(CLASS_SELECTED);
             }
 
             li.innerHTML = `
@@ -199,9 +200,9 @@ export class AccountCombobox {
         if (items) {
             items.forEach((item, i) => {
                 if (i === index) {
-                    item.classList.add('highlighted');
+                    item.classList.add(CLASS_HIGHLIGHTED);
                 } else {
-                    item.classList.remove('highlighted');
+                    item.classList.remove(CLASS_HIGHLIGHTED);
                 }
             });
         }

@@ -537,8 +537,8 @@ func TestHandleDeleteAndUndeleteCompany(t *testing.T) {
 
 	comp := companies.GetCompany(compID)
 	_ = comp.UpdateFromStorage()
-	if comp.Data.DeletedAtUnixMs == 0 {
-		t.Fatalf("Expected company to be soft-deleted (deleted_at_unix_ms != 0)")
+	if comp.Data.DeleteOnDateid == 0 {
+		t.Fatalf("Expected company to be soft-deleted (delete_on_dateid != 0)")
 	}
 
 	// 2. List companies should still include the deleted company
@@ -555,8 +555,8 @@ func TestHandleDeleteAndUndeleteCompany(t *testing.T) {
 	if err := proto.Unmarshal(listRR.Body.Bytes(), &listResp); err != nil {
 		t.Fatalf("Failed to unmarshal list response: %v", err)
 	}
-	if len(listResp.Companies) != 1 || listResp.Companies[0].DeletedAtUnixMs == 0 {
-		t.Fatalf("Expected list to include soft-deleted company with deleted_at_unix_ms set, got %+v", listResp.Companies)
+	if len(listResp.Companies) != 1 || listResp.Companies[0].DeleteOnDateid == 0 {
+		t.Fatalf("Expected list to include soft-deleted company with delete_on_dateid set, got %+v", listResp.Companies)
 	}
 
 	// 3. Undelete company
@@ -570,8 +570,8 @@ func TestHandleDeleteAndUndeleteCompany(t *testing.T) {
 	}
 
 	_ = comp.UpdateFromStorage()
-	if comp.Data.DeletedAtUnixMs != 0 {
-		t.Fatalf("Expected company to be undeleted (deleted_at_unix_ms == 0), got %d", comp.Data.DeletedAtUnixMs)
+	if comp.Data.DeleteOnDateid != 0 {
+		t.Fatalf("Expected company to be undeleted (delete_on_dateid == 0), got %d", comp.Data.DeleteOnDateid)
 	}
 }
 

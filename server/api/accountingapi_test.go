@@ -17,6 +17,7 @@ import (
 	"bokforing/common"
 	"bokforing/companies"
 	"bokforing/files"
+	"bokforing/siteadmin"
 	"bokforing/storage"
 	"bokforing/users"
 
@@ -148,6 +149,7 @@ func setupAPIEnv(mockStore *mockStorageClient) {
 	mockStore.revisions["users.v1.pb"] = ""
 	companies.SetStorageClientForTest(mockStore, "test-bucket")
 	users.Init()
+	siteadmin.Init()
 }
 
 func TestHandleGetFiles(t *testing.T) {

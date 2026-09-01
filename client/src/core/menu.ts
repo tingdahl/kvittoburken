@@ -1,4 +1,4 @@
-import { HTTP_EVENT_CLICK } from "./common.js";
+import { HTTP_EVENT_CLICK, CLASS_SELECTED } from "./common.js";
 
 export type MenuItemClickedCallback = (itemId: string) => void;
 
@@ -34,7 +34,7 @@ export class MenuManager {
     public setSelectedItem(pageId: string): void {
         this.menuItems.forEach(item => {
             if (item.getAttribute('page') === pageId) {
-                item.classList.add('selected');
+                item.classList.add(CLASS_SELECTED);
 
                 // Ensure the parent category is expanded
                 const container = item.closest('.sidebar-item-container') as HTMLElement;
@@ -43,7 +43,7 @@ export class MenuManager {
                     container.style.display = 'block';
                 }
             } else {
-                item.classList.remove('selected');
+                item.classList.remove(CLASS_SELECTED);
             }
         });
     }

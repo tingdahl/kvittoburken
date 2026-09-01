@@ -4,7 +4,7 @@ import { AccountingManager } from "../accounting_manager.js";
 import { TransactionDraft } from "./transaction_draft.js";
 import { TransactionWorkflow } from "./workflows/workflow.js";
 import { ManualWorkflow } from "./workflows/manual_workflow.js";
-import { HTTP_EVENT_CLICK } from "../../../core/common.js";
+import { HTTP_EVENT_CLICK, CLASS_ACTIVE } from "../../../core/common.js";
 
 export class AddTransactionPage extends PanelHandler {
     private accountingManager: AccountingManager;
@@ -129,7 +129,7 @@ export class AddTransactionPage extends PanelHandler {
         this.workflows.forEach(wf => {
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = `workflow-tab-btn ${wf.id === this.activeWorkflow.id ? 'active' : ''}`;
+            btn.className = `workflow-tab-btn ${wf.id === this.activeWorkflow.id ? CLASS_ACTIVE : ''}`;
             btn.textContent = I18n.t(wf.titleKey);
             btn.title = I18n.t(wf.descriptionKey);
 

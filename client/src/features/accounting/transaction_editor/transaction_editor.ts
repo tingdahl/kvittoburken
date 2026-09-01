@@ -7,7 +7,7 @@ import { showAttachBankTransactionsModal } from "../../banking/attach_bank_trans
 import { thumbnailToDataUrl } from "../../files/thumbnail_utils.js";
 import { dateStringFromDateNumber, getCurrencyString } from "../../../core/utils.js";
 import { files, banking } from "../../../proto/compiled_proto.js";
-import { HTTP_EVENT_CLICK } from "../../../core/common.js";
+import { HTTP_EVENT_CLICK, CLASS_HIDDEN, CLASS_DRAGOVER } from "../../../core/common.js";
 
 function formatFileSize(bytes?: number | any): string {
     const num = Number(bytes || 0);
@@ -589,19 +589,19 @@ export class TransactionEditor {
                 this.uploadBox.addEventListener('dragover', (e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    this.uploadBox?.classList.add('dragover');
+                    this.uploadBox?.classList.add(CLASS_DRAGOVER);
                 });
 
                 this.uploadBox.addEventListener('dragleave', (e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    this.uploadBox?.classList.remove('dragover');
+                    this.uploadBox?.classList.remove(CLASS_DRAGOVER);
                 });
 
                 this.uploadBox.addEventListener('drop', (e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    this.uploadBox?.classList.remove('dragover');
+                    this.uploadBox?.classList.remove(CLASS_DRAGOVER);
                     if (e.dataTransfer?.files) {
                         handleFiles(e.dataTransfer.files);
                     }
@@ -823,10 +823,10 @@ export class TransactionEditor {
 
         // If no mutations match any bank account, and no bank transactions attached, hide section
         if (coupledAccounts.length === 0 && this.draft.attachedBankTransactions.length === 0) {
-            this.bankTxSectionEl.classList.add('hidden');
+            this.bankTxSectionEl.classList.add(CLASS_HIDDEN);
             return;
         }
-        this.bankTxSectionEl.classList.remove('hidden');
+        this.bankTxSectionEl.classList.remove(CLASS_HIDDEN);
 
         const totalCount = this.draft.attachedBankTransactions.length;
         if (this.bankTxCountEl) {

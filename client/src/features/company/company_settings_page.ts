@@ -1,13 +1,16 @@
 import { PanelHandler } from "../../core/pagemanager.js";
 import { I18n } from "../../core/i18n.js";
 import { CompanyManager } from "./company_manager.js";
-import { showConfirmationDialog } from "../../core/utils.js";
-import { HTTP_EVENT_CLICK, HEADER_AUTHORIZATION, getAuthBearerString, getCompanyApiPath } from "../../core/common.js";
+import { showConfirmationDialog, dateStringFromDateNumber } from "../../core/utils.js";
+import { HTTP_EVENT_CLICK, HEADER_AUTHORIZATION, CLASS_HIDDEN, getAuthBearerString, getCompanyApiPath } from "../../core/common.js";
+import { siteadmin } from "../../proto/compiled_proto.js";
 
 export class CompanySettingsPage extends PanelHandler {
     private companyNameInputId = 'company-name-input';
     private companyLegalIdInputId = 'legal-id-input';
     private companyVatIdInputId = 'vat-number-input';
+    private companyPaidUntilContainerId = 'paid-until-container';
+    private companyPaidUntilInputId = 'paid-until-input';
     private saveBtnId = 'save-company-button';
     private deleteBtnId = 'delete-company-button';
     private addUserBtnId = 'add-user-button';
@@ -151,7 +154,7 @@ export class CompanySettingsPage extends PanelHandler {
         // TO-DO: Implement add user functionality.
     }
 
-    refresh(): Promise<void> {
+    async refresh(): Promise<void> {
         const companyNameHtmlElement = document.getElementById(this.companyNameInputId) as HTMLInputElement;
         const companyLegalIdHtmlElement = document.getElementById(this.companyLegalIdInputId) as HTMLInputElement;
         const companyVatIdHtmlElement = document.getElementById(this.companyVatIdInputId) as HTMLInputElement;
@@ -162,6 +165,7 @@ export class CompanySettingsPage extends PanelHandler {
             statusEl.className = 'settings-status';
         }
 
+        const companyId = this.companyManager.getCompanyId();
         const companyDetails = this.companyManager.getCompanyDetails();
         if (companyDetails) {
             companyNameHtmlElement.value = companyDetails.name || '';
@@ -172,6 +176,38 @@ export class CompanySettingsPage extends PanelHandler {
             companyLegalIdHtmlElement.value = '';
             companyVatIdHtmlElement.value = '';
         }
-        return Promise.resolve();
+
+        const companyPaidUntilContainer = document.getElementById(this.companyPaidUntilContainerId) as HTMLElement | null;
+        const companyPaidUntilHtmlElement = document.getElementById(this.companyPaidUntilInputId) as HTMLInputElement | null;
+
+        if (companyPaidUntilContainer) {
+            companyPaidUntilContainer.classList.add(CLASS_HIDDEN);
+        }
+        if (companyPaidUntilHtmlElement) {
+            companyPaidUntilHtmlElement.value = '';
+        }
+
+        if (companyId) {
+            try {
+                const token = await this.companyManager.getToken();
+                const headers: Record<string, string> = {};
+                if (token) {
+                    headers[HEADER_AUTHORIZATION] = getAuthBearerString(token);
+                }
+                const response = await fetch(getCompanyApiPath(companyId, 'billing'), { headers });
+                if (response.ok) {
+                    const buffer = await response.arrayBuffer();
+                    const data = siteadmin.CompanyAdminSettingsProto.decode(new Uint8Array(buffer));
+                    if (data && data.paidUntilDateid && data.paidUntilDateid > 0) {
+                        if (companyPaidUntilHtmlElement) {
+                            companyPaidUntilHtmlElement.value = dateStringFromDateNumber(data.paidUntilDateid);
+                        }
+                        companyPaidUntilContainer?.classList.remove(CLASS_HIDDEN);
+                    }
+                }
+            } catch {
+                // If billing endpoint fails or is omitted in deployment, leave container hidden
+            }
+        }
     }
 }

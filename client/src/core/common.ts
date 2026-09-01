@@ -18,6 +18,13 @@ export const HTTP_STATUS_UNPROCESSABLE_ENTITY = 422 as const;
 
 export const HTTP_EVENT_CLICK = 'click' as const;
 
+export const CLASS_HIDDEN = 'hidden' as const;
+export const CLASS_ACTIVE = 'active' as const;
+export const CLASS_SELECTED = 'selected' as const;
+export const CLASS_DRAGOVER = 'dragover' as const;
+export const CLASS_EXPANDED = 'expanded' as const;
+export const CLASS_HIGHLIGHTED = 'highlighted' as const;
+
 
 declare const __ASSETS_BASE_URL__: string | undefined;
 declare const __API_BASE_URL__: string | undefined;

@@ -49,22 +49,36 @@ func init() {
 
 const SchemaMinor int32 = 0
 
-func FilesCatalogObjectName(companyId string) string {
-	return fmt.Sprintf("companies/%s/files.v1.pb.br", companyId)
+func FilesCatalogObjectName(prefix string) string {
+	cleanPrefix := strings.Trim(prefix, "/")
+	return fmt.Sprintf("%s/files.v1.pb.br", cleanPrefix)
 }
 
-func FileRawObjectName(companyId string, fileId int32) string {
-	return fmt.Sprintf("companies/%s/files/%d", companyId, fileId)
+func FileRawObjectName(prefix string, fileId int32) string {
+	cleanPrefix := strings.Trim(prefix, "/")
+	return fmt.Sprintf("%s/files/%d", cleanPrefix, fileId)
 }
 
-func FilesPrefix(companyId string) string {
-	return fmt.Sprintf("companies/%s/files/", companyId)
+func FilesPrefix(prefix string) string {
+	cleanPrefix := strings.Trim(prefix, "/")
+	return fmt.Sprintf("%s/files/", cleanPrefix)
 }
 
 type FilesClient struct {
 	docstore.Document
-	data      FilesCatalogProto
-	companyId string
+	data   FilesCatalogProto
+	prefix string
+}
+
+func (f *FilesClient) Prefix() string {
+	return f.prefix
+}
+
+func (f *FilesClient) auditTarget() string {
+	if strings.HasPrefix(f.prefix, "companies/") {
+		return strings.TrimPrefix(f.prefix, "companies/")
+	}
+	return f.prefix
 }
 
 func (f *FilesClient) ReadFromProto(data []byte) error {
@@ -85,29 +99,59 @@ func (f *FilesClient) StampVersion(msg proto.Message, schemaMinor int32, commit 
 	doc.LastModifiedByCommit = commit
 }
 
-// CreateFilesClient initializes the Files document for a given company ID.
-func CreateFilesClient(ctx context.Context, companyId string) (*FilesClient, error) {
+// CreateFilesClientForPrefix initializes the Files document for an arbitrary storage prefix directory.
+func CreateFilesClientForPrefix(ctx context.Context, prefix string) (*FilesClient, error) {
 	var fc FilesClient
 	client, err := storage.NewStorageClient()
 	if err != nil {
 		slog.Error("Failed to create storage client for files", "error", err)
 		return nil, err
 	}
+	cleanPrefix := strings.Trim(prefix, "/")
 	fc.Storage = client
 	fc.BucketName = storage.BucketName
-	fc.ObjectName = FilesCatalogObjectName(companyId)
+	fc.ObjectName = FilesCatalogObjectName(cleanPrefix)
 	fc.Client = &fc
 	fc.SupportedSchemaMinor = SchemaMinor
 	fc.ProtoMsg = &fc.data
-	fc.companyId = companyId
+	fc.prefix = cleanPrefix
 	_ = fc.UpdateFromStorage()
 
 	return &fc, nil
 }
 
+// GetFilesClientForPrefix returns the FilesClient for a given storage prefix directory.
+func GetFilesClientForPrefix(ctx context.Context, prefix string) (*FilesClient, error) {
+	return CreateFilesClientForPrefix(ctx, prefix)
+}
+
+// CreateFilesClient initializes the Files document for a given company ID.
+func CreateFilesClient(ctx context.Context, companyId string) (*FilesClient, error) {
+	return CreateFilesClientForPrefix(ctx, "companies/"+companyId)
+}
+
 // GetFilesClient returns the FilesClient for a given company ID.
 func GetFilesClient(ctx context.Context, companyId string) (*FilesClient, error) {
 	return CreateFilesClient(ctx, companyId)
+}
+
+// WriteFileContent writes raw byte content for a file_id to the storage bucket.
+func (f *FilesClient) WriteFileContent(ctx context.Context, fileId int32, data []byte) error {
+	rawObj := FileRawObjectName(f.prefix, fileId)
+	_, err := f.Storage.WriteObject(ctx, f.BucketName, rawObj, data)
+	return err
+}
+
+// ReadFileContent reads raw byte content for a file_id from the storage bucket.
+func (f *FilesClient) ReadFileContent(ctx context.Context, fileId int32) ([]byte, error) {
+	rawObj := FileRawObjectName(f.prefix, fileId)
+	data, _, err := f.Storage.ReadRawObject(ctx, f.BucketName, rawObj)
+	return data, err
+}
+
+// RawObjectName returns the object storage key for a file ID within this catalog.
+func (f *FilesClient) RawObjectName(fileId int32) string {
+	return FileRawObjectName(f.prefix, fileId)
 }
 
 // GetFiles returns a copy of all file metadata in the catalog.
@@ -172,7 +216,7 @@ func (f *FilesClient) AddFile(ctx context.Context, file *FileMetadataProto, user
 		return nil, err
 	}
 
-	_ = audit.Log(ctx, f.companyId, audit.AuditEntry{
+	_ = audit.Log(ctx, f.auditTarget(), audit.AuditEntry{
 		Module:       audit.ModuleFiles,
 		Action:       "FILE_UPLOAD",
 		HumanSummary: i18n.T(i18n.MsgAuditFileUpload, createdFile.Name, createdFile.FileId, createdFile.SizeBytes),
@@ -211,7 +255,7 @@ func (f *FilesClient) SetReference(ctx context.Context, fileId int32, ref *FileR
 		return err
 	}
 
-	_ = audit.Log(ctx, f.companyId, audit.AuditEntry{
+	_ = audit.Log(ctx, f.auditTarget(), audit.AuditEntry{
 		Module:       audit.ModuleFiles,
 		Action:       "FILE_REFERENCE_UPDATE",
 		HumanSummary: i18n.T(i18n.MsgAuditFileReferenceUpdate, fileId, ref.Type.String(), ref.Id),
@@ -248,7 +292,7 @@ func (f *FilesClient) RemoveFile(ctx context.Context, fileId int32) (*FileMetada
 		return nil, err
 	}
 
-	_ = audit.Log(ctx, f.companyId, audit.AuditEntry{
+	_ = audit.Log(ctx, f.auditTarget(), audit.AuditEntry{
 		Module:       audit.ModuleFiles,
 		Action:       "FILE_DELETE",
 		HumanSummary: i18n.T(i18n.MsgAuditFileDelete, fileId, removed.Name),
@@ -300,7 +344,7 @@ func (f *FilesClient) RunMaintenance(ctx context.Context, minAge time.Duration) 
 		knownFiles[file.FileId] = file
 	}
 
-	prefix := FilesPrefix(f.companyId)
+	prefix := FilesPrefix(f.prefix)
 	storageObjects, err := f.Storage.ListObjects(ctx, f.BucketName, prefix)
 	if err != nil {
 		return 0, fmt.Errorf("failed to list storage objects for maintenance: %w", err)
@@ -328,7 +372,7 @@ func (f *FilesClient) RunMaintenance(ctx context.Context, minAge time.Duration) 
 
 			if err := f.Storage.DeleteObject(ctx, f.BucketName, obj.Key); err == nil {
 				deletedCount++
-				slog.Info("Maintenance: deleted orphan raw storage object (>48h old)", "key", obj.Key, "companyId", f.companyId)
+				slog.Info("Maintenance: deleted orphan raw storage object (>48h old)", "key", obj.Key, "prefix", f.prefix)
 			}
 		}
 	}
@@ -369,7 +413,7 @@ func (f *FilesClient) RunMaintenance(ctx context.Context, minAge time.Duration) 
 		})
 		if err == nil {
 			deletedCount += len(deadCatalogEntries)
-			slog.Info("Maintenance: pruned dead catalog entries (>48h old)", "count", len(deadCatalogEntries), "companyId", f.companyId)
+			slog.Info("Maintenance: pruned dead catalog entries (>48h old)", "count", len(deadCatalogEntries), "prefix", f.prefix)
 		}
 	}
 

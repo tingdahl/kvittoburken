@@ -1,6 +1,7 @@
 import { BankingManager } from "./banking_manager.js";
 import { banking } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
+import { CLASS_HIDDEN, CLASS_SELECTED } from "../../core/common.js";
 import { dateStringFromDateNumber, getCurrencyString } from "../../core/utils.js";
 
 export interface AttachBankAccountTarget {
@@ -66,11 +67,11 @@ export async function showAttachBankTransactionsModal(options: AttachBankTransac
             <p>${I18n.t('INITIALIZING') || 'Laddar...'}</p>
         </div>
     `;
-    modal.classList.remove('hidden');
+    modal.classList.remove(CLASS_HIDDEN);
     modal.style.display = 'flex';
 
     const closeModal = () => {
-        modal.classList.add('hidden');
+        modal.classList.add(CLASS_HIDDEN);
         modal.style.display = 'none';
         modalBody.innerHTML = '';
         modalSummary.innerHTML = '';
@@ -235,10 +236,10 @@ export async function showAttachBankTransactionsModal(options: AttachBankTransac
                     const row = cb.closest('tr');
                     if (cb.checked) {
                         selectedKeys.add(key);
-                        row?.classList.add('selected');
+                        row?.classList.add(CLASS_SELECTED);
                     } else {
                         selectedKeys.delete(key);
-                        row?.classList.remove('selected');
+                        row?.classList.remove(CLASS_SELECTED);
                     }
                     updateSummary();
                 });

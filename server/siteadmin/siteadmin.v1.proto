@@ -1,0 +1,46 @@
+syntax = "proto3";
+package siteadmin;
+option go_package = "./siteadmin";
+
+message PaymentReceiptProto {
+    string id = 1;                   // Internal unique receipt ID (UUID)
+    string invoice_id = 2;           // External invoice number (e.g. "INV-2026-1042")
+    int32 date_id = 3;               // Date of payment (YYYYMMDD)
+    int64 amount_cents = 4;          // Amount in minor units (e.g. 19900 = 199.00 SEK)
+    string currency = 5;             // Currency code (e.g. "SEK")
+    int32 extended_until_dateid = 6; // Paid until date (YYYYMMDD) after this renewal
+    int64 created_at_unix_ms = 7;    // Timestamp
+    
+    // Reference to file in siteadmin/receipts file catalog
+    int32 receipt_file_id = 8;
+}
+
+message AddReceiptRequestProto {
+    PaymentReceiptProto receipt = 1;
+    bytes pdf_content = 2;
+    string pdf_filename = 3;
+}
+
+message CompanyAdminSettingsProto {
+    int64 company_id = 1;
+    int32 paid_until_dateid = 2;     // Expiry date (YYYYMMDD)
+    int64 updated_at_unix_ms = 3;
+    
+    // Receipts preserved permanently
+    repeated PaymentReceiptProto receipts = 4;
+}
+
+message SiteAdminSettingsProto {
+    int32 company_deletion_grace_days = 1; // Grace period in days before permanent deletion (e.g. 30)
+}
+
+message SiteAdminProto {
+    int32 schema_minor_version = 1;
+    string last_modified_by_commit = 2;
+
+    // Global siteadmin configuration settings
+    SiteAdminSettingsProto settings = 3;
+
+    // Key is company ID (int64)
+    map<int64, CompanyAdminSettingsProto> companies = 4;
+}

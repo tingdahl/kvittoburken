@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"bokforing/common"
 	"bokforing/storage"
 )
 
@@ -173,8 +174,8 @@ func TestCompanyLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdateFromStorage reload failed: %v", err)
 	}
-	if comp.Data.DeletedAtUnixMs == 0 {
-		t.Errorf("Expected DeletedAtUnixMs to be set, got 0")
+	if comp.Data.DeleteOnDateid == 0 {
+		t.Errorf("Expected DeleteOnDateid to be computed and set, got 0")
 	}
 
 	// Should not be in ListCompanies(false)
@@ -205,8 +206,8 @@ func TestCompanyLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdateFromStorage reload failed: %v", err)
 	}
-	if comp.Data.DeletedAtUnixMs != 0 {
-		t.Errorf("Expected DeletedAtUnixMs to be 0 after undelete, got %d", comp.Data.DeletedAtUnixMs)
+	if comp.Data.DeleteOnDateid != 0 {
+		t.Errorf("Expected DeleteOnDateid to be 0 after undelete, got %d", comp.Data.DeleteOnDateid)
 	}
 
 	companiesList, err = ListCompanies(ctx, false)
@@ -217,4 +218,20 @@ func TestCompanyLifecycle(t *testing.T) {
 		t.Errorf("Expected 1 company with includeSoftDeleted=false after undelete, got %d", len(companiesList))
 	}
 }
+
+func TestGenerateRandomCompanyID_NeverSiteAdmin(t *testing.T) {
+	for i := 0; i < 1000; i++ {
+		id, err := generateRandomCompanyID()
+		if err != nil {
+			t.Fatalf("generateRandomCompanyID returned error: %v", err)
+		}
+		if id == common.SiteAdminCompanyID {
+			t.Fatalf("generateRandomCompanyID generated reserved SiteAdminCompanyID (%d)", common.SiteAdminCompanyID)
+		}
+		if id <= 0 {
+			t.Fatalf("generateRandomCompanyID generated non-positive ID: %d", id)
+		}
+	}
+}
+
 

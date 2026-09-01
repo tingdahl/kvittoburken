@@ -36,6 +36,8 @@
     "MENU_SETTINGS": "Inställningar",
     "BACK_TO_COMPANIES": "Tillbaka till företag",
     "COMPANY_DETAILS": "Företagsinformation",
+    "PAID_UNTIL": "Betald t.o.m.:",
+    "NOT_PAID": "Ej betald",
     "USER": "Användare:",
     "ROLE": "Din roll:",
     "COMPANY_SUMMARY": "Sammanfattning",

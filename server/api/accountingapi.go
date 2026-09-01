@@ -1,13 +1,11 @@
 package api
 
 import (
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 
 	"bokforing/accounting"
-	"bokforing/storage"
 	"bokforing/users"
 
 	"google.golang.org/protobuf/proto"
@@ -32,15 +30,14 @@ func HandleAccountingRoutes(mux *http.ServeMux, middleware func(http.Handler) ht
 type objectNameCreator func(compid string) string
 
 func handleGetFile(objectNameCreator objectNameCreator, w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	user := users.GetUser(ctx)
-	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+	compIDInt, compid, ok := GetCompanyID(w, r)
+	if !ok {
 		return
 	}
 
-	compIDInt, compid, ok := GetCompanyID(w, r)
-	if !ok {
+	user := users.GetUser(r.Context())
+	if user == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
 
@@ -49,22 +46,7 @@ func handleGetFile(objectNameCreator objectNameCreator, w http.ResponseWriter, r
 		return
 	}
 
-	client, err := storage.NewStorageClient()
-	if err != nil {
-		slog.Error("Failed to create storage client for accounting", "error", err)
-		http.Error(w, "Failed to create storage client", http.StatusInternalServerError)
-		return
-	}
-
-	// Create a signed URL valid for 60 seconds
-	url, err := client.GetObjectLink(ctx, storage.BucketName, objectNameCreator(compid), 60, "")
-	if err != nil {
-		http.Error(w, "Failed to get file link", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
-	json.NewEncoder(w).Encode(map[string]string{"url": url})
+	WriteSignedUrlResponse(w, r, objectNameCreator(compid), DefaultSignedUrlValiditySeconds)
 }
 
 func handleGetAccountingFile(w http.ResponseWriter, r *http.Request) {

@@ -48,10 +48,8 @@ func WriteSignedUrlResponse(w http.ResponseWriter, r *http.Request, objectName s
 		validitySeconds = DefaultSignedUrlValiditySeconds
 	}
 
-	client, err := storage.NewStorageClient()
+	client, err := createStorageClientHelper(w)
 	if err != nil {
-		slog.Error("Failed to initialize storage client for signed URL", "error", err)
-		http.Error(w, "Storage unavailable", http.StatusInternalServerError)
 		return
 	}
 
@@ -62,7 +60,7 @@ func WriteSignedUrlResponse(w http.ResponseWriter, r *http.Request, objectName s
 		return
 	}
 
-	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 	_ = json.NewEncoder(w).Encode(map[string]string{"url": url})
 }
 
@@ -77,7 +75,7 @@ func WriteValidationError(w http.ResponseWriter, errorKey, fallbackMessage strin
 		http.Error(w, fallbackMessage, http.StatusUnprocessableEntity)
 		return
 	}
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	w.Write(data)
 }
@@ -167,7 +165,7 @@ func hasCompanyReadPermission(w http.ResponseWriter, r *http.Request) (ok bool, 
 	user := users.GetUser(ctx)
 	if user == nil {
 		slog.WarnContext(ctx, "Audit Auth: unauthenticated read request", "path", r.URL.Path)
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return false, "", ""
 	}
 
@@ -178,7 +176,7 @@ func hasCompanyReadPermission(w http.ResponseWriter, r *http.Request) (ok bool, 
 
 	if !user.MayReadCompany(compIDInt) {
 		slog.WarnContext(ctx, "Audit Auth: forbidden company read attempt", "userId", user.ID, "companyId", compIDInt, "path", r.URL.Path)
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return false, "", ""
 	}
 
@@ -192,7 +190,7 @@ func hasCompanyWritePermission(w http.ResponseWriter, r *http.Request) (ok bool,
 	user := users.GetUser(ctx)
 	if user == nil {
 		slog.WarnContext(ctx, "Audit Auth: unauthenticated write request", "path", r.URL.Path)
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return false, "", ""
 	}
 
@@ -203,7 +201,7 @@ func hasCompanyWritePermission(w http.ResponseWriter, r *http.Request) (ok bool,
 
 	if !user.MayWriteCompany(compIDInt) {
 		slog.WarnContext(ctx, "Audit Auth: forbidden company write attempt", "userId", user.ID, "companyId", compIDInt, "path", r.URL.Path)
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return false, "", ""
 	}
 

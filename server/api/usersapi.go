@@ -1,8 +1,10 @@
 package api
 
 import (
+	"log/slog"
 	"net/http"
 
+	"bokforing/common"
 	"bokforing/users"
 
 	"google.golang.org/protobuf/proto"
@@ -15,20 +17,21 @@ func HandleUserRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Han
 func getMe(w http.ResponseWriter, r *http.Request) {
 	userCtx := users.GetUser(r.Context())
 	if userCtx == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
-	protoRow := users.GetUsers().GetUserProtoRowByID(userCtx.ID)
+	protoRow := users.GetUsersClient().GetUserProtoRowByID(userCtx.ID)
 	if protoRow == nil {
-		http.Error(w, "User not found", http.StatusNotFound)
+		http.Error(w, common.UserNotFoundError, http.StatusNotFound)
 		return
 	}
 
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	out, err := proto.Marshal(protoRow)
 	if err != nil {
-		http.Error(w, "Failed to encode protobuf", http.StatusInternalServerError)
+		slog.Error(common.FailedToMarshalProtobuf, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 

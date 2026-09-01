@@ -85,7 +85,7 @@ func TestCompanyBillingEndpoints(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("Expected 200 OK for member, got %d: %s", rr.Code, rr.Body.String())
 	}
-	if ct := rr.Header().Get(ContentTypeString); ct != ContentTypeApplicationProtobuf {
+	if ct := rr.Header().Get(common.ContentTypeString); ct != common.ContentTypeApplicationProtobuf {
 		t.Errorf("Expected Content-Type protobuf, got %s", ct)
 	}
 
@@ -119,7 +119,7 @@ func TestCompanyBillingEndpoints(t *testing.T) {
 	if rrDownload.Code != http.StatusOK {
 		t.Fatalf("Expected 200 OK for PDF download link, got %d", rrDownload.Code)
 	}
-	if ct := rrDownload.Header().Get(ContentTypeString); ct != ContentTypeApplicationJson {
+	if ct := rrDownload.Header().Get(common.ContentTypeString); ct != common.ContentTypeApplicationJson {
 		t.Errorf("Expected Content-Type application/json, got %s", ct)
 	}
 

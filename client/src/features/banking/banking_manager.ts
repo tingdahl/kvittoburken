@@ -9,6 +9,7 @@ import {
     HTTP_METHOD_PUT,
     HTTP_METHOD_DELETE,
     HTTP_STATUS_UNPROCESSABLE_ENTITY,
+    ERROR_NO_COMPANY_SELECTED,
     getCompanyApiPath,
 } from "../../core/common.js";
 import type { CompanyManager } from "../company/company_manager.js";
@@ -123,7 +124,7 @@ export class BankingManager {
     async createAccount(accountData: banking.ICreateBankAccountRequestProto): Promise<banking.IBankAccountProto> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -161,7 +162,7 @@ export class BankingManager {
     async updateAccount(accountId: number, accountData: banking.IUpdateBankAccountRequestProto): Promise<banking.IBankAccountProto> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -199,7 +200,7 @@ export class BankingManager {
     async deleteAccount(accountId: number): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -221,7 +222,7 @@ export class BankingManager {
     async addTransactions(accountId: number, transactions: banking.IBankTransactionProto[]): Promise<banking.IBankTransactionProto[]> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -253,7 +254,7 @@ export class BankingManager {
     async deleteBankTransaction(accountId: number, transactionId: number): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -275,7 +276,7 @@ export class BankingManager {
     async reconcile(accountId: number, bankTransactionIds: number[], accountingTransactionIds: number[]): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -307,7 +308,7 @@ export class BankingManager {
     async unreconcile(accountId: number, bankTransactionIds: number[]): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});

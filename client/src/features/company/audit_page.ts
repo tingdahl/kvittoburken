@@ -414,6 +414,7 @@ export class AuditPage extends PanelHandler {
             case 'FILE_DELETE': return 'Ta bort fil';
             // Company & Users
             case 'COMPANY_CREATE': return 'Skapa företag';
+            case 'COMPANY_IMPORT': return 'Importera företag';
             case 'COMPANY_UPDATE': return 'Uppdatera företag';
             case 'COMPANY_DELETE': return 'Ta bort företag';
             case 'USER_ROLE_SET': return 'Ändra användarbehörighet';

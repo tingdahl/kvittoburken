@@ -75,7 +75,7 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	providedKey := r.Header.Get("X-API-Key")
 	if providedKey == "" || subtle.ConstantTimeCompare([]byte(providedKey), []byte(expectedKey)) != 1 {
 		slog.WarnContext(ctx, "Unauthorized healthcheck attempt: invalid or missing API key")
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -84,7 +84,7 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	// Check system health
 	if err := storage.CheckHealth(ctx); err != nil {
 		slog.ErrorContext(ctx, "Healthcheck failed", "error", err)
-		w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
+		w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_ = json.NewEncoder(w).Encode(HealthResponse{
 			Status:  common.HealthStatusNOK,
@@ -94,7 +94,7 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(HealthResponse{
 		Status:  common.HealthStatusOK,

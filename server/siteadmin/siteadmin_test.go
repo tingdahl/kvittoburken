@@ -94,6 +94,14 @@ func (m *mockStorage) WriteObject(ctx context.Context, bucket string, object str
 	return "rev-simple", nil
 }
 
+func (m *mockStorage) WriteRawObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.data[object] = data
+	m.revisions[object] = "rev-raw"
+	return "rev-raw", nil
+}
+
 func (m *mockStorage) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {
 	return "https://mock.link/" + object, nil
 }
@@ -136,17 +144,8 @@ func setupSiteAdminTestEnv() (*mockStorage, *SiteAdminClient) {
 		return mockStore, nil
 	})
 
-	client := &SiteAdminClient{}
-	client.Storage = mockStore
-	client.BucketName = "test-bucket"
-	client.ObjectName = DbObjectName
-	client.Client = client
-	client.SupportedSchemaMinor = SchemaMinor
-	client.ProtoMsg = &client.data
-	_ = client.UpdateFromStorage()
-
-	siteAdmin = *client
-	return mockStore, client
+	SetStorageClientForTest(mockStore, "test-bucket")
+	return mockStore, GetSiteAdminClient()
 }
 
 func TestSiteAdminLifecycle(t *testing.T) {

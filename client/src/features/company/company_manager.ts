@@ -16,6 +16,7 @@ import {
 import { AccountingManager } from "../accounting/accounting_manager.js";
 import { FilesManager } from "../files/files_manager.js";
 import { BankingManager } from "../banking/banking_manager.js";
+import { unzipEntries } from "../../core/zip.js";
 
 const LAST_COMPANY_ID_KEY = 'kvittoburken_last_company_id';
 
@@ -201,6 +202,136 @@ export class CompanyManager {
         }
         CacheSync.broadcastInvalidation(CACHE_DOMAIN_COMPANIES);
         CacheSync.broadcastInvalidation(CACHE_DOMAIN_USERS);
+    }
+
+    async importCompanyZip(file: File, onProgress?: (stepText: string, percent: number) => void): Promise<string> {
+        onProgress?.(I18n.t('IMPORT_STEP_UNZIPPING', undefined, 'Läser in ZIP-arkiv...'), 10);
+        const arrayBuffer = await file.arrayBuffer();
+        const entries = await unzipEntries(new Uint8Array(arrayBuffer));
+        if (entries.size === 0) {
+            throw new Error(I18n.t('ERROR_INVALID_ZIP_ARCHIVE', undefined, 'Ogiltigt eller tomt ZIP-arkiv'));
+        }
+
+        let companyBytes: Uint8Array | null = null;
+        let accountingBytes: Uint8Array | null = null;
+        let bankingBytes: Uint8Array | null = null;
+        let filesBytes: Uint8Array | null = null;
+        const rawFilesToUpload = new Map<string, Uint8Array>();
+
+        for (const [key, data] of entries.entries()) {
+            let norm = key.replace(/^\.\//, '').replace(/^\//, '');
+            if (norm.startsWith('companies/')) {
+                const parts = norm.split('/');
+                if (parts.length > 2) {
+                    norm = parts.slice(2).join('/');
+                } else if (parts.length === 2) {
+                    norm = parts[1];
+                }
+            }
+
+            if (norm === 'company.v1.pb' || norm === 'company.v1.pb.br' || norm.endsWith('/company.v1.pb') || norm.endsWith('/company.v1.pb.br')) {
+                companyBytes = data;
+            } else if (norm === 'accounting.v1.pb' || norm === 'accounting.v1.pb.br' || norm.endsWith('/accounting.v1.pb') || norm.endsWith('/accounting.v1.pb.br')) {
+                accountingBytes = data;
+            } else if (norm === 'banking.v1.pb' || norm === 'banking.v1.pb.br' || norm.endsWith('/banking.v1.pb') || norm.endsWith('/banking.v1.pb.br')) {
+                bankingBytes = data;
+            } else if (norm === 'files.v1.pb' || norm === 'files.v1.pb.br' || norm.endsWith('/files.v1.pb') || norm.endsWith('/files.v1.pb.br')) {
+                filesBytes = data;
+            } else if (norm.startsWith('files/') || norm.startsWith('audit/')) {
+                rawFilesToUpload.set(norm, data);
+            }
+        }
+
+        if (!companyBytes) {
+            throw new Error(I18n.t('ERROR_MISSING_COMPANY_DATA', undefined, 'Säkerhetskopian saknar företagsdata (company.v1.pb)'));
+        }
+
+        const uint8ToBase64 = (bytes: Uint8Array): string => {
+            let binary = '';
+            const len = bytes.byteLength;
+            for (let i = 0; i < len; i++) {
+                binary += String.fromCharCode(bytes[i]);
+            }
+            return btoa(binary);
+        };
+
+        onProgress?.(I18n.t('IMPORT_STEP_CREATING', undefined, 'Skapar företag och läser in bokföringsdata...'), 30);
+
+        const payload = {
+            company_data: uint8ToBase64(companyBytes),
+            accounting_data: accountingBytes ? uint8ToBase64(accountingBytes) : '',
+            banking_data: bankingBytes ? uint8ToBase64(bankingBytes) : '',
+            files_catalog_data: filesBytes ? uint8ToBase64(filesBytes) : '',
+            file_keys: Array.from(rawFilesToUpload.keys())
+        };
+
+        const headers = await this.setAuthorizationHeaders({});
+        headers[HEADER_CONTENT_TYPE] = 'application/json';
+
+        let response: Response;
+        try {
+            response = await fetch(`${API_COMPANIES_PATH}/import`, {
+                method: HTTP_METHOD_POST,
+                headers,
+                body: JSON.stringify(payload),
+            });
+        } catch (e) {
+            throw new Error(I18n.t('ERROR_IMPORT_NETWORK', undefined, 'Nätverksfel vid import av företag'));
+        }
+
+        if (!response.ok) {
+            const errText = await response.text();
+            throw new Error(errText || I18n.t('ERROR_IMPORT_FAILED', undefined, 'Kunde inte importera företaget'));
+        }
+
+        const resJson = await response.json();
+        const newCompanyId = String(resJson.id);
+        const signedUploadUrls: Record<string, string> = resJson.signed_upload_urls || {};
+
+        const uploadKeys = Object.keys(signedUploadUrls);
+        const totalFiles = uploadKeys.length;
+        if (totalFiles > 0) {
+            let uploaded = 0;
+            const poolLimit = 6;
+            const queue = [...uploadKeys];
+
+            const worker = async () => {
+                while (queue.length > 0) {
+                    const key = queue.shift();
+                    if (!key) break;
+                    const url = signedUploadUrls[key];
+                    const blobData = rawFilesToUpload.get(key);
+                    if (url && blobData) {
+                        try {
+                            await fetch(url, {
+                                method: 'PUT',
+                                body: blobData as any,
+                            });
+                        } catch (err) {
+                            console.warn(`Failed to upload imported file ${key}:`, err);
+                        }
+                    }
+                    uploaded++;
+                    const percent = 30 + Math.round((uploaded / totalFiles) * 65);
+                    onProgress?.(
+                        I18n.t('IMPORT_STEP_UPLOADING_FILES', { current: String(uploaded), total: String(totalFiles) }, `Laddar upp underlag (${uploaded}/${totalFiles})...`),
+                        percent
+                    );
+                }
+            };
+
+            const workers = Array.from({ length: Math.min(poolLimit, totalFiles) }, () => worker());
+            await Promise.all(workers);
+        }
+
+        onProgress?.(I18n.t('IMPORT_STEP_FINALIZING', undefined, 'Slutför import...'), 100);
+
+        this.cachedCompanies = await this.fetchCompaniesFromApi();
+        this.selectCompany(newCompanyId, this.settingsPanelId);
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_COMPANIES);
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_USERS);
+
+        return newCompanyId;
     }
 
     async updateCompany(companyName: string, legalId: string, vatId: string): Promise<void> {

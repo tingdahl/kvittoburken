@@ -75,6 +75,14 @@ func (m *mockStorageClient) WriteObject(ctx context.Context, bucket string, obje
 	return "rev-simple", nil
 }
 
+func (m *mockStorageClient) WriteRawObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.data[object] = data
+	m.revisions[object] = "rev-raw"
+	return "rev-raw", nil
+}
+
 func (m *mockStorageClient) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {
 	return "", nil
 }
@@ -221,9 +229,9 @@ func TestCompanyLifecycle(t *testing.T) {
 
 func TestGenerateRandomCompanyID_NeverSiteAdmin(t *testing.T) {
 	for i := 0; i < 1000; i++ {
-		id, err := generateRandomCompanyID()
+		id, err := GenerateRandomCompanyID()
 		if err != nil {
-			t.Fatalf("generateRandomCompanyID returned error: %v", err)
+			t.Fatalf("GenerateRandomCompanyID returned error: %v", err)
 		}
 		if id == common.SiteAdminCompanyID {
 			t.Fatalf("generateRandomCompanyID generated reserved SiteAdminCompanyID (%d)", common.SiteAdminCompanyID)

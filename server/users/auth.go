@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"bokforing/common"
 	"bokforing/telemetry"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -155,7 +156,7 @@ func upsertUser(token *oidc.IDToken, providerID string) (*User, error) {
 		return nil, fmt.Errorf("token payload missing sub (subject ID) claim")
 	}
 
-	usersAPI := GetUsers()
+	usersAPI := GetUsersClient()
 	var user *User
 
 	// 1. Check if user exists by linked provider identity or subject ID
@@ -197,13 +198,13 @@ func upsertUser(token *oidc.IDToken, providerID string) (*User, error) {
 func AuthMiddleware(auditLogger *slog.Logger, registry *OIDCRegistry) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			authHeader := r.Header.Get("Authorization")
-			if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") {
-				http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			authHeader := r.Header.Get(common.AuthorizationHeader)
+			if authHeader == "" || !strings.HasPrefix(authHeader, common.BearerPrefix) {
+				http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 				return
 			}
 
-			idTokenString := strings.TrimPrefix(authHeader, "Bearer ")
+			idTokenString := strings.TrimPrefix(authHeader, common.BearerPrefix)
 			if registry == nil || len(registry.Providers) == 0 {
 				slog.ErrorContext(r.Context(), "No OIDC providers registered")
 				http.Error(w, "Unauthorized: OIDC authentication not configured", http.StatusUnauthorized)

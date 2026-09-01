@@ -117,6 +117,28 @@ func (s *S3StorageClient) WriteObject(ctx context.Context, bucket string, file s
 	return *out.ETag, nil
 }
 
+func (s *S3StorageClient) WriteRawObject(ctx context.Context, bucket string, file string, data []byte) (string, error) {
+	contentType := storage.ContentTypeFromKey(file)
+	var contentEncoding *string
+	if storage.IsBrotliKey(file) {
+		contentEncoding = aws.String("br")
+	}
+	out, err := s.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket:          aws.String(bucket),
+		Key:             aws.String(file),
+		Body:            bytes.NewReader(data),
+		ContentType:     aws.String(contentType),
+		ContentEncoding: contentEncoding,
+	})
+	if err != nil {
+		return "", err
+	}
+	if out.ETag == nil {
+		return "", nil
+	}
+	return *out.ETag, nil
+}
+
 func (s *S3StorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, file string, data []byte, revision string) (string, error) {
 	putInput, err := preparePutObjectInput(bucket, file, data)
 	if err != nil {

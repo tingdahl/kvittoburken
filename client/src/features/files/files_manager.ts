@@ -9,6 +9,7 @@ import {
     HTTP_METHOD_POST,
     HTTP_METHOD_PUT,
     HTTP_METHOD_DELETE,
+    ERROR_NO_COMPANY_SELECTED,
     getCompanyApiPath,
 } from "../../core/common.js";
 import type { CompanyManager } from "../company/company_manager.js";
@@ -62,7 +63,7 @@ export class FilesManager {
     private async fetchFilesCatalog(): Promise<files.IFilesCatalogProto> {
         const companyId = this.companyManager.getCompanyDetails()?.id;
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -104,7 +105,7 @@ export class FilesManager {
     async uploadFile(file: File, reference?: files.IFileReferenceProto): Promise<files.IFileMetadataProto> {
         const companyId = this.companyManager.getCompanyDetails()?.id;
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         // 1. Generate client-side micro-thumbnail
@@ -186,7 +187,7 @@ export class FilesManager {
     async setFileReference(fileId: number | string, reference: files.IFileReferenceProto): Promise<void> {
         const companyId = this.companyManager.getCompanyDetails()?.id;
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({
@@ -224,7 +225,7 @@ export class FilesManager {
     async deleteFile(fileId: number | string): Promise<void> {
         const companyId = this.companyManager.getCompanyDetails()?.id;
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -249,7 +250,7 @@ export class FilesManager {
     async getDownloadUrl(fileId: number | string): Promise<string> {
         const companyId = this.companyManager.getCompanyDetails()?.id;
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -267,7 +268,7 @@ export class FilesManager {
     getViewFileUrl(fileId: number | string): string {
         const companyId = this.companyManager.getCompanyDetails()?.id;
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
         return `/viewfile.html?company=${encodeURIComponent(String(companyId))}&file=${encodeURIComponent(String(fileId))}`;
     }

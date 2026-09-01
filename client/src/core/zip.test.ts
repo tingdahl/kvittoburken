@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { ZipWriter, calculateCrc32 } from "./zip.js";
+import { ZipWriter, calculateCrc32, unzipEntries } from "./zip.js";
 
 describe("ZipWriter & CRC-32", () => {
     it("computes accurate CRC32 values", () => {
@@ -29,6 +29,20 @@ describe("ZipWriter & CRC-32", () => {
         expect(bytes[1]).toBe(0x4B);
         expect(bytes[2]).toBe(0x03);
         expect(bytes[3]).toBe(0x04);
+    });
+
+    it("unzips entries created by ZipWriter", async () => {
+        const writer = new ZipWriter();
+        writer.addFile("companies/123/company.v1.pb", new Uint8Array([10, 20, 30]));
+        writer.addFile("companies/123/accounting.v1.pb.br", new Uint8Array([40, 50]));
+
+        const blob = writer.build();
+        const buffer = await blob.arrayBuffer();
+        const entries = await unzipEntries(new Uint8Array(buffer));
+
+        expect(entries.size).toBe(2);
+        expect(entries.get("companies/123/company.v1.pb")).toEqual(new Uint8Array([10, 20, 30]));
+        expect(entries.get("companies/123/accounting.v1.pb.br")).toEqual(new Uint8Array([40, 50]));
     });
 
     it("resets entries and size when starting a new volume", () => {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"bokforing/accounting"
+	"bokforing/common"
 	"bokforing/users"
 
 	"google.golang.org/protobuf/proto"
@@ -37,12 +38,12 @@ func handleGetFile(objectNameCreator objectNameCreator, w http.ResponseWriter, r
 
 	user := users.GetUser(r.Context())
 	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
 	if !user.MayReadCompany(compIDInt) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return
 	}
 
@@ -67,14 +68,14 @@ func handleCreateTransactions(w http.ResponseWriter, r *http.Request) {
 
 	var req accounting.AccountingProto
 	if err := proto.Unmarshal(body, &req); err != nil {
-		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
+		http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 		return
 	}
 
 	accountingDoc, err := accounting.CreateAccountingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create accounting client", "company_id", compid, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -84,7 +85,7 @@ func handleCreateTransactions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Error("Failed to add transaction rows", "company_id", compid, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -92,12 +93,12 @@ func handleCreateTransactions(w http.ResponseWriter, r *http.Request) {
 		Transactions: createdRows,
 	}
 
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusCreated)
 	data, err := proto.Marshal(resp)
 	if err != nil {
-		slog.Error("Failed to marshal created transactions response", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		slog.Error(common.FailedToMarshalProtobuf, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 	w.Write(data)
@@ -121,7 +122,7 @@ func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 
 	var req accounting.TransactionRowProto
 	if err := proto.Unmarshal(body, &req); err != nil {
-		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
+		http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 		return
 	}
 
@@ -130,7 +131,7 @@ func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 	accountingDoc, err := accounting.CreateAccountingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create accounting client", "company_id", compid, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -141,14 +142,15 @@ func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			slog.Error("Failed to update initial balance", "company_id", compid, "error", err)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 			return
 		}
 
-		w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+		w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 		data, err := proto.Marshal(savedRow)
 		if err != nil {
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			slog.Error(common.FailedToMarshalProtobuf, "error", err)
+			http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 			return
 		}
 		w.Write(data)
@@ -158,22 +160,22 @@ func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 	savedRow, err := accountingDoc.UpdateTransaction(ctx, &req, userid)
 	if err != nil {
 		if errors.Is(err, accounting.ErrTransactionNotFound) {
-			http.Error(w, "Transaction not found", http.StatusNotFound)
+			http.Error(w, common.TransactionNotFoundError, http.StatusNotFound)
 			return
 		}
 		if WriteDomainValidationError(w, err) {
 			return
 		}
 		slog.Error("Failed to update transaction", "company_id", compid, "transaction_id", txID, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	data, err := proto.Marshal(savedRow)
 	if err != nil {
-		slog.Error("Failed to marshal update transaction response", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		slog.Error(common.FailedToMarshalProtobuf, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 	w.Write(data)
@@ -194,21 +196,21 @@ func handleDeleteTransaction(w http.ResponseWriter, r *http.Request) {
 	accountingDoc, err := accounting.CreateAccountingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create accounting client", "company_id", compid, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
 	err = accountingDoc.DeleteTransaction(ctx, txID, userid)
 	if err != nil {
 		if errors.Is(err, accounting.ErrTransactionNotFound) {
-			http.Error(w, "Transaction not found", http.StatusNotFound)
+			http.Error(w, common.TransactionNotFoundError, http.StatusNotFound)
 			return
 		}
 		if WriteDomainValidationError(w, err) {
 			return
 		}
 		slog.Error("Failed to delete transaction", "company_id", compid, "transaction_id", txID, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -230,21 +232,21 @@ func handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	accountingDoc, err := accounting.CreateAccountingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create accounting client", "company_id", compid, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
 	err = accountingDoc.DeleteAccount(ctx, accID)
 	if err != nil {
 		if errors.Is(err, accounting.ErrAccountNotFound) {
-			http.Error(w, "Account not found", http.StatusNotFound)
+			http.Error(w, common.AccountNotFoundError, http.StatusNotFound)
 			return
 		}
 		if WriteDomainValidationError(w, err) {
 			return
 		}
 		slog.Error("Failed to delete account", "company_id", compid, "account_id", accID, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -265,14 +267,14 @@ func handleUpdateAccountingSettings(w http.ResponseWriter, r *http.Request) {
 
 	var req accounting.AccountingSettingsProto
 	if err := proto.Unmarshal(body, &req); err != nil {
-		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
+		http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 		return
 	}
 
 	accountingDoc, err := accounting.CreateAccountingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create accounting client", "company_id", compid, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -282,16 +284,16 @@ func handleUpdateAccountingSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Error("Failed to update accounting settings", "company_id", compid, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusOK)
 	data, err := proto.Marshal(savedSettings)
 	if err != nil {
-		slog.Error("Failed to marshal updated accounting settings", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		slog.Error(common.FailedToMarshalProtobuf, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 	w.Write(data)
@@ -310,7 +312,7 @@ func handleSetAccount(w http.ResponseWriter, r *http.Request) {
 
 	var req accounting.AccountProto
 	if err := proto.Unmarshal(body, &req); err != nil {
-		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
+		http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 		return
 	}
 
@@ -329,7 +331,7 @@ func handleSetAccount(w http.ResponseWriter, r *http.Request) {
 	accountingDoc, err := accounting.CreateAccountingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create accounting client", "company_id", compid, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -340,17 +342,17 @@ func handleSetAccount(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Error("Failed to set account", "company_id", compid, "account_id", req.Number, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
 	savedProto := account.GetProto()
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusOK)
 	data, err := proto.Marshal(savedProto)
 	if err != nil {
-		slog.Error("Failed to marshal account", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		slog.Error(common.FailedToMarshalProtobuf, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 	w.Write(data)

@@ -57,6 +57,10 @@ func (m *mockStorageClient) WriteObject(ctx context.Context, bucket string, obje
 	return "", nil
 }
 
+func (m *mockStorageClient) WriteRawObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
+	return "", nil
+}
+
 func (m *mockStorageClient) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {
 	return "", nil
 }
@@ -429,6 +433,14 @@ func (m *mockMultiStorageClient) WriteObject(ctx context.Context, bucket string,
 	return m.revisions[object], nil
 }
 
+func (m *mockMultiStorageClient) WriteRawObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.objects[object] = data
+	m.revisions[object] = "rev-raw"
+	return m.revisions[object], nil
+}
+
 func (m *mockMultiStorageClient) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {
 	return "", nil
 }
@@ -509,7 +521,7 @@ func TestUsers_RunMaintenance(t *testing.T) {
 		t.Fatalf("RunMaintenance failed: %v", err)
 	}
 
-	u := GetUsers()
+	u := GetUsersClient()
 	u.Rwlock.RLock()
 	defer u.Rwlock.RUnlock()
 

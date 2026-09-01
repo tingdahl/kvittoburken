@@ -1,11 +1,13 @@
 package api
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"path"
 	"strings"
 
+	"bokforing/common"
 	"bokforing/files"
 	"bokforing/storage"
 
@@ -29,6 +31,27 @@ func HandleFilesRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Ha
 	mux.Handle("DELETE /api/v1/companies/{compid}/files/{fileid}", middleware(http.HandlerFunc(handleDeleteFile)))
 }
 
+func createFilesClientHelper(ctx context.Context, compid string, w http.ResponseWriter) *files.FilesClient {
+	filesClient, err := files.CreateFilesClient(ctx, compid)
+	if err != nil {
+		slog.Error("Failed to create files client", "error", err)
+		http.Error(w, "Failed to access files catalog", http.StatusInternalServerError)
+		return nil
+	}
+
+	return filesClient
+}
+
+func createStorageClientHelper(w http.ResponseWriter) (storage.StorageClient, error) {
+	storageClient, err := storage.NewStorageClient()
+	if err != nil {
+		slog.Error("Failed to initialize storage client", "error", err)
+		http.Error(w, "Storage unavailable", http.StatusInternalServerError)
+		return nil, err
+	}
+	return storageClient, nil
+}
+
 func handleGetFilesCatalog(w http.ResponseWriter, r *http.Request) {
 	permitted, compid, _ := hasCompanyReadPermission(w, r)
 	if !permitted {
@@ -36,10 +59,8 @@ func handleGetFilesCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	storageClient, err := storage.NewStorageClient()
+	storageClient, err := createStorageClientHelper(w)
 	if err != nil {
-		slog.Error("Failed to initialize storage client", "error", err)
-		http.Error(w, "Storage unavailable", http.StatusInternalServerError)
 		return
 	}
 
@@ -112,7 +133,7 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 
 	var req files.RequestFileUploadRequestProto
 	if err := proto.Unmarshal(body, &req); err != nil {
-		http.Error(w, "Invalid protobuf payload", http.StatusBadRequest)
+		http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 		return
 	}
 
@@ -132,10 +153,8 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filesClient, err := files.CreateFilesClient(ctx, compid)
-	if err != nil {
-		slog.Error("Failed to create files client", "error", err)
-		http.Error(w, "Failed to access files catalog", http.StatusInternalServerError)
+	filesClient := createFilesClientHelper(ctx, compid, w)
+	if filesClient == nil {
 		return
 	}
 
@@ -156,10 +175,8 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 	rawObjectName := files.CompanyFileRawObjectName(compid, registered.FileId)
 	contentType := storage.ContentTypeFromKey(sanitizedName)
 
-	storageClient, err := storage.NewStorageClient()
+	storageClient, err := createStorageClientHelper(w)
 	if err != nil {
-		slog.Error("Failed to initialize storage client", "error", err)
-		http.Error(w, "Storage unavailable", http.StatusInternalServerError)
 		return
 	}
 
@@ -177,12 +194,12 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	respData, err := proto.Marshal(resp)
 	if err != nil {
-		slog.Error("Failed to marshal upload response", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		slog.Error(common.FailedToMarshalProtobuf, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusOK)
 	w.Write(respData)
 }
@@ -205,14 +222,12 @@ func handleUpdateFileReference(w http.ResponseWriter, r *http.Request) {
 
 	var req files.UpdateFileReferenceRequestProto
 	if err := proto.Unmarshal(body, &req); err != nil {
-		http.Error(w, "Invalid protobuf payload", http.StatusBadRequest)
+		http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 		return
 	}
 
-	filesClient, err := files.CreateFilesClient(ctx, compid)
-	if err != nil {
-		slog.Error("Failed to create files client", "error", err)
-		http.Error(w, "Failed to access files catalog", http.StatusInternalServerError)
+	filesClient := createFilesClientHelper(ctx, compid, w)
+	if filesClient == nil {
 		return
 	}
 
@@ -223,7 +238,7 @@ func handleUpdateFileReference(w http.ResponseWriter, r *http.Request) {
 
 	if err := filesClient.SetReference(ctx, fileId, ref, []byte(userid)); err != nil {
 		if err == files.ErrFileNotFound {
-			http.Error(w, "File not found", http.StatusNotFound)
+			http.Error(w, common.FileNotFoundError, http.StatusNotFound)
 			return
 		}
 		slog.Error("Failed to update file reference", "error", err)
@@ -258,17 +273,15 @@ func handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filesClient, err := files.CreateFilesClient(ctx, compid)
-	if err != nil {
-		slog.Error("Failed to create files client", "error", err)
-		http.Error(w, "Failed to access files catalog", http.StatusInternalServerError)
+	filesClient := createFilesClientHelper(ctx, compid, w)
+	if filesClient == nil {
 		return
 	}
 
-	_, err = filesClient.RemoveFile(ctx, fileId)
+	_, err := filesClient.RemoveFile(ctx, fileId)
 	if err != nil {
 		if err == files.ErrFileNotFound {
-			http.Error(w, "File not found", http.StatusNotFound)
+			http.Error(w, common.FileNotFoundError, http.StatusNotFound)
 			return
 		}
 		slog.Error("Failed to remove file from catalog", "error", err)
@@ -276,7 +289,7 @@ func handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	storageClient, err := storage.NewStorageClient()
+	storageClient, err := createStorageClientHelper(w)
 	if err == nil {
 		rawObjectName := files.CompanyFileRawObjectName(compid, fileId)
 		_ = storageClient.DeleteObject(ctx, storage.BucketName, rawObjectName)

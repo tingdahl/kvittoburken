@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 
 	"bokforing/accounting"
 	"bokforing/audit"
+	"bokforing/common"
 	"bokforing/companies"
 	"bokforing/files"
 	"bokforing/users"
@@ -49,6 +51,9 @@ func HandleCompanyRoutes(mux *http.ServeMux, middleware func(http.Handler) http.
 
 	// Export company files as ZIP
 	mux.Handle("GET /api/v1/companies/{compid}/export", middleware(http.HandlerFunc(h.handleExportCompany)))
+
+	// Import company data from backup
+	mux.Handle("POST /api/v1/companies/import", middleware(http.HandlerFunc(h.handleImportCompany)))
 }
 
 // validateCompanyName checks common name constraints and writes a validation error if invalid.
@@ -74,11 +79,13 @@ func validateCompanyName(w http.ResponseWriter, name string) bool {
 	return true
 }
 
-func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
+type companyInitializerFunc func(ctx context.Context, body []byte) (companyID int64, auditMsg string, auditAttrs []any, extraResp map[string]interface{}, ok bool)
+
+func (h *Handler) executeCompanyCreation(w http.ResponseWriter, r *http.Request, initFn companyInitializerFunc) {
 	ctx := r.Context()
-	ctxUser := users.GetUser(ctx)
-	if ctxUser == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+	user := users.GetUser(ctx)
+	if user == nil {
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -87,82 +94,102 @@ func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req companies.CompanyProtoRow
-	if err := proto.Unmarshal(body, &req); err != nil {
-		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
+	compID, auditMsg, auditAttrs, extraResp, ok := initFn(ctx, body)
+	if !ok {
 		return
 	}
 
-	name := strings.TrimSpace(req.Name)
-	if !validateCompanyName(w, name) {
-		return
-	}
-
-	// Validate CompanyType
-	if _, ok := companies.CompanyProtoRow_CompanyType_name[int32(req.CompanyType)]; !ok {
-		WriteValidationError(w, "ERROR_INVALID_COMPANY_TYPE", "Invalid company type")
-		return
-	}
-
-	newID, err := companies.CreateCompany(ctx, name, req.LegalId, req.CompanyType)
-	if err != nil {
-		slog.Error("Failed to create company", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-
-	newIDStr := strconv.FormatInt(newID, 10)
-
-	acc, err := accounting.CreateAccountingClient(ctx, newIDStr)
-	if err != nil {
-		slog.Error("Failed to create accounting document", "error", err)
-		companies.DeleteCompany(ctx, newID)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-
-	err = acc.ResetToDefault(ctx, req.CompanyType == companies.CompanyProtoRow_COMPANY_TYPE_INCORPORATED)
-	if err != nil {
-		slog.Error("Failed to reset accounts", "error", err)
-		companies.DeleteCompany(ctx, newID)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-
-	// Initialize empty files catalog
-	filesClient, err := files.CreateFilesClient(ctx, newIDStr)
-	if err == nil {
-		_ = filesClient.Update(ctx, func(msg proto.Message) error {
-			return nil
-		})
-	}
-
-	if h.auditLog != nil {
-		h.auditLog.InfoContext(ctx, "Created company",
-			"companyId", newID,
-			"name", name,
-			"legalId", req.LegalId,
-			"companyType", req.CompanyType,
-			"userId", ctxUser.ID)
-	}
-
-	// Set user as admin
-	if err := users.GetUsers().SetCompanyRole(ctx, ctxUser.ID, newID, users.RoleAdmin); err != nil {
-		slog.Error("Failed to set company role for user", "user_id", ctxUser.ID, "company_id", newID, "error", err)
+	// Assign calling user as RoleAdmin
+	if err := users.GetUsersClient().SetCompanyRole(ctx, user.ID, compID, users.RoleAdmin); err != nil {
+		slog.ErrorContext(ctx, "Failed to set company role for user", "user_id", user.ID, "company_id", compID, "error", err)
 		http.Error(w, "Internal server error during role assignment", http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
+	if h.auditLog != nil {
+		h.auditLog.InfoContext(ctx, auditMsg, append(auditAttrs, "userId", user.ID)...)
+	}
+
+	resp := map[string]interface{}{
+		"id": strconv.FormatInt(compID, 10),
+	}
+	for k, v := range extraResp {
+		resp[k] = v
+	}
+
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{"id": strconv.FormatInt(newID, 10)})
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func (h *Handler) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
+	h.executeCompanyCreation(w, r, func(ctx context.Context, body []byte) (int64, string, []any, map[string]interface{}, bool) {
+		var req companies.CompanyProtoRow
+		if err := proto.Unmarshal(body, &req); err != nil {
+			http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
+			return 0, "", nil, nil, false
+		}
+
+		name := strings.TrimSpace(req.Name)
+		if !validateCompanyName(w, name) {
+			return 0, "", nil, nil, false
+		}
+
+		// Validate CompanyType
+		if _, ok := companies.CompanyProtoRow_CompanyType_name[int32(req.CompanyType)]; !ok {
+			WriteValidationError(w, "ERROR_INVALID_COMPANY_TYPE", "Invalid company type")
+			return 0, "", nil, nil, false
+		}
+
+		newID, err := companies.CreateCompany(ctx, name, req.LegalId, req.CompanyType)
+		if err != nil {
+			slog.ErrorContext(ctx, "Failed to create company", "error", err)
+			http.Error(w, common.InternalServerError, http.StatusInternalServerError)
+			return 0, "", nil, nil, false
+		}
+
+		newIDStr := strconv.FormatInt(newID, 10)
+
+		acc, err := accounting.CreateAccountingClient(ctx, newIDStr)
+		if err != nil {
+			slog.ErrorContext(ctx, "Failed to create accounting document", "error", err)
+			companies.DeleteCompany(ctx, newID)
+			http.Error(w, common.InternalServerError, http.StatusInternalServerError)
+			return 0, "", nil, nil, false
+		}
+
+		err = acc.ResetToDefault(ctx, req.CompanyType == companies.CompanyProtoRow_COMPANY_TYPE_INCORPORATED)
+		if err != nil {
+			slog.ErrorContext(ctx, "Failed to reset accounts", "error", err)
+			companies.DeleteCompany(ctx, newID)
+			http.Error(w, common.InternalServerError, http.StatusInternalServerError)
+			return 0, "", nil, nil, false
+		}
+
+		// Initialize empty files catalog
+		filesClient, err := files.CreateFilesClient(ctx, newIDStr)
+		if err == nil {
+			_ = filesClient.Update(ctx, func(msg proto.Message) error {
+				return nil
+			})
+		}
+
+		auditAttrs := []any{
+			"companyId", newID,
+			"name", name,
+			"legalId", req.LegalId,
+			"companyType", req.CompanyType,
+		}
+
+		return newID, "Created company", auditAttrs, nil, true
+	})
 }
 
 func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user := users.GetUser(ctx)
 	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -173,7 +200,7 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 	_ = compidStr
 
 	if !user.MayWriteCompany(id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return
 	}
 
@@ -184,7 +211,7 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 
 	var req companies.CompanyProtoRow
 	if err := proto.Unmarshal(body, &req); err != nil {
-		http.Error(w, "Invalid protobuf message", http.StatusBadRequest)
+		http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 		return
 	}
 
@@ -195,7 +222,7 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 
 	if err := companies.UpdateCompany(ctx, id, name, strings.TrimSpace(req.LegalId), strings.TrimSpace(req.VatId)); err != nil {
 		slog.Error("Failed to update company", "id", id, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -212,15 +239,15 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 	comp := companies.GetCompany(id)
 	if err := comp.UpdateFromStorage(); err != nil {
 		slog.Error("Failed to read updated company", "id", id, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	data, err := proto.Marshal(&comp.Data)
 	if err != nil {
-		slog.Error("Failed to marshal updated company", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		slog.Error(common.FailedToMarshalProtobuf, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 	w.Write(data)
@@ -230,7 +257,7 @@ func (h *Handler) handleDeleteCompany(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user := users.GetUser(ctx)
 	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -240,13 +267,13 @@ func (h *Handler) handleDeleteCompany(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !user.MayDeleteCompany(id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return
 	}
 
 	if err := companies.SoftDeleteCompany(r.Context(), id); err != nil {
 		slog.Error("Failed to delete company", "id", id, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -261,7 +288,7 @@ func (h *Handler) handleUndeleteCompany(w http.ResponseWriter, r *http.Request) 
 	ctx := r.Context()
 	user := users.GetUser(ctx)
 	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -271,13 +298,13 @@ func (h *Handler) handleUndeleteCompany(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if !user.MayWriteCompany(id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return
 	}
 
 	if err := companies.UndeleteCompany(r.Context(), id); err != nil {
 		slog.Error("Failed to undelete company", "id", id, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -293,20 +320,20 @@ func (h *Handler) handleUndeleteCompany(w http.ResponseWriter, r *http.Request) 
 func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 	user := users.GetUser(r.Context())
 	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
-	fullUser := users.GetUsers().GetUserByID(user.ID)
+	fullUser := users.GetUsersClient().GetUserByID(user.ID)
 	if fullUser == nil {
-		http.Error(w, "User not found", http.StatusNotFound)
+		http.Error(w, common.UserNotFoundError, http.StatusNotFound)
 		return
 	}
 
 	comps, err := companies.ListCompanies(r.Context(), true)
 	if err != nil {
 		slog.Error("Failed to list companies", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -323,12 +350,12 @@ func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	resp := &companies.CompaniesProto{Companies: userComps}
 	data, err := proto.Marshal(resp)
 	if err != nil {
-		slog.Error("Failed to marshal companies response", "error", err)
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		slog.Error(common.FailedToMarshalProtobuf, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -342,7 +369,7 @@ func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) handleGetCompany(w http.ResponseWriter, r *http.Request) {
 	user := users.GetUser(r.Context())
 	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -352,22 +379,22 @@ func (h *Handler) handleGetCompany(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !user.MayReadCompany(id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return
 	}
 
 	comp := companies.GetCompany(id)
 	if err := comp.UpdateFromStorage(); err != nil {
 		slog.Error("Failed to load company", "id", id, "error", err)
-		http.Error(w, "Not found", http.StatusNotFound)
+		http.Error(w, common.CompanyNotFoundError, http.StatusNotFound)
 		return
 	}
 
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	data, err := proto.Marshal(&comp.Data)
 	if err != nil {
-		slog.Error("Failed to marshal company", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		slog.Error(common.FailedToMarshalProtobuf, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -382,7 +409,7 @@ func (h *Handler) handleGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user := users.GetUser(ctx)
 	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -392,7 +419,7 @@ func (h *Handler) handleGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !user.MayReadCompany(compIDInt) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return
 	}
 
@@ -406,11 +433,11 @@ func (h *Handler) handleGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 	entries, err := audit.GetAuditLogs(ctx, compid, limit)
 	if err != nil {
 		slog.ErrorContext(ctx, "Failed to get audit logs", "company_id", compid, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 	_ = json.NewEncoder(w).Encode(entries)
 }
 
@@ -418,7 +445,7 @@ func (h *Handler) handleExportCompany(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user := users.GetUser(ctx)
 	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -428,7 +455,7 @@ func (h *Handler) handleExportCompany(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !user.MayWriteCompany(compIDInt) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return
 	}
 
@@ -450,3 +477,29 @@ func (h *Handler) handleExportCompany(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *Handler) handleImportCompany(w http.ResponseWriter, r *http.Request) {
+	h.executeCompanyCreation(w, r, func(ctx context.Context, body []byte) (int64, string, []any, map[string]interface{}, bool) {
+		var req companies.ImportCompanyDataPayload
+		if err := json.Unmarshal(body, &req); err != nil {
+			http.Error(w, common.InvalidJsonPayload, http.StatusBadRequest)
+			return 0, "", nil, nil, false
+		}
+
+		result, err := companies.ImportCompanyData(ctx, req)
+		if err != nil {
+			slog.ErrorContext(ctx, "Failed to import company data", "error", err)
+			http.Error(w, "Failed to import company: "+err.Error(), http.StatusBadRequest)
+			return 0, "", nil, nil, false
+		}
+
+		auditAttrs := []any{
+			"companyId", result.ID,
+			"filesCount", len(req.FileKeys),
+		}
+		extraResp := map[string]interface{}{
+			"signed_upload_urls": result.SignedUploadURLs,
+		}
+
+		return result.ID, "Imported company from backup", auditAttrs, extraResp, true
+	})
+}

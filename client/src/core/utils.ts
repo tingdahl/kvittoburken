@@ -164,7 +164,7 @@ export interface BusyOptions {
  * and optionally blocking UI interactions across the page until the action completes.
  */
 export async function runWithBusy<T>(
-    action: () => Promise<T>,
+    action: (updateStatus?: (opts: { message?: string; busyText?: string }) => void) => Promise<T>,
     options?: BusyOptions
 ): Promise<T> {
     const blockUI = options?.blockUI !== false;
@@ -193,19 +193,29 @@ export async function runWithBusy<T>(
         spinner.className = 'spinner busy-spinner';
         card.appendChild(spinner);
 
-        if (options?.message) {
-            const msgEl = document.createElement('p');
-            msgEl.className = 'busy-modal-message';
-            msgEl.textContent = options.message;
-            card.appendChild(msgEl);
-        }
+        const msgEl = document.createElement('p');
+        msgEl.className = 'busy-modal-message';
+        msgEl.textContent = options?.message || '';
+        card.appendChild(msgEl);
 
         overlay.appendChild(card);
         document.body.appendChild(overlay);
     }
 
+    const updateStatus = (opts: { message?: string; busyText?: string }) => {
+        if (opts.message && overlay) {
+            const msgEl = overlay.querySelector('.busy-modal-message');
+            if (msgEl) {
+                msgEl.textContent = opts.message;
+            }
+        }
+        if (opts.busyText && button) {
+            button.innerHTML = `<span class="btn-spinner"></span> ${opts.busyText}`;
+        }
+    };
+
     try {
-        return await action();
+        return await action(updateStatus);
     } finally {
         if (button) {
             button.classList.remove('btn-loading');

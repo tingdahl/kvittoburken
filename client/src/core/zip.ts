@@ -165,31 +165,24 @@ export class ZipWriter {
             view.setUint32(42, entry.offset, true); // Relative offset of local header
 
             cdHeader.set(entry.nameBytes, 46);
-
             chunks.push(cdHeader);
             centralDirSize += cdHeader.length;
         }
 
-        // 3. Write End of Central Directory Record (EOCD)
         const eocd = new Uint8Array(22);
         const eocdView = new DataView(eocd.buffer);
-
-        eocdView.setUint32(0, 0x06054b50, true); // EOCD signature
-        eocdView.setUint16(4, 0, true);          // Number of this disk
-        eocdView.setUint16(6, 0, true);          // Disk where central directory starts
-        eocdView.setUint16(8, this.entries.length, true);  // Number of central directory records on this disk
-        eocdView.setUint16(10, this.entries.length, true); // Total number of central directory records
-        eocdView.setUint32(12, centralDirSize, true);      // Size of central directory
-        eocdView.setUint32(16, centralDirStartOffset, true); // Offset of start of central directory
-        eocdView.setUint16(20, 0, true);         // Comment length
+        eocdView.setUint32(0, 0x06054b50, true);
+        eocdView.setUint16(8, this.entries.length, true);
+        eocdView.setUint16(10, this.entries.length, true);
+        eocdView.setUint32(12, centralDirSize, true);
+        eocdView.setUint32(16, centralDirStartOffset, true);
 
         chunks.push(eocd);
-
         return new Blob(chunks as any[], { type: 'application/zip' });
     }
 
     /**
-     * Builds and initiates a browser download of the ZIP file.
+     * Triggers a browser download of the assembled ZIP file.
      */
     public download(filename: string): void {
         const blob = this.build();
@@ -199,7 +192,134 @@ export class ZipWriter {
         a.download = filename;
         document.body.appendChild(a);
         a.click();
-        a.remove();
+        document.body.removeChild(a);
         URL.revokeObjectURL(url);
     }
+}
+
+/**
+ * Unzips entries from a ZIP binary ArrayBuffer using standard DecompressionStream.
+ * Zero external npm dependencies.
+ */
+export async function unzipEntries(rawBytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+    const entries = new Map<string, Uint8Array>();
+    if (rawBytes.length < 22) return entries;
+
+    const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
+
+    // 1. Locate End of Central Directory (EOCD) record (0x06054b50)
+    let eocdOffset = -1;
+    for (let i = rawBytes.length - 22; i >= Math.max(0, rawBytes.length - 65557); i--) {
+        if (view.getUint32(i, true) === 0x06054b50) {
+            eocdOffset = i;
+            break;
+        }
+    }
+
+    if (eocdOffset >= 0) {
+        const totalEntries = view.getUint16(eocdOffset + 10, true);
+        const cdOffset = view.getUint32(eocdOffset + 16, true);
+        let cdPos = cdOffset;
+
+        for (let i = 0; i < totalEntries && cdPos + 46 <= rawBytes.length; i++) {
+            if (view.getUint32(cdPos, true) !== 0x02014b50) {
+                break;
+            }
+
+            const compressionMethod = view.getUint16(cdPos + 10, true);
+            const compressedSize = view.getUint32(cdPos + 20, true);
+            const fileNameLength = view.getUint16(cdPos + 28, true);
+            const extraFieldLength = view.getUint16(cdPos + 30, true);
+            const fileCommentLength = view.getUint16(cdPos + 32, true);
+            const localHeaderOffset = view.getUint32(cdPos + 42, true);
+
+            const fileNameBytes = rawBytes.subarray(cdPos + 46, cdPos + 46 + fileNameLength);
+            const fileName = new TextDecoder().decode(fileNameBytes);
+
+            cdPos += 46 + fileNameLength + extraFieldLength + fileCommentLength;
+
+            // Read data offset from local header
+            if (localHeaderOffset + 30 > rawBytes.length) continue;
+            if (view.getUint32(localHeaderOffset, true) !== 0x04034b50) continue;
+
+            const localNameLen = view.getUint16(localHeaderOffset + 26, true);
+            const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
+            const dataOffset = localHeaderOffset + 30 + localNameLen + localExtraLen;
+            const dataEnd = dataOffset + compressedSize;
+
+            if (dataEnd > rawBytes.length) continue;
+
+            const compressedData = rawBytes.subarray(dataOffset, dataEnd);
+
+            if (compressionMethod === 0) {
+                // Stored
+                entries.set(fileName, compressedData);
+            } else if (compressionMethod === 8) {
+                // Deflate
+                try {
+                    const stream = new ReadableStream({
+                        start(controller) {
+                            controller.enqueue(compressedData);
+                            controller.close();
+                        }
+                    }).pipeThrough(new DecompressionStream('deflate-raw'));
+                    const uncompressedBuffer = await new Response(stream).arrayBuffer();
+                    entries.set(fileName, new Uint8Array(uncompressedBuffer));
+                } catch (e) {
+                    console.warn(`Failed to decompress ZIP entry "${fileName}":`, e);
+                }
+            }
+        }
+
+        if (entries.size > 0) {
+            return entries;
+        }
+    }
+
+    // Fallback: Scan sequential local file headers if no valid Central Directory
+    let offset = 0;
+    while (offset + 30 <= rawBytes.length) {
+        const signature = view.getUint32(offset, true);
+        if (signature !== 0x04034b50) {
+            break;
+        }
+
+        const compressionMethod = view.getUint16(offset + 8, true);
+        const compressedSize = view.getUint32(offset + 18, true);
+        const fileNameLength = view.getUint16(offset + 26, true);
+        const extraFieldLength = view.getUint16(offset + 28, true);
+
+        const fileNameBytes = rawBytes.subarray(offset + 30, offset + 30 + fileNameLength);
+        const fileName = new TextDecoder().decode(fileNameBytes);
+
+        const dataOffset = offset + 30 + fileNameLength + extraFieldLength;
+        const dataEnd = dataOffset + compressedSize;
+
+        if (dataEnd > rawBytes.length || compressedSize === 0) {
+            break;
+        }
+
+        const compressedData = rawBytes.subarray(dataOffset, dataEnd);
+
+        if (compressionMethod === 0) {
+            entries.set(fileName, compressedData);
+        } else if (compressionMethod === 8) {
+            try {
+                const stream = new ReadableStream({
+                    start(controller) {
+                        controller.enqueue(compressedData);
+                        controller.close();
+                    }
+                }).pipeThrough(new DecompressionStream('deflate-raw'));
+                const uncompressedBuffer = await new Response(stream).arrayBuffer();
+                entries.set(fileName, new Uint8Array(uncompressedBuffer));
+            } catch (e) {
+                console.warn(`Failed to decompress ZIP entry "${fileName}":`, e);
+            }
+        }
+
+        offset = dataEnd;
+    }
+
+    return entries;
 }

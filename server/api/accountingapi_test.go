@@ -106,6 +106,14 @@ func (m *mockStorageClient) WriteObject(ctx context.Context, bucket string, obje
 	return "rev-simple", nil
 }
 
+func (m *mockStorageClient) WriteRawObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.data[object] = data
+	m.revisions[object] = "rev-raw"
+	return "rev-raw", nil
+}
+
 func (m *mockStorageClient) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {
 	return "https://mock-s3-link.com/" + bucket + "/" + object, nil
 }
@@ -165,8 +173,8 @@ func TestHandleGetFiles(t *testing.T) {
 			{CompanyID: compID, Role: users.RoleReader},
 		},
 	}
-	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleReader)
+	_ = users.GetUsersClient().AddUser(ctxUser.Email, ctxUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleReader)
 
 	// Populate mock accounting file in store
 	accountingData := []byte("mock accounting protobuf data")
@@ -199,7 +207,7 @@ func TestHandleGetFiles(t *testing.T) {
 		ID:    "user-456",
 		Email: "other@example.com",
 	}
-	_ = users.GetUsers().AddUser(forbiddenUser.Email, forbiddenUser.ID)
+	_ = users.GetUsersClient().AddUser(forbiddenUser.Email, forbiddenUser.ID)
 
 	req2 := httptest.NewRequest("GET", "/api/v1/companies/"+compIDStr+"/accounting", nil)
 	req2 = req2.WithContext(users.WithUser(req2.Context(), forbiddenUser))
@@ -241,10 +249,10 @@ func TestHandleCreateTransaction(t *testing.T) {
 			{CompanyID: compID, Role: users.RoleReader},
 		},
 	}
-	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
-	_ = users.GetUsers().AddUser(readerUser.Email, readerUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
+	_ = users.GetUsersClient().AddUser(adminUser.Email, adminUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsersClient().AddUser(readerUser.Email, readerUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
@@ -446,10 +454,10 @@ func TestHandleUpdateTransaction(t *testing.T) {
 			{CompanyID: compID, Role: users.RoleReader},
 		},
 	}
-	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
-	_ = users.GetUsers().AddUser(readerUser.Email, readerUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
+	_ = users.GetUsersClient().AddUser(adminUser.Email, adminUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsersClient().AddUser(readerUser.Email, readerUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
@@ -662,10 +670,10 @@ func TestHandleDeleteTransaction(t *testing.T) {
 			{CompanyID: compID, Role: users.RoleReader},
 		},
 	}
-	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
-	_ = users.GetUsers().AddUser(readerUser.Email, readerUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
+	_ = users.GetUsersClient().AddUser(adminUser.Email, adminUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsersClient().AddUser(readerUser.Email, readerUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
@@ -790,10 +798,10 @@ func TestHandleDeleteAccount(t *testing.T) {
 			{CompanyID: compID, Role: users.RoleReader},
 		},
 	}
-	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
-	_ = users.GetUsers().AddUser(readerUser.Email, readerUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
+	_ = users.GetUsersClient().AddUser(adminUser.Email, adminUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsersClient().AddUser(readerUser.Email, readerUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
@@ -880,10 +888,10 @@ func TestUpdateAccountingSettingsAPI(t *testing.T) {
 			{CompanyID: compID, Role: users.RoleReader},
 		},
 	}
-	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
-	_ = users.GetUsers().AddUser(readerUser.Email, readerUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
+	_ = users.GetUsersClient().AddUser(adminUser.Email, adminUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsersClient().AddUser(readerUser.Email, readerUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), readerUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
@@ -955,8 +963,8 @@ func TestSetAccountAPI(t *testing.T) {
 			{CompanyID: compID, Role: users.RoleAdmin},
 		},
 	}
-	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsersClient().AddUser(adminUser.Email, adminUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
 
 	mux := http.NewServeMux()
 	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })

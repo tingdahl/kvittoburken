@@ -62,6 +62,14 @@ func (m *mockStorageClient) WriteObject(ctx context.Context, bucket string, obje
 	return "rev-simple", nil
 }
 
+func (m *mockStorageClient) WriteRawObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.data[object] = data
+	m.revisions[object] = "rev-raw"
+	return "rev-raw", nil
+}
+
 func (m *mockStorageClient) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {
 	return "https://mock-s3-link.com/" + bucket + "/" + object, nil
 }

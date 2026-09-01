@@ -354,7 +354,7 @@ func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 
 	// Ensure path stays within public directory
 	if !strings.HasPrefix(fullPath, s.publicDir) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return
 	}
 
@@ -376,7 +376,6 @@ func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-
 	// Try serving a matching .html file for clean/extensionless URLs
 	if path != "/" && !strings.Contains(path, ".") && !strings.HasPrefix(path, "/api/") {
 		htmlPath := filepath.Join(s.publicDir, cleanPath+".html")
@@ -394,7 +393,6 @@ func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 		s.serveStaticAsset(w, r, filepath.Join(s.publicDir, "index.html"))
 		return
 	}
-
 
 	if path == "/" {
 		s.serveStaticAsset(w, r, filepath.Join(s.publicDir, "index.html"))

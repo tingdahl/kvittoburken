@@ -14,6 +14,7 @@ import {
     HTTP_METHOD_PUT,
     HTTP_METHOD_DELETE,
     HTTP_STATUS_UNPROCESSABLE_ENTITY,
+    ERROR_NO_COMPANY_SELECTED,
     getCompanyApiPath,
 } from "../../core/common.js";
 import type { CompanyManager } from "../company/company_manager.js";
@@ -110,7 +111,7 @@ export class AccountingManager {
     async saveSettings(settings: accounting.IAccountingSettingsProto): Promise<accounting.IAccountingSettingsProto> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -138,7 +139,7 @@ export class AccountingManager {
     async createTransactions(drafts: TransactionDraft[]): Promise<accounting.ITransactionRowProto[]> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -175,7 +176,7 @@ export class AccountingManager {
     async updateTransaction(transactionId: number, draft: TransactionDraft): Promise<accounting.ITransactionRowProto> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -212,7 +213,7 @@ export class AccountingManager {
     async deleteTransaction(transactionId: number): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -234,7 +235,7 @@ export class AccountingManager {
     async saveInitialBalance(draft: TransactionDraft): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -267,7 +268,7 @@ export class AccountingManager {
     async setAccount(account: accounting.IAccountProto): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});
@@ -293,7 +294,7 @@ export class AccountingManager {
     async deleteAccount(accountNumber: number): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {
-            throw new Error("No company selected");
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
         const headers = await this.companyManager.setAuthorizationHeaders({});

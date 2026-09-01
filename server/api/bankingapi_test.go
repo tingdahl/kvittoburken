@@ -30,8 +30,8 @@ func setupBankingTestUserAndCompany(mockStore *mockStorageClient) (*users.User, 
 			{CompanyID: compID, Role: users.RoleAdmin},
 		},
 	}
-	_ = users.GetUsers().AddUser(user.Email, user.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), user.ID, compID, users.RoleAdmin)
+	_ = users.GetUsersClient().AddUser(user.Email, user.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), user.ID, compID, users.RoleAdmin)
 
 	return user, compIDStr
 }

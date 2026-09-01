@@ -46,6 +46,7 @@ type StorageObject struct {
 type StorageClient interface {
 	GetCurrentRevision(ctx context.Context, bucket string, object string) (string, error)
 	WriteObject(ctx context.Context, bucket string, object string, data []byte) (string, error)
+	WriteRawObject(ctx context.Context, bucket string, object string, data []byte) (string, error)
 	WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error)
 	ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error)
 	ReadRawObject(ctx context.Context, bucket string, object string) ([]byte, string, error)

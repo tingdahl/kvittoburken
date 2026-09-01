@@ -318,6 +318,7 @@
     "AUDIT_ACTION_FILE_REFERENCE_UPDATE": "Koppla fil",
     "AUDIT_ACTION_FILE_DELETE": "Ta bort fil",
     "AUDIT_ACTION_COMPANY_CREATE": "Skapa företag",
+    "AUDIT_ACTION_COMPANY_IMPORT": "Importera företag",
     "AUDIT_ACTION_COMPANY_UPDATE": "Uppdatera företag",
     "AUDIT_ACTION_COMPANY_DELETE": "Ta bort företag",
     "AUDIT_ACTION_USER_ROLE_SET": "Ändra användarbehörighet",
@@ -336,5 +337,17 @@
     "EXPORT_COMPANY_HEADER": "Exportera data",
     "EXPORT_COMPANY_HELP": "Ladda ner ett komplett ZIP-arkiv med företagets alla rådatafiler och verifikationsunderlag direkt från molnlagringen.",
     "EXPORT_COMPANY_DOWNLOADING": "Skapar och laddar ner ZIP-arkiv...",
-    "EXPORT_COMPANY_SUCCESS": "Exporten är klar! ZIP-arkivet har laddats ner."
+    "EXPORT_COMPANY_SUCCESS": "Exporten är klar! ZIP-arkivet har laddats ner.",
+    "IMPORT_COMPANY": "Importera företag",
+    "IMPORT_COMPANY_DESC": "Skapa ett nytt företag genom att ladda upp en exporterad ZIP-fil.",
+    "IMPORT_COMPANY_BUTTON": "Välj ZIP-fil & Importera",
+    "IMPORTING_COMPANY": "Importerar företag...",
+    "IMPORT_STEP_UNZIPPING": "Läser in ZIP-arkiv...",
+    "IMPORT_STEP_CREATING": "Skapar företag och läser in bokföringsdata...",
+    "IMPORT_STEP_UPLOADING_FILES": "Laddar upp underlag ({current}/{total})...",
+    "IMPORT_STEP_FINALIZING": "Slutför import...",
+    "ERROR_IMPORT_FAILED": "Kunde inte importera företaget.",
+    "ERROR_INVALID_ZIP_ARCHIVE": "Ogiltigt eller tomt ZIP-arkiv.",
+    "ERROR_MISSING_COMPANY_DATA": "Säkerhetskopian saknar företagsdata (company.v1.pb).",
+    "ERROR_IMPORT_NETWORK": "Nätverksfel vid import av företag."
 }

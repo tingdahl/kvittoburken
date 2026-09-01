@@ -8,6 +8,7 @@ import (
 
 	"bokforing/accounting"
 	"bokforing/banking"
+	"bokforing/common"
 	"bokforing/companies"
 	"bokforing/storage"
 
@@ -57,11 +58,11 @@ func writeBankingDomainError(w http.ResponseWriter, err error) bool {
 		return true
 	}
 	if errors.Is(err, banking.ErrAccountNotFound) {
-		http.Error(w, "Bank account not found", http.StatusNotFound)
+		http.Error(w, common.BankAccountNotFoundError, http.StatusNotFound)
 		return true
 	}
 	if errors.Is(err, banking.ErrTransactionNotFound) {
-		http.Error(w, "Bank transaction not found", http.StatusNotFound)
+		http.Error(w, common.BankTransactionNotFoundError, http.StatusNotFound)
 		return true
 	}
 	return false
@@ -74,10 +75,8 @@ func handleGetBankingCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	storageClient, err := storage.NewStorageClient()
+	storageClient, err := createStorageClientHelper(w)
 	if err != nil {
-		slog.Error("Failed to initialize storage client for banking", "error", err)
-		http.Error(w, "Storage unavailable", http.StatusInternalServerError)
 		return
 	}
 
@@ -109,15 +108,15 @@ func handleCreateBankAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req banking.CreateBankAccountRequestProto
-	isJSON := r.Header.Get(ContentTypeString) == ContentTypeApplicationJson
+	isJSON := r.Header.Get(common.ContentTypeString) == common.ContentTypeApplicationJson
 	if isJSON {
 		if err := json.Unmarshal(body, &req); err != nil {
-			http.Error(w, "Invalid JSON payload", http.StatusBadRequest)
+			http.Error(w, common.InvalidJsonPayload, http.StatusBadRequest)
 			return
 		}
 	} else {
 		if err := proto.Unmarshal(body, &req); err != nil {
-			http.Error(w, "Invalid protobuf payload", http.StatusBadRequest)
+			http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 			return
 		}
 	}
@@ -129,7 +128,7 @@ func handleCreateBankAccount(w http.ResponseWriter, r *http.Request) {
 	bc, err := banking.CreateBankingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create banking client", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -150,22 +149,23 @@ func handleCreateBankAccount(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Error("Failed to add bank account", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
 	if isJSON {
-		w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
+		w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 		_ = json.NewEncoder(w).Encode(created)
 		return
 	}
 
 	data, err := proto.Marshal(created)
 	if err != nil {
-		http.Error(w, "Failed to marshal response", http.StatusInternalServerError)
+		slog.Error(common.FailedToMarshalProtobuf, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusCreated)
 	w.Write(data)
 }
@@ -188,15 +188,15 @@ func handleUpdateBankAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req banking.UpdateBankAccountRequestProto
-	isJSON := r.Header.Get(ContentTypeString) == ContentTypeApplicationJson
+	isJSON := r.Header.Get(common.ContentTypeString) == common.ContentTypeApplicationJson
 	if isJSON {
 		if err := json.Unmarshal(body, &req); err != nil {
-			http.Error(w, "Invalid JSON payload", http.StatusBadRequest)
+			http.Error(w, common.InvalidJsonPayload, http.StatusBadRequest)
 			return
 		}
 	} else {
 		if err := proto.Unmarshal(body, &req); err != nil {
-			http.Error(w, "Invalid protobuf payload", http.StatusBadRequest)
+			http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 			return
 		}
 	}
@@ -208,7 +208,7 @@ func handleUpdateBankAccount(w http.ResponseWriter, r *http.Request) {
 	bc, err := banking.CreateBankingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create banking client", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -229,22 +229,23 @@ func handleUpdateBankAccount(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Error("Failed to update bank account", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
 	if isJSON {
-		w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
+		w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 		_ = json.NewEncoder(w).Encode(saved)
 		return
 	}
 
 	data, err := proto.Marshal(saved)
 	if err != nil {
-		http.Error(w, "Failed to marshal response", http.StatusInternalServerError)
+		slog.Error(common.FailedToMarshalProtobuf, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	w.Write(data)
 }
 
@@ -263,7 +264,7 @@ func handleDeleteBankAccount(w http.ResponseWriter, r *http.Request) {
 	bc, err := banking.CreateBankingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create banking client", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -272,7 +273,7 @@ func handleDeleteBankAccount(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Error("Failed to delete bank account", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -297,15 +298,15 @@ func handleAddBankTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req banking.AddBankTransactionsRequestProto
-	isJSON := r.Header.Get(ContentTypeString) == ContentTypeApplicationJson
+	isJSON := r.Header.Get(common.ContentTypeString) == common.ContentTypeApplicationJson
 	if isJSON {
 		if err := json.Unmarshal(body, &req); err != nil {
-			http.Error(w, "Invalid JSON payload", http.StatusBadRequest)
+			http.Error(w, common.InvalidJsonPayload, http.StatusBadRequest)
 			return
 		}
 	} else {
 		if err := proto.Unmarshal(body, &req); err != nil {
-			http.Error(w, "Invalid protobuf payload", http.StatusBadRequest)
+			http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 			return
 		}
 	}
@@ -313,7 +314,7 @@ func handleAddBankTransactions(w http.ResponseWriter, r *http.Request) {
 	bc, err := banking.CreateBankingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create banking client", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -323,12 +324,12 @@ func handleAddBankTransactions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Error("Failed to add bank transactions", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
 	if isJSON {
-		w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
+		w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 		_ = json.NewEncoder(w).Encode(added)
 		return
 	}
@@ -336,10 +337,11 @@ func handleAddBankTransactions(w http.ResponseWriter, r *http.Request) {
 	resp := &banking.AddBankTransactionsRequestProto{Transactions: added}
 	data, err := proto.Marshal(resp)
 	if err != nil {
-		http.Error(w, "Failed to marshal response", http.StatusInternalServerError)
+		slog.Error(common.FailedToMarshalProtobuf, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusCreated)
 	w.Write(data)
 }
@@ -364,7 +366,7 @@ func handleDeleteBankTransaction(w http.ResponseWriter, r *http.Request) {
 	bc, err := banking.CreateBankingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create banking client", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -373,7 +375,7 @@ func handleDeleteBankTransaction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Error("Failed to delete bank transaction", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -393,15 +395,15 @@ func handleReconcileBankTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req banking.ReconcileTransactionsRequestProto
-	isJSON := r.Header.Get(ContentTypeString) == ContentTypeApplicationJson
+	isJSON := r.Header.Get(common.ContentTypeString) == common.ContentTypeApplicationJson
 	if isJSON {
 		if err := json.Unmarshal(body, &req); err != nil {
-			http.Error(w, "Invalid JSON payload", http.StatusBadRequest)
+			http.Error(w, common.InvalidJsonPayload, http.StatusBadRequest)
 			return
 		}
 	} else {
 		if err := proto.Unmarshal(body, &req); err != nil {
-			http.Error(w, "Invalid protobuf payload", http.StatusBadRequest)
+			http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 			return
 		}
 	}
@@ -409,14 +411,14 @@ func handleReconcileBankTransactions(w http.ResponseWriter, r *http.Request) {
 	bc, err := banking.CreateBankingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create banking client", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
 	ac, err := accounting.CreateAccountingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create accounting client", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -428,7 +430,7 @@ func handleReconcileBankTransactions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Error("Failed to reconcile bank transactions", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -448,15 +450,15 @@ func handleUnreconcileBankTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req banking.UnlinkBankTransactionsRequestProto
-	isJSON := r.Header.Get(ContentTypeString) == ContentTypeApplicationJson
+	isJSON := r.Header.Get(common.ContentTypeString) == common.ContentTypeApplicationJson
 	if isJSON {
 		if err := json.Unmarshal(body, &req); err != nil {
-			http.Error(w, "Invalid JSON payload", http.StatusBadRequest)
+			http.Error(w, common.InvalidJsonPayload, http.StatusBadRequest)
 			return
 		}
 	} else {
 		if err := proto.Unmarshal(body, &req); err != nil {
-			http.Error(w, "Invalid protobuf payload", http.StatusBadRequest)
+			http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 			return
 		}
 	}
@@ -464,7 +466,7 @@ func handleUnreconcileBankTransactions(w http.ResponseWriter, r *http.Request) {
 	bc, err := banking.CreateBankingClient(ctx, compid)
 	if err != nil {
 		slog.Error("Failed to create banking client", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -473,7 +475,7 @@ func handleUnreconcileBankTransactions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Error("Failed to unreconcile bank transactions", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 

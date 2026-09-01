@@ -38,6 +38,14 @@ func (m *mockStorageClient) WriteObject(ctx context.Context, bucket string, obje
 	return "rev-1", nil
 }
 
+func (m *mockStorageClient) WriteRawObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.data[object] = data
+	m.revisions[object] = "rev-raw"
+	return "rev-raw", nil
+}
+
 func (m *mockStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

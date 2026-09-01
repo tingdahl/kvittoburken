@@ -145,9 +145,9 @@ func GetCompanyByString(idStr string) *CompanyClient {
 	return GetCompanyClientByString(idStr)
 }
 
-// generateRandomCompanyID generates a cryptographically secure random positive int64 within JavaScript MAX_SAFE_INTEGER,
+// GenerateRandomCompanyID generates a cryptographically secure random positive int64 within JavaScript MAX_SAFE_INTEGER,
 // guaranteeing it will never collide with the reserved common.SiteAdminCompanyID.
-func generateRandomCompanyID() (int64, error) {
+func GenerateRandomCompanyID() (int64, error) {
 	for {
 		var b [8]byte
 		if _, err := crand.Read(b[:]); err != nil {
@@ -167,7 +167,7 @@ func generateRandomCompanyID() (int64, error) {
 // CreateCompany creates a new company in storage with a random positive int64 ID, retrying on collision.
 func CreateCompany(ctx context.Context, name string, legalId string, companyType CompanyProtoRow_CompanyType) (int64, error) {
 	for attempt := 0; attempt < 20; attempt++ {
-		newID, err := generateRandomCompanyID()
+		newID, err := GenerateRandomCompanyID()
 		if err != nil {
 			return 0, err
 		}

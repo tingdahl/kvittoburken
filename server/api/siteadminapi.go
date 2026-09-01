@@ -2,8 +2,10 @@ package api
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 
+	"bokforing/common"
 	"bokforing/siteadmin"
 	"bokforing/users"
 
@@ -26,7 +28,7 @@ func HandleSiteAdminRoutes(mux *http.ServeMux, middleware func(http.Handler) htt
 func requireSiteAdmin(w http.ResponseWriter, r *http.Request) (*users.User, bool) {
 	user := users.GetUser(r.Context())
 	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return nil, false
 	}
 	if !user.IsSiteAdmin() {
@@ -39,10 +41,11 @@ func requireSiteAdmin(w http.ResponseWriter, r *http.Request) (*users.User, bool
 func writeProtoResponse(w http.ResponseWriter, status int, msg proto.Message) {
 	data, err := proto.Marshal(msg)
 	if err != nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		slog.Error(common.FailedToMarshalProtobuf, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set(ContentTypeString, ContentTypeApplicationProtobuf)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	w.WriteHeader(status)
 	_, _ = w.Write(data)
 }
@@ -50,7 +53,7 @@ func writeProtoResponse(w http.ResponseWriter, status int, msg proto.Message) {
 func handleGetCompanyBilling(w http.ResponseWriter, r *http.Request) {
 	user := users.GetUser(r.Context())
 	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -60,7 +63,7 @@ func handleGetCompanyBilling(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !user.MayReadCompany(compID) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return
 	}
 
@@ -71,7 +74,7 @@ func handleGetCompanyBilling(w http.ResponseWriter, r *http.Request) {
 func handleDownloadReceiptPDF(w http.ResponseWriter, r *http.Request) {
 	user := users.GetUser(r.Context())
 	if user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -81,7 +84,7 @@ func handleDownloadReceiptPDF(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !user.MayReadCompany(compID) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return
 	}
 
@@ -93,7 +96,7 @@ func handleDownloadReceiptPDF(w http.ResponseWriter, r *http.Request) {
 
 	receipt := siteadmin.GetSiteAdminClient().GetReceipt(compID, receiptID)
 	if receipt == nil || receipt.ReceiptFileId <= 0 {
-		http.Error(w, "Receipt PDF not found", http.StatusNotFound)
+		http.Error(w, common.ReceiptNotFoundError, http.StatusNotFound)
 		return
 	}
 
@@ -122,7 +125,7 @@ func handleUpdateSiteAdminSettings(w http.ResponseWriter, r *http.Request) {
 
 	var req siteadmin.SiteAdminSettingsProto
 	if err := proto.Unmarshal(body, &req); err != nil {
-		http.Error(w, "Invalid protobuf payload", http.StatusBadRequest)
+		http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 		return
 	}
 
@@ -132,7 +135,7 @@ func handleUpdateSiteAdminSettings(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -171,13 +174,13 @@ func handleUpdateCompanyLicense(w http.ResponseWriter, r *http.Request) {
 
 	var req siteadmin.CompanyAdminSettingsProto
 	if err := proto.Unmarshal(body, &req); err != nil {
-		http.Error(w, "Invalid protobuf payload", http.StatusBadRequest)
+		http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 		return
 	}
 
 	updated, err := siteadmin.GetSiteAdminClient().SetPaidUntil(r.Context(), compID, req.PaidUntilDateid, user.ID)
 	if err != nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 
@@ -202,7 +205,7 @@ func handleAddCompanyReceipt(w http.ResponseWriter, r *http.Request) {
 
 	var req siteadmin.AddReceiptRequestProto
 	if err := proto.Unmarshal(body, &req); err != nil {
-		http.Error(w, "Invalid protobuf payload", http.StatusBadRequest)
+		http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
 		return
 	}
 
@@ -212,7 +215,7 @@ func handleAddCompanyReceipt(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
 

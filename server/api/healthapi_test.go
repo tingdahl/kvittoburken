@@ -52,7 +52,7 @@ func TestHandleHealth_APIKeyAuthentication(t *testing.T) {
 
 	// 4. Request with other auth headers like Authorization: Bearer should return 401
 	reqBearer := httptest.NewRequest("GET", "/api/v1/health", nil)
-	reqBearer.Header.Set("Authorization", "Bearer "+apiKey)
+	reqBearer.Header.Set(common.AuthorizationHeader, common.BearerPrefix+apiKey)
 	wBearer := httptest.NewRecorder()
 	mux.ServeHTTP(wBearer, reqBearer)
 	if wBearer.Code != http.StatusUnauthorized {
@@ -174,4 +174,3 @@ func TestHandleHealth_VaultSecretManager(t *testing.T) {
 		t.Fatalf("Expected 200 OK with key loaded from Vault/Secret Manager, got %d: %s", w.Code, w.Body.String())
 	}
 }
-

@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -29,7 +30,7 @@ func TestHandleCreateCompany(t *testing.T) {
 	}
 
 	// Add the user to the mock users table
-	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
+	_ = users.GetUsersClient().AddUser(ctxUser.Email, ctxUser.ID)
 
 	reqPayload := &companies.CompanyProtoRow{
 		Name:        "API Company",
@@ -73,7 +74,7 @@ func TestHandleCreateCompany(t *testing.T) {
 	}
 
 	// Confirm user was set as Admin
-	updatedUser := users.GetUsers().GetUserByID(ctxUser.ID)
+	updatedUser := users.GetUsersClient().GetUserByID(ctxUser.ID)
 	if len(updatedUser.CompanyRights) != 1 || updatedUser.CompanyRights[0].Role != users.RoleAdmin {
 		t.Errorf("Unexpected user roles: %+v", updatedUser.CompanyRights)
 	}
@@ -94,8 +95,8 @@ func TestHandleListCompanies(t *testing.T) {
 			{CompanyID: compID, Role: users.RoleContributor},
 		},
 	}
-	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleContributor)
+	_ = users.GetUsersClient().AddUser(ctxUser.Email, ctxUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleContributor)
 
 	mockStore.prefixes = []string{"companies/" + compIDStr + "/"}
 
@@ -138,8 +139,8 @@ func TestHandleGetCompany(t *testing.T) {
 			{CompanyID: compID, Role: users.RoleReader},
 		},
 	}
-	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleReader)
+	_ = users.GetUsersClient().AddUser(ctxUser.Email, ctxUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleCompanyRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
@@ -169,7 +170,7 @@ func TestHandleGetCompany(t *testing.T) {
 		ID:    "user-456",
 		Email: "other@example.com",
 	}
-	_ = users.GetUsers().AddUser(forbiddenUser.Email, forbiddenUser.ID)
+	_ = users.GetUsersClient().AddUser(forbiddenUser.Email, forbiddenUser.ID)
 
 	req = httptest.NewRequest("GET", "/api/v1/companies/"+compIDStr, nil)
 	ctx = users.WithUser(req.Context(), forbiddenUser)
@@ -197,8 +198,8 @@ func TestHandleUpdateCompany(t *testing.T) {
 			{CompanyID: compID, Role: users.RoleContributor},
 		},
 	}
-	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleContributor)
+	_ = users.GetUsersClient().AddUser(ctxUser.Email, ctxUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleContributor)
 
 	updatePayload := &companies.CompanyProtoRow{
 		Name:    "Updated C Inc",
@@ -310,8 +311,8 @@ func TestHandleUpdateCompanyForbidden(t *testing.T) {
 			{CompanyID: compID, Role: users.RoleReader},
 		},
 	}
-	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleReader)
+	_ = users.GetUsersClient().AddUser(ctxUser.Email, ctxUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleReader)
 
 	mux := http.NewServeMux()
 	HandleCompanyRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
@@ -341,7 +342,7 @@ func TestHandleGetAuditLogs(t *testing.T) {
 		ID:    "user-audit-1",
 		Email: "audit@example.com",
 	}
-	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
+	_ = users.GetUsersClient().AddUser(ctxUser.Email, ctxUser.ID)
 
 	mux := http.NewServeMux()
 	HandleCompanyRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
@@ -368,7 +369,7 @@ func TestHandleGetAuditLogs(t *testing.T) {
 	compIDStr := resp["id"].(string)
 
 	// Reload user with updated company rights
-	fullUser := users.GetUsers().GetUserByID(ctxUser.ID)
+	fullUser := users.GetUsersClient().GetUserByID(ctxUser.ID)
 
 	// Now fetch audit logs
 	getReq := httptest.NewRequest("GET", "/api/v1/companies/"+compIDStr+"/audit", nil)
@@ -412,7 +413,7 @@ func TestHandleExportCompany(t *testing.T) {
 		ID:    "user-export-test",
 		Email: "export-admin@example.com",
 	}
-	_ = users.GetUsers().AddUser(ctxUser.Email, ctxUser.ID)
+	_ = users.GetUsersClient().AddUser(ctxUser.Email, ctxUser.ID)
 
 	mux := http.NewServeMux()
 	HandleCompanyRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
@@ -438,7 +439,7 @@ func TestHandleExportCompany(t *testing.T) {
 	_ = json.Unmarshal(createRR.Body.Bytes(), &resp)
 	compIDStr := resp["id"].(string)
 
-	fullUser := users.GetUsers().GetUserByID(ctxUser.ID)
+	fullUser := users.GetUsersClient().GetUserByID(ctxUser.ID)
 
 	// Test 1: Unauthorized
 	unauthReq := httptest.NewRequest("GET", "/api/v1/companies/"+compIDStr+"/export", nil)
@@ -517,8 +518,8 @@ func TestHandleDeleteAndUndeleteCompany(t *testing.T) {
 			{CompanyID: compID, Role: users.RoleAdmin},
 		},
 	}
-	_ = users.GetUsers().AddUser(adminUser.Email, adminUser.ID)
-	_ = users.GetUsers().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
+	_ = users.GetUsersClient().AddUser(adminUser.Email, adminUser.ID)
+	_ = users.GetUsersClient().SetCompanyRole(context.Background(), adminUser.ID, compID, users.RoleAdmin)
 
 	mockStore.prefixes = []string{"companies/" + compIDStr + "/"}
 
@@ -575,3 +576,75 @@ func TestHandleDeleteAndUndeleteCompany(t *testing.T) {
 	}
 }
 
+func TestHandleImportCompany(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	adminUser := &users.User{
+		ID:    "user-import-1",
+		Email: "importer@example.com",
+	}
+	_ = users.GetUsersClient().AddUser(adminUser.Email, adminUser.ID)
+
+	compRow := &companies.CompanyProtoRow{
+		Id:          999999, // Old ID
+		Name:        "Imported Corp",
+		LegalId:     "556677-8899",
+		CompanyType: companies.CompanyProtoRow_COMPANY_TYPE_INCORPORATED,
+		Status:      companies.CompanyProtoRow_COMPANY_STATUS_ACTIVE,
+	}
+	compBytes, _ := proto.Marshal(compRow)
+
+	importPayload := map[string]interface{}{
+		"company_data":       base64.StdEncoding.EncodeToString(compBytes),
+		"accounting_data":    base64.StdEncoding.EncodeToString([]byte("mock-accounting-data")),
+		"files_catalog_data": base64.StdEncoding.EncodeToString([]byte("mock-files-catalog")),
+		"file_keys":          []string{"files/receipt-1.pdf", "audit/1700_uuid.json"},
+	}
+	payloadBytes, _ := json.Marshal(importPayload)
+
+	mux := http.NewServeMux()
+	HandleCompanyRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
+
+	req := httptest.NewRequest("POST", "/api/v1/companies/import", bytes.NewReader(payloadBytes))
+	req = req.WithContext(users.WithUser(req.Context(), adminUser))
+	rr := httptest.NewRecorder()
+	mux.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("Expected status 201 Created, got %d. Body: %s", rr.Code, rr.Body.String())
+	}
+
+	var resp map[string]interface{}
+	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("Failed to parse response: %v", err)
+	}
+
+	newIDStr, ok := resp["id"].(string)
+	if !ok || newIDStr == "" || newIDStr == "999999" {
+		t.Fatalf("Expected new generated company ID, got %v", resp["id"])
+	}
+
+	urls, ok := resp["signed_upload_urls"].(map[string]interface{})
+	if !ok || len(urls) != 2 {
+		t.Fatalf("Expected 2 signed upload URLs, got %+v", urls)
+	}
+
+	// Verify imported company in docstore
+	savedComp := companies.GetCompanyByString(newIDStr)
+	if err := savedComp.UpdateFromStorage(); err != nil {
+		t.Fatalf("Failed to load imported company: %v", err)
+	}
+	if savedComp.Data.Name != "Imported Corp" || savedComp.Data.LegalId != "556677-8899" {
+		t.Errorf("Unexpected company data: %+v", &savedComp.Data)
+	}
+
+	// Verify user is Admin in new company
+	u := users.GetUsersClient().GetUserByID(adminUser.ID)
+	if u == nil {
+		t.Fatalf("Expected user to exist")
+	}
+	if !u.MayDeleteCompany(savedComp.Data.Id) {
+		t.Errorf("Expected user to have Admin role on new company")
+	}
+}

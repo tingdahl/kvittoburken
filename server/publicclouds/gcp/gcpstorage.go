@@ -86,6 +86,22 @@ func (g *GoogleStorageClient) WriteObject(ctx context.Context, bucket string, fi
 	return strconv.FormatInt(writer.Attrs().Generation, 10), nil
 }
 
+func (g *GoogleStorageClient) WriteRawObject(ctx context.Context, bucket string, file string, data []byte) (string, error) {
+	object := g.client.Bucket(bucket).Object(file)
+	writer := object.NewWriter(ctx)
+	writer.ContentType = storage.ContentTypeFromKey(file)
+	if storage.IsBrotliKey(file) {
+		writer.ContentEncoding = "br"
+	}
+	if _, err := writer.Write(data); err != nil {
+		return "", err
+	}
+	if err := writer.Close(); err != nil {
+		return "", err
+	}
+	return strconv.FormatInt(writer.Attrs().Generation, 10), nil
+}
+
 func (g *GoogleStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, file string, data []byte, revision string) (string, error) {
 	object := g.client.Bucket(bucket).Object(file)
 	var cond gcs.Conditions

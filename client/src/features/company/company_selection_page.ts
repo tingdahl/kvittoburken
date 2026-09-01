@@ -13,6 +13,8 @@ export class CompanySelectionPage extends PanelHandler {
     private companySelectDropdownId = 'company-select-dropdown';
     private loadCompanyButtonId = 'load-company-button';
     private createCompanyButtonId = 'create-company-button';
+    private importCompanyButtonId = 'import-company-button';
+    private importCompanyFileInputId = 'import-company-file-input';
     private newCompanyNameInputId = 'new-company-name-input';
 
     constructor(companyManager: CompanyManager, pageManager?: PageManager) {
@@ -30,6 +32,20 @@ export class CompanySelectionPage extends PanelHandler {
         const createBtn = document.getElementById(this.createCompanyButtonId);
         if (createBtn) {
             createBtn.addEventListener(HTTP_EVENT_CLICK, () => this.createNewCompany());
+        }
+        const importBtn = document.getElementById(this.importCompanyButtonId);
+        const importFileInput = document.getElementById(this.importCompanyFileInputId) as HTMLInputElement | null;
+        if (importBtn && importFileInput) {
+            importBtn.addEventListener(HTTP_EVENT_CLICK, () => {
+                importFileInput.click();
+            });
+            importFileInput.addEventListener('change', async () => {
+                const file = importFileInput.files?.[0];
+                if (file) {
+                    await this.importCompanyFile(file, importBtn);
+                    importFileInput.value = '';
+                }
+            });
         }
     }
 
@@ -162,6 +178,29 @@ export class CompanySelectionPage extends PanelHandler {
         } catch (error: any) {
             console.error("Error creating company:", error);
             alert(error?.message || I18n.t('ERROR_SAVE_FAILED') || 'Kunde inte skapa företag');
+        }
+    }
+
+    async importCompanyFile(file: File, triggerButton?: HTMLElement | null): Promise<void> {
+        try {
+            await runWithBusy(async (updateModal) => {
+                await this.companyManager.importCompanyZip(file, (stepText, _percent) => {
+                    updateModal?.({
+                        message: stepText,
+                        busyText: stepText,
+                    });
+                });
+                if (this.pageManager) {
+                    await this.pageManager.showPanel(this.companyManager.settingsPanelId);
+                }
+            }, {
+                button: triggerButton || undefined,
+                busyText: I18n.t('IMPORTING_COMPANY', undefined, 'Importerar företag...'),
+                message: I18n.t('IMPORTING_COMPANY', undefined, 'Importerar företag...'),
+            });
+        } catch (error: any) {
+            console.error("Error importing company:", error);
+            alert(error?.message || I18n.t('ERROR_IMPORT_FAILED', undefined, 'Kunde inte importera företaget'));
         }
     }
 }

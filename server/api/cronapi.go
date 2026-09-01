@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"bokforing/common"
 	"bokforing/companies"
 	"bokforing/secrets"
 	"bokforing/users"
@@ -73,16 +74,16 @@ func handleCron(w http.ResponseWriter, r *http.Request) {
 	}
 
 	provided := ""
-	authHeader := r.Header.Get("Authorization")
-	if strings.HasPrefix(authHeader, "Bearer ") {
-		provided = strings.TrimPrefix(authHeader, "Bearer ")
+	authHeader := r.Header.Get(common.AuthorizationHeader)
+	if strings.HasPrefix(authHeader, common.BearerPrefix) {
+		provided = strings.TrimPrefix(authHeader, common.BearerPrefix)
 	} else if cronKey := r.Header.Get("X-Cron-Key"); cronKey != "" {
 		provided = cronKey
 	}
 
 	if subtle.ConstantTimeCompare([]byte(provided), []byte(expectedSecret)) != 1 {
 		slog.WarnContext(ctx, "Unauthorized cron invocation attempt")
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -105,7 +106,7 @@ func handleCron(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set(ContentTypeString, ContentTypeApplicationJson)
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte(`{"status":"ok"}`))
 }

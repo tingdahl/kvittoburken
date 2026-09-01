@@ -4,6 +4,7 @@ import { banking, common } from "../../proto/compiled_proto.js";
 import { CacheSync, CACHE_DOMAIN_ACCOUNTING, CACHE_ENTITY_TRANSACTION } from "../../core/cache_sync.js";
 import {
     HEADER_CONTENT_TYPE,
+    HEADER_AUTHORIZATION,
     CONTENT_TYPE_PROTOBUF,
     CONTENT_TYPE_JSON,
     HTTP_METHOD_POST,
@@ -21,7 +22,7 @@ describe("BankingManager", () => {
             getCompanyId: vi.fn().mockReturnValue("123"),
             getCurrency: vi.fn().mockReturnValue("SEK"),
             setAuthorizationHeaders: vi.fn().mockImplementation(async (h: Record<string, string>) => {
-                return { ...h, Authorization: "Bearer test-token" };
+                return { ...h, [HEADER_AUTHORIZATION]: "Bearer test-token" };
             }),
         };
         bankingManager = new BankingManager(mockCompanyManager);
@@ -46,7 +47,7 @@ describe("BankingManager", () => {
             if (String(url).includes("/banking/accounts")) {
                 expect(options.method).toBe(HTTP_METHOD_POST);
                 expect(options.headers[HEADER_CONTENT_TYPE]).toBe(CONTENT_TYPE_PROTOBUF);
-                expect(options.headers["Authorization"]).toBe("Bearer test-token");
+                expect(options.headers[HEADER_AUTHORIZATION]).toBe("Bearer test-token");
 
                 // Verify encoded body
                 const decodedBody = banking.CreateBankAccountRequestProto.decode(new Uint8Array(options.body));
@@ -54,7 +55,7 @@ describe("BankingManager", () => {
                 expect(decodedBody.currency).toBe("SEK");
                 expect(decodedBody.accountingAccountNumber).toBe(1930);
 
-                return new Response(encodedCreated, {
+                return new Response(encodedCreated as unknown as BodyInit, {
                     status: 201,
                     headers: { [HEADER_CONTENT_TYPE]: CONTENT_TYPE_PROTOBUF },
                 });
@@ -66,7 +67,7 @@ describe("BankingManager", () => {
                 });
             }
             if (String(url).includes("signed.url")) {
-                return new Response(encodedBanking, {
+                return new Response(encodedBanking as unknown as BodyInit, {
                     status: 200,
                 });
             }
@@ -108,7 +109,7 @@ describe("BankingManager", () => {
                 expect(decodedBody.currency).toBe("SEK");
                 expect(decodedBody.accountingAccountNumber).toBe(1940);
 
-                return new Response(encodedUpdated, {
+                return new Response(encodedUpdated as unknown as BodyInit, {
                     status: 200,
                     headers: { [HEADER_CONTENT_TYPE]: CONTENT_TYPE_PROTOBUF },
                 });
@@ -119,7 +120,7 @@ describe("BankingManager", () => {
                 });
             }
             if (String(url).includes("signed.url")) {
-                return new Response(new Uint8Array(0), { status: 200 });
+                return new Response(new Uint8Array(0) as unknown as BodyInit, { status: 200 });
             }
             return new Response("Not found", { status: 404 });
         });
@@ -150,7 +151,7 @@ describe("BankingManager", () => {
                 });
             }
             if (String(url).includes("signed.url")) {
-                return new Response(new Uint8Array(0), { status: 200 });
+                return new Response(new Uint8Array(0) as unknown as BodyInit, { status: 200 });
             }
             return new Response("Not found", { status: 404 });
         });
@@ -169,7 +170,7 @@ describe("BankingManager", () => {
 
         const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url: any) => {
             if (String(url).includes("/banking/accounts")) {
-                return new Response(encodedError, {
+                return new Response(encodedError as unknown as BodyInit, {
                     status: HTTP_STATUS_UNPROCESSABLE_ENTITY,
                     headers: { [HEADER_CONTENT_TYPE]: CONTENT_TYPE_PROTOBUF },
                 });
@@ -238,7 +239,7 @@ describe("BankingManager", () => {
                 });
             }
             if (String(url).includes("signed.url")) {
-                return new Response(encoded, { status: 200 });
+                return new Response(encoded as unknown as BodyInit, { status: 200 });
             }
             return new Response("Not found", { status: 404 });
         });
@@ -277,7 +278,7 @@ describe("BankingManager", () => {
                 expect(decoded.transactions).toHaveLength(1);
                 expect(decoded.transactions[0].text).toBe("Swish inbetalning");
                 addCalled = true;
-                return new Response(encodedResp, {
+                return new Response(encodedResp as unknown as BodyInit, {
                     status: 201,
                     headers: { [HEADER_CONTENT_TYPE]: CONTENT_TYPE_PROTOBUF },
                 });
@@ -289,7 +290,7 @@ describe("BankingManager", () => {
                 });
             }
             if (String(url).includes("signed.url")) {
-                return new Response(new Uint8Array(0), { status: 200 });
+                return new Response(new Uint8Array(0) as unknown as BodyInit, { status: 200 });
             }
             return new Response("Not found", { status: 404 });
         });
@@ -313,7 +314,7 @@ describe("BankingManager", () => {
                 expect(decoded.bankTransactionIds).toEqual([1, 2]);
                 expect(decoded.accountingTransactionIds).toEqual([105]);
                 reconcileCalled = true;
-                return new Response(new Uint8Array(0), { status: 200 });
+                return new Response(new Uint8Array(0) as unknown as BodyInit, { status: 200 });
             }
             if (String(url).includes("/banking")) {
                 return new Response(JSON.stringify({ url: "https://signed.url/data" }), {
@@ -322,7 +323,7 @@ describe("BankingManager", () => {
                 });
             }
             if (String(url).includes("signed.url")) {
-                return new Response(new Uint8Array(0), { status: 200 });
+                return new Response(new Uint8Array(0) as unknown as BodyInit, { status: 200 });
             }
             return new Response("Not found", { status: 404 });
         });
@@ -342,7 +343,7 @@ describe("BankingManager", () => {
                 expect(decoded.accountId).toBe(0);
                 expect(decoded.bankTransactionIds).toEqual([1]);
                 unreconcileCalled = true;
-                return new Response(new Uint8Array(0), { status: 200 });
+                return new Response(new Uint8Array(0) as unknown as BodyInit, { status: 200 });
             }
             if (String(url).includes("/banking")) {
                 return new Response(JSON.stringify({ url: "https://signed.url/data" }), {
@@ -351,7 +352,7 @@ describe("BankingManager", () => {
                 });
             }
             if (String(url).includes("signed.url")) {
-                return new Response(new Uint8Array(0), { status: 200 });
+                return new Response(new Uint8Array(0) as unknown as BodyInit, { status: 200 });
             }
             return new Response("Not found", { status: 404 });
         });
@@ -395,7 +396,7 @@ describe("BankingManager", () => {
                 });
             }
             if (String(url).includes("signed.url")) {
-                return new Response(encoded, { status: 200 });
+                return new Response(encoded as unknown as BodyInit, { status: 200 });
             }
             return new Response("Not found", { status: 404 });
         });

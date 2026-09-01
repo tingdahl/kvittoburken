@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bokforing/common"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -27,7 +28,7 @@ func TestHandleCron_Authentication(t *testing.T) {
 
 	// 2. Request with invalid token should fail (401)
 	reqBadAuth := httptest.NewRequest("GET", "/api/cron", nil)
-	reqBadAuth.Header.Set("Authorization", "Bearer wrong-secret")
+	reqBadAuth.Header.Set(common.AuthorizationHeader, "Bearer wrong-secret")
 	wBadAuth := httptest.NewRecorder()
 	mux.ServeHTTP(wBadAuth, reqBadAuth)
 	if wBadAuth.Code != http.StatusUnauthorized {
@@ -36,7 +37,7 @@ func TestHandleCron_Authentication(t *testing.T) {
 
 	// 3. Request with valid Bearer token should succeed (200)
 	reqBearer := httptest.NewRequest("GET", "/api/cron", nil)
-	reqBearer.Header.Set("Authorization", "Bearer "+secret)
+	reqBearer.Header.Set("Authorization", common.BearerPrefix+secret)
 	wBearer := httptest.NewRecorder()
 	mux.ServeHTTP(wBearer, reqBearer)
 	if wBearer.Code != http.StatusOK {
@@ -63,7 +64,7 @@ func TestHandleCron_Authentication(t *testing.T) {
 	// 6. When secret is completely unset on server, request should fail-closed (401)
 	SetCronSecretForTest("")
 	reqNoSecretConfigured := httptest.NewRequest("GET", "/api/cron", nil)
-	reqNoSecretConfigured.Header.Set("Authorization", "Bearer "+secret)
+	reqNoSecretConfigured.Header.Set("Authorization", common.BearerPrefix+secret)
 	wNoSecret := httptest.NewRecorder()
 	mux.ServeHTTP(wNoSecret, reqNoSecretConfigured)
 	if wNoSecret.Code != http.StatusUnauthorized {

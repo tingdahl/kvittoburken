@@ -51,11 +51,6 @@ func GetUsersClient() *UsersClient {
 	return &users
 }
 
-// GetUsers alias for backwards compatibility.
-func GetUsers() *UsersClient {
-	return GetUsersClient()
-}
-
 type UsersClient struct {
 	docstore.Document
 	users UsersProto

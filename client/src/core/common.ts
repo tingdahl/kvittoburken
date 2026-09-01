@@ -9,12 +9,23 @@ export const HTTP_METHOD_DELETE = 'DELETE' as const;
 
 export const HEADER_CONTENT_TYPE = 'Content-Type' as const;
 export const HEADER_AUTHORIZATION = 'Authorization' as const;
+export const BEARER_PREFIX = 'Bearer ' as const;
 
 export const CONTENT_TYPE_PROTOBUF = 'application/x-protobuf' as const;
 export const CONTENT_TYPE_JSON = 'application/json' as const;
 export const CONTENT_TYPE_OCTET_STREAM = 'application/octet-stream' as const;
+export const CONTENT_TYPE_ZIP = 'application/zip' as const;
 
+export const HTTP_STATUS_OK = 200 as const;
+export const HTTP_STATUS_CREATED = 201 as const;
+export const HTTP_STATUS_BAD_REQUEST = 400 as const;
+export const HTTP_STATUS_UNAUTHORIZED = 401 as const;
+export const HTTP_STATUS_FORBIDDEN = 403 as const;
+export const HTTP_STATUS_NOT_FOUND = 404 as const;
 export const HTTP_STATUS_UNPROCESSABLE_ENTITY = 422 as const;
+export const HTTP_STATUS_INTERNAL_SERVER_ERROR = 500 as const;
+
+export const ERROR_NO_COMPANY_SELECTED = 'No company selected' as const;
 
 export const HTTP_EVENT_CLICK = 'click' as const;
 
@@ -44,5 +55,6 @@ export function getCompanyApiPath(companyId: string | number | any, subpath?: st
 }
 
 export function getAuthBearerString(token: string): string {
-    return `Bearer ${token}`;
+    return `${BEARER_PREFIX}${token}`;
 }
+

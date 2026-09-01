@@ -29,7 +29,7 @@ pageManager.registerPage('company-summary-panel', async () => new PanelHandler('
 
 pageManager.registerPage('select-company-panel', async () => {
     const { CompanySelectionPage } = await import('./features/company/company_selection_page.js');
-    return new CompanySelectionPage(companyManager);
+    return new CompanySelectionPage(companyManager, pageManager);
 });
 
 pageManager.registerPage('inbox-panel', async () => {
@@ -144,8 +144,9 @@ async function init(): Promise<void> {
         if (isAuthenticated) {
             try {
                 const companiesList = await companyManager.getCompanies(true);
+                const hasSelected = companyManager.initSavedCompany();
 
-                if (!companiesList || companiesList.length === 0 || !companyManager.getCompanyDetails()) {
+                if (!companiesList || companiesList.length === 0 || !hasSelected || !companyManager.getCompanyDetails()) {
                     menuManager.disableMenus(true);
                     await pageManager.showPanel(companyManager.selectCompanyPanelId);
                     return;
@@ -168,7 +169,7 @@ async function init(): Promise<void> {
     }
 }
 
-function companySelectionChanged(companyId: string): void {
+function companySelectionChanged(companyId: string, targetPanelId?: string): void {
     const companyDetails = companyManager.getCompanyDetails();
     if (!companyDetails) {
         pageManager.showPanel(companyManager.selectCompanyPanelId);
@@ -176,7 +177,7 @@ function companySelectionChanged(companyId: string): void {
     }
 
     menuManager.disableMenus(false);
-    pageManager.showPanel(companyManager.companySummaryPanelId);
+    pageManager.showPanel(targetPanelId || companyManager.companySummaryPanelId);
     headerHandler.refresh();
 }
 

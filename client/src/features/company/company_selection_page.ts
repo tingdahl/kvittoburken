@@ -1,12 +1,13 @@
-import { PanelHandler } from "../../core/pagemanager.js";
+import { PanelHandler, PageManager } from "../../core/pagemanager.js";
 import { companies } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
 import { CompanyManager, isCompanyDeleted } from "./company_manager.js";
 import { HTTP_EVENT_CLICK } from "../../core/common.js";
-import { showConfirmationDialog } from "../../core/utils.js";
+import { showConfirmationDialog, runWithBusy } from "../../core/utils.js";
 
 export class CompanySelectionPage extends PanelHandler {
     private companyManager: CompanyManager;
+    private pageManager?: PageManager;
     private loadCompanySectionKey = 'load-company-section';
     private createCompanySectionKey = 'create-company-section';
     private companySelectDropdownId = 'company-select-dropdown';
@@ -14,9 +15,10 @@ export class CompanySelectionPage extends PanelHandler {
     private createCompanyButtonId = 'create-company-button';
     private newCompanyNameInputId = 'new-company-name-input';
 
-    constructor(companyManager: CompanyManager) {
+    constructor(companyManager: CompanyManager, pageManager?: PageManager) {
         super(companyManager.selectCompanyPanelId);
         this.companyManager = companyManager;
+        this.pageManager = pageManager;
     }
 
     async init(): Promise<void> {
@@ -92,6 +94,8 @@ export class CompanySelectionPage extends PanelHandler {
         const selectedCompanyId = dropdown.value;
         if (!selectedCompanyId) return;
 
+        const loadBtn = document.getElementById(this.loadCompanyButtonId) as HTMLButtonElement | null;
+
         try {
             const companiesList = await this.companyManager.getCompanies(false);
             const targetCompany = companiesList.find(c => String(c.id) === selectedCompanyId);
@@ -110,8 +114,12 @@ export class CompanySelectionPage extends PanelHandler {
                     return;
                 }
 
-                await this.companyManager.undeleteCompany(selectedCompanyId);
-                await this.refresh();
+                await runWithBusy(async () => {
+                    await this.companyManager.undeleteCompany(selectedCompanyId);
+                    await this.refresh();
+                }, {
+                    button: loadBtn,
+                });
             }
 
             this.companyManager.selectCompany(selectedCompanyId);
@@ -137,9 +145,20 @@ export class CompanySelectionPage extends PanelHandler {
             ? companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_INCORPORATED
             : companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_PRIVATE;
 
+        const createBtn = document.getElementById(this.createCompanyButtonId) as HTMLButtonElement | null;
+
         try {
-            await this.companyManager.createNewCompany(companyName, companyType);
-            companyNameHtmlElement.value = '';
+            await runWithBusy(async () => {
+                await this.companyManager.createNewCompany(companyName, companyType);
+                companyNameHtmlElement.value = '';
+                if (this.pageManager) {
+                    await this.pageManager.showPanel(this.companyManager.settingsPanelId);
+                }
+            }, {
+                button: createBtn,
+                busyText: I18n.t('CREATING_COMPANY', undefined, 'Skapar företag...'),
+                message: I18n.t('CREATING_COMPANY', undefined, 'Skapar företag...'),
+            });
         } catch (error: any) {
             console.error("Error creating company:", error);
             alert(error?.message || I18n.t('ERROR_SAVE_FAILED') || 'Kunde inte skapa företag');

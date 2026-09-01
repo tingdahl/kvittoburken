@@ -45,7 +45,8 @@
                     <a href="#" page="company-settings">Company Settings</a>
                     <ul class="sidebar-item-container" role="group" id="settings-menu-container">
                         <li class="sidebar-item">
-                            <a href="#" page="select-company-panel" data-i18n="SELECT_COMPANY">Select Company</a>
+                            <a href="#" page="select-company-panel" data-i18n="LOAD_OR_CREATE_COMPANY">Select
+                                Company</a>
                         </li>
                         <li class="sidebar-item">
                             <a href="#" page="company-settings-panel" data-i18n="COMPANY_SETTINGS">Company Settings</a>
@@ -187,8 +188,10 @@
             </select>
             <button id="add-user-button" data-i18n="ADD_USER">Add User</button>
             <h2 data-i18n="EXPORT_COMPANY_HEADER">Data Export</h2>
-            <p data-i18n="EXPORT_COMPANY_HELP">Download a complete ZIP archive of all raw company files and data stored in object storage.</p>
-            <button id="export-company-button" class="btn btn-secondary" data-i18n="EXPORT_COMPANY">Export Company (ZIP)</button>
+            <p data-i18n="EXPORT_COMPANY_HELP">Download a complete ZIP archive of all raw company files and data stored
+                in object storage.</p>
+            <button id="export-company-button" class="btn btn-secondary" data-i18n="EXPORT_COMPANY">Export Company
+                (ZIP)</button>
         </div>
         <div id="accounting-settings-panel" class="hidden">
             <h1 data-i18n="ACCOUNTING_SETTINGS">Accounting Settings</h1>
@@ -288,25 +291,31 @@
                     <button type="button" id="bank-account-modal-close-button" class="modal-close-btn">&times;</button>
                 </div>
                 <div class="modal-body">
-                    <label for="bank-account-modal-bank-input"><span data-i18n="BANK_NAME">Bank</span> <span class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
+                    <label for="bank-account-modal-bank-input"><span data-i18n="BANK_NAME">Bank</span> <span
+                            class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
                     <input type="text" id="bank-account-modal-bank-input" placeholder="e.g. Handelsbanken">
 
                     <label for="bank-account-modal-name-input" data-i18n="BANK_ACCOUNT_NAME">Account Name</label>
                     <input type="text" id="bank-account-modal-name-input" placeholder="e.g. Företagskonto">
 
-                    <label for="bank-account-modal-clearing-input"><span data-i18n="CLEARING_NUMBER">Clearing Number</span> <span class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
+                    <label for="bank-account-modal-clearing-input"><span data-i18n="CLEARING_NUMBER">Clearing
+                            Number</span> <span class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
                     <input type="text" id="bank-account-modal-clearing-input" placeholder="e.g. 6846">
 
-                    <label for="bank-account-modal-number-input"><span data-i18n="ACCOUNT_NUMBER">Account Number</span> <span class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
+                    <label for="bank-account-modal-number-input"><span data-i18n="ACCOUNT_NUMBER">Account Number</span>
+                        <span class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
                     <input type="text" id="bank-account-modal-number-input" placeholder="e.g. 470 373 628">
 
-                    <label for="bank-account-modal-iban-input"><span data-i18n="IBAN">IBAN</span> <span class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
+                    <label for="bank-account-modal-iban-input"><span data-i18n="IBAN">IBAN</span> <span
+                            class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
                     <input type="text" id="bank-account-modal-iban-input" placeholder="e.g. SE7560000000000470373628">
 
-                    <label for="bank-account-modal-bic-input"><span data-i18n="BIC">BIC/SWIFT</span> <span class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
+                    <label for="bank-account-modal-bic-input"><span data-i18n="BIC">BIC/SWIFT</span> <span
+                            class="label-optional" data-i18n="OPTIONAL">(valfritt)</span></label>
                     <input type="text" id="bank-account-modal-bic-input" placeholder="e.g. HANDSESS">
 
-                    <label for="bank-account-modal-accounting-select" data-i18n="LINKED_ACCOUNTING_ACCOUNT">Linked Accounting Account</label>
+                    <label for="bank-account-modal-accounting-select" data-i18n="LINKED_ACCOUNTING_ACCOUNT">Linked
+                        Accounting Account</label>
                     <select id="bank-account-modal-accounting-select"></select>
 
                     <p id="bank-account-modal-status" class="settings-status"></p>
@@ -364,7 +373,8 @@
             <div class="panel-header-row audit-header-row">
                 <div>
                     <h1 data-i18n="AUDIT_LOG">Revisionslogg</h1>
-                    <p class="panel-subtitle" data-i18n="AUDIT_LOG_DESC">Historik och spårbarhet över alla händelser och ändringar i företaget.</p>
+                    <p class="panel-subtitle" data-i18n="AUDIT_LOG_DESC">Historik och spårbarhet över alla händelser och
+                        ändringar i företaget.</p>
                 </div>
                 <div class="audit-header-actions">
                     <button type="button" id="audit-download-btn" class="btn btn-secondary btn-sm">
@@ -384,8 +394,9 @@
                     </div>
 
                     <div class="audit-search-wrapper">
-                        <input type="text" id="audit-search-input" class="search-input" 
-                               placeholder="Filtrera händelser, användare eller åtgärder..." data-i18n="AUDIT_FILTER_PLACEHOLDER">
+                        <input type="text" id="audit-search-input" class="search-input"
+                            placeholder="Filtrera händelser, användare eller åtgärder..."
+                            data-i18n="AUDIT_FILTER_PLACEHOLDER">
                     </div>
                 </div>
 

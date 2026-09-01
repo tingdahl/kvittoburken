@@ -152,3 +152,74 @@ export function showConfirmationDialog(options: ConfirmationOptions): Promise<bo
     });
 }
 
+export interface BusyOptions {
+    button?: HTMLButtonElement | HTMLElement | null;
+    busyText?: string;
+    blockUI?: boolean;
+    message?: string;
+}
+
+/**
+ * Executes an async action while disabling initiating buttons, displaying a spinner,
+ * and optionally blocking UI interactions across the page until the action completes.
+ */
+export async function runWithBusy<T>(
+    action: () => Promise<T>,
+    options?: BusyOptions
+): Promise<T> {
+    const blockUI = options?.blockUI !== false;
+    const button = options?.button;
+    let originalButtonHtml: string | null = null;
+    let originalButtonDisabled: boolean = false;
+    let overlay: HTMLElement | null = null;
+
+    if (button) {
+        originalButtonDisabled = (button as HTMLButtonElement).disabled || false;
+        (button as HTMLButtonElement).disabled = true;
+        button.classList.add('btn-loading');
+        if (options?.busyText) {
+            originalButtonHtml = button.innerHTML;
+            button.innerHTML = `<span class="btn-spinner"></span> ${options.busyText}`;
+        }
+    }
+
+    if (blockUI) {
+        overlay = document.createElement('div');
+        overlay.className = 'busy-modal-overlay';
+        const card = document.createElement('div');
+        card.className = 'busy-modal-card';
+
+        const spinner = document.createElement('div');
+        spinner.className = 'spinner busy-spinner';
+        card.appendChild(spinner);
+
+        if (options?.message) {
+            const msgEl = document.createElement('p');
+            msgEl.className = 'busy-modal-message';
+            msgEl.textContent = options.message;
+            card.appendChild(msgEl);
+        }
+
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+    }
+
+    try {
+        return await action();
+    } finally {
+        if (button) {
+            button.classList.remove('btn-loading');
+            (button as HTMLButtonElement).disabled = originalButtonDisabled;
+            if (originalButtonHtml !== null) {
+                button.innerHTML = originalButtonHtml;
+            }
+        }
+        if (overlay) {
+            overlay.classList.add('fade-out');
+            setTimeout(() => {
+                overlay?.remove();
+            }, 150);
+        }
+    }
+}
+

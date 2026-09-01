@@ -1,7 +1,7 @@
 import { PanelHandler } from "../../core/pagemanager.js";
 import { I18n } from "../../core/i18n.js";
 import { CompanyManager } from "./company_manager.js";
-import { showConfirmationDialog, dateStringFromDateNumber } from "../../core/utils.js";
+import { showConfirmationDialog, dateStringFromDateNumber, runWithBusy } from "../../core/utils.js";
 import { HTTP_EVENT_CLICK, HEADER_AUTHORIZATION, CLASS_HIDDEN, getAuthBearerString, getCompanyApiPath } from "../../core/common.js";
 import { siteadmin } from "../../proto/compiled_proto.js";
 
@@ -47,29 +47,33 @@ export class CompanySettingsPage extends PanelHandler {
             statusEl.textContent = I18n.t('EXPORT_COMPANY_DOWNLOADING') || 'Exporting company data...';
             statusEl.className = 'settings-status';
         }
-        if (exportBtn) exportBtn.disabled = true;
 
         try {
-            const token = await this.companyManager.getToken();
-            const headers: Record<string, string> = {};
-            if (token) {
-                headers[HEADER_AUTHORIZATION] = getAuthBearerString(token);
-            }
+            await runWithBusy(async () => {
+                const token = await this.companyManager.getToken();
+                const headers: Record<string, string> = {};
+                if (token) {
+                    headers[HEADER_AUTHORIZATION] = getAuthBearerString(token);
+                }
 
-            const response = await fetch(getCompanyApiPath(companyId, 'export'), { headers });
-            if (!response.ok) {
-                throw new Error(`Export failed: ${response.statusText}`);
-            }
+                const response = await fetch(getCompanyApiPath(companyId, 'export'), { headers });
+                if (!response.ok) {
+                    throw new Error(`Export failed: ${response.statusText}`);
+                }
 
-            const blob = await response.blob();
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `company-${companyId}-export.zip`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `company-${companyId}-export.zip`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }, {
+                button: exportBtn,
+                message: I18n.t('EXPORT_COMPANY_DOWNLOADING') || 'Exporting company data...',
+            });
 
             if (statusEl) {
                 statusEl.textContent = I18n.t('EXPORT_COMPANY_SUCCESS') || 'Export completed successfully.';
@@ -81,8 +85,6 @@ export class CompanySettingsPage extends PanelHandler {
                 statusEl.textContent = error.message || I18n.t('ERROR_SAVE_FAILED');
                 statusEl.className = 'settings-status status-error';
             }
-        } finally {
-            if (exportBtn) exportBtn.disabled = false;
         }
     }
 
@@ -94,6 +96,7 @@ export class CompanySettingsPage extends PanelHandler {
         const companyName = companyDetails?.name || "";
 
         const statusEl = document.getElementById(this.statusId) as HTMLParagraphElement;
+        const deleteBtn = document.getElementById(this.deleteBtnId) as HTMLButtonElement | null;
         if (statusEl) {
             statusEl.textContent = '';
             statusEl.className = 'settings-status';
@@ -113,8 +116,12 @@ export class CompanySettingsPage extends PanelHandler {
         if (!confirmed) return;
 
         try {
-            await this.companyManager.deleteCompany(companyId);
-            this.companyManager.selectCompany("");
+            await runWithBusy(async () => {
+                await this.companyManager.deleteCompany(companyId);
+                this.companyManager.selectCompany("");
+            }, {
+                button: deleteBtn,
+            });
         } catch (error: any) {
             console.error("Error deleting company:", error);
             if (statusEl) {
@@ -128,6 +135,7 @@ export class CompanySettingsPage extends PanelHandler {
         const companyNameHtmlElement = document.getElementById(this.companyNameInputId) as HTMLInputElement;
         const companyLegalIdHtmlElement = document.getElementById(this.companyLegalIdInputId) as HTMLInputElement;
         const companyVatIdHtmlElement = document.getElementById(this.companyVatIdInputId) as HTMLInputElement;
+        const saveBtn = document.getElementById(this.saveBtnId) as HTMLButtonElement | null;
         const statusEl = document.getElementById(this.statusId) as HTMLParagraphElement;
 
         if (statusEl) {
@@ -136,7 +144,11 @@ export class CompanySettingsPage extends PanelHandler {
         }
 
         try {
-            await this.companyManager.updateCompany(companyNameHtmlElement.value.trim(), companyLegalIdHtmlElement.value.trim(), companyVatIdHtmlElement.value.trim());
+            await runWithBusy(async () => {
+                await this.companyManager.updateCompany(companyNameHtmlElement.value.trim(), companyLegalIdHtmlElement.value.trim(), companyVatIdHtmlElement.value.trim());
+            }, {
+                button: saveBtn,
+            });
             if (statusEl) {
                 statusEl.textContent = I18n.t('SAVE_SUCCESS');
                 statusEl.className = 'settings-status status-success';

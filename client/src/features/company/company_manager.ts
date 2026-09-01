@@ -32,7 +32,7 @@ export class CompanyManager {
     public readonly selectCompanyPanelId = 'select-company-panel';
     public getToken: () => Promise<string | null>;
     private cachedCompanies: companies.ICompanyProtoRow[] | null = null;
-    private onCompanyChangedCallback: (companyId: string) => void;
+    private onCompanyChangedCallback: (companyId: string, targetPanelId?: string) => void;
     private companyDetails: companies.ICompanyProtoRow | null = null;
     private accountingManager: AccountingManager | null = null;
     private filesManager: FilesManager | null = null;
@@ -40,7 +40,7 @@ export class CompanyManager {
 
     constructor(
         getToken: () => Promise<string | null>,
-        onCompanySelected: (companyId: string) => void
+        onCompanySelected: (companyId: string, targetPanelId?: string) => void
     ) {
         this.getToken = getToken;
         this.onCompanyChangedCallback = onCompanySelected;
@@ -52,7 +52,7 @@ export class CompanyManager {
         });
     }
 
-    public selectCompany(companyId: string | number | any): void {
+    public selectCompany(companyId: string | number | any, targetPanelId?: string): void {
         const compIdStr = String(companyId);
         this.companyDetails = this.cachedCompanies?.find(company => String(company.id) === compIdStr) || null;
         this.accountingManager = null;
@@ -61,7 +61,7 @@ export class CompanyManager {
         try {
             localStorage.setItem(LAST_COMPANY_ID_KEY, compIdStr);
         } catch { }
-        this.onCompanyChangedCallback(compIdStr);
+        this.onCompanyChangedCallback(compIdStr, targetPanelId);
     }
 
     async deleteCompany(companyId: string | number | any): Promise<void> {
@@ -130,21 +130,33 @@ export class CompanyManager {
         return this.companyDetails?.currency || 'SEK';
     }
 
+    public initSavedCompany(): boolean {
+        if (!this.cachedCompanies || this.cachedCompanies.length === 0) {
+            return false;
+        }
+        let savedId: string | null = null;
+        try {
+            savedId = localStorage.getItem(LAST_COMPANY_ID_KEY);
+        } catch { }
+
+        const activeCompanies = this.cachedCompanies.filter(c => !isCompanyDeleted(c));
+        const foundSaved = savedId ? activeCompanies.find(company => String(company.id) === savedId) : null;
+        const selectedCompany = foundSaved || activeCompanies[0];
+        if (selectedCompany?.id != null) {
+            this.selectCompany(selectedCompany.id);
+            return true;
+        }
+        return false;
+    }
+
     async getCompanies(forceRefresh: boolean = false): Promise<companies.ICompanyProtoRow[]> {
         if (!this.cachedCompanies || forceRefresh) {
             this.cachedCompanies = await this.fetchCompaniesFromApi();
 
-            if (this.cachedCompanies && this.cachedCompanies.length > 0) {
-                let savedId: string | null = null;
-                try {
-                    savedId = localStorage.getItem(LAST_COMPANY_ID_KEY);
-                } catch { }
-
-                const activeCompanies = this.cachedCompanies.filter(c => !isCompanyDeleted(c));
-                const foundSaved = savedId ? activeCompanies.find(company => String(company.id) === savedId) : null;
-                const selectedCompany = foundSaved || activeCompanies[0];
-                if (selectedCompany?.id != null) {
-                    this.selectCompany(selectedCompany.id);
+            if (this.companyDetails?.id != null) {
+                const updated = this.cachedCompanies.find(c => String(c.id) === String(this.companyDetails?.id));
+                if (updated) {
+                    this.companyDetails = updated;
                 }
             }
         }
@@ -179,16 +191,16 @@ export class CompanyManager {
         }
 
         this.cachedCompanies = await this.fetchCompaniesFromApi();
-        CacheSync.broadcastInvalidation(CACHE_DOMAIN_COMPANIES);
-        CacheSync.broadcastInvalidation(CACHE_DOMAIN_USERS);
         if (createdId) {
-            this.selectCompany(createdId);
+            this.selectCompany(createdId, this.settingsPanelId);
         } else {
             const company = this.cachedCompanies?.find(company => company.name === companyName);
             if (company?.id != null) {
-                this.selectCompany(company.id);
+                this.selectCompany(company.id, this.settingsPanelId);
             }
         }
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_COMPANIES);
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_USERS);
     }
 
     async updateCompany(companyName: string, legalId: string, vatId: string): Promise<void> {

@@ -36,7 +36,7 @@ jobs:
 
       - name: Generate JS Protobufs and BAS Kontoplan
         run: |
-          cd client && npm run build-proto
+          (cd client && npm run build-proto)
           go run scripts/export_bas_kontoplan.go
 
       - name: Run client unit tests

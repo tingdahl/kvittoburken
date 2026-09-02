@@ -595,7 +595,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                 <div class="workflow-section">
                     <div class="form-grid-3">
                         <div class="form-group">
-                            <label class="form-label" for="pw-gross-amount" data-i18n="TOTAL_AMOUNT_GROSS">${I18n.t('TOTAL_AMOUNT_GROSS')}</label>
+                            <label class="form-label" for="pw-gross-amount" data-i18n="${this.getAmountLabelKey()}">${I18n.t(this.getAmountLabelKey())}</label>
                             <div class="input-unit-wrapper">
                                 <input type="text" id="pw-gross-amount" class="form-input text-right"
                                        placeholder="0,00"
@@ -880,6 +880,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
             radio.addEventListener('change', (e) => {
                 const target = e.target as HTMLInputElement;
                 this.euType = target.value as EuPurchaseType;
+                this.updateAmountLabel();
                 this.syncDraftMutations();
                 this.updateDraftSummary();
             });
@@ -891,6 +892,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
             radio.addEventListener('change', (e) => {
                 const target = e.target as HTMLInputElement;
                 this.outsideEuType = target.value as OutsideEuPurchaseType;
+                this.updateAmountLabel();
                 this.syncDraftMutations();
                 this.updateDraftSummary();
             });
@@ -1053,6 +1055,25 @@ export class PurchaseWorkflow implements TransactionWorkflow {
 
         if (this.expenseCombobox && this.expenseAccountNumber) {
             this.expenseCombobox.setValue(this.expenseAccountNumber);
+        }
+    }
+
+    private getAmountLabelKey(): string {
+        if (this.sellerOrigin === 'se') {
+            return 'TOTAL_AMOUNT_GROSS';
+        }
+        if (this.sellerOrigin === 'eu' && this.euType === 'foreign_vat') {
+            return 'TOTAL_AMOUNT_INCL_FOREIGN_VAT';
+        }
+        return 'TOTAL_AMOUNT_EXCL_VAT';
+    }
+
+    private updateAmountLabel(): void {
+        const labelEl = this.container?.querySelector('label[for="pw-gross-amount"]');
+        if (labelEl) {
+            const key = this.getAmountLabelKey();
+            labelEl.textContent = I18n.t(key);
+            labelEl.setAttribute('data-i18n', key);
         }
     }
 

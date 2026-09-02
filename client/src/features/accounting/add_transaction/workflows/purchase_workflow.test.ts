@@ -18,6 +18,8 @@ describe("PurchaseWorkflow", () => {
             SELLER_EU: "Inom EU",
             SELLER_OUTSIDE_EU: "Utanför EU",
             TOTAL_AMOUNT_GROSS: "Totalt belopp (inkl. moms)",
+            TOTAL_AMOUNT_EXCL_VAT: "Fakturabelopp (exkl. moms)",
+            TOTAL_AMOUNT_INCL_FOREIGN_VAT: "Totalt fakturabelopp (inkl. utländsk moms)",
             VAT_RATE: "Momssats",
             EXPENSE_ACCOUNT: "Kostnadskonto",
             PAYMENT_METHOD: "Betalsätt",
@@ -501,5 +503,33 @@ describe("PurchaseWorkflow", () => {
         workflow.syncDraftMutations();
         expect(draft.mutations[0].accountNumber).toBe(5420); // Still 5420!
         expect(draft.mutations).toHaveLength(2); // No reverse VAT rows
+    });
+
+    it("displays appropriate amount label based on origin and reverse charge status", async () => {
+        const workflow = new PurchaseWorkflow(mockAccountingManager);
+        const container = document.createElement('div');
+        const draft = new TransactionDraft();
+        await workflow.mount(container, draft);
+
+        const label = container.querySelector('label[for="pw-gross-amount"]') as HTMLLabelElement;
+        expect(label.textContent).toBe("Totalt belopp (inkl. moms)"); // Default SE
+
+        // Switch to EU services (reverse charge)
+        const euBtn = container.querySelector('button[data-origin="eu"]') as HTMLButtonElement;
+        euBtn.click();
+        const updatedLabel = container.querySelector('label[for="pw-gross-amount"]') as HTMLLabelElement;
+        expect(updatedLabel.textContent).toBe("Fakturabelopp (exkl. moms)");
+
+        // Switch to EU foreign VAT
+        const foreignVatRadio = container.querySelector('input[value="foreign_vat"]') as HTMLInputElement;
+        foreignVatRadio.checked = true;
+        foreignVatRadio.dispatchEvent(new Event('change'));
+        expect(updatedLabel.textContent).toBe("Totalt fakturabelopp (inkl. utländsk moms)");
+
+        // Switch back to Sweden
+        const seBtn = container.querySelector('button[data-origin="se"]') as HTMLButtonElement;
+        seBtn.click();
+        const seLabel = container.querySelector('label[for="pw-gross-amount"]') as HTMLLabelElement;
+        expect(seLabel.textContent).toBe("Totalt belopp (inkl. moms)");
     });
 });

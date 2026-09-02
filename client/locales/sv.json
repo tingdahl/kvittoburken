@@ -130,6 +130,8 @@
     "SUPPLIER_OR_DESC": "Leverantör / Text",
     "SUPPLIER_PLACEHOLDER": "T.ex. Kjell & Company, Google, etc.",
     "TOTAL_AMOUNT_GROSS": "Totalt belopp (inkl. moms)",
+    "TOTAL_AMOUNT_EXCL_VAT": "Fakturabelopp (exkl. moms)",
+    "TOTAL_AMOUNT_INCL_FOREIGN_VAT": "Totalt fakturabelopp (inkl. utländsk moms)",
     "VAT_RATE": "Momssats",
     "VAT_AMOUNT": "Momsbelopp",
     "NET_AMOUNT": "Nettobelopp",

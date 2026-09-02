@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"bokforing/accounting"
+	"bokforing/accounting/bastemplates"
 )
 
 func main() {
@@ -19,8 +19,8 @@ func main() {
 		SoleProprietor bool   `json:"soleProprietor"`
 	}
 
-	tsAccounts := make([]TSAccount, len(accounting.BASKontoplan))
-	for i, a := range accounting.BASKontoplan {
+	tsAccounts := make([]TSAccount, len(bastemplates.BASKontoplan))
+	for i, a := range bastemplates.BASKontoplan {
 		tsAccounts[i] = TSAccount{
 			Number:         a.Number,
 			Name:           a.Name,
@@ -61,5 +61,5 @@ export function getBASKontoplan(isIncorporated: boolean): BASAccountTemplate[] {
 		fmt.Fprintf(os.Stderr, "Failed to write %s: %v\n", destPath, err)
 		os.Exit(1)
 	}
-	fmt.Printf("Successfully generated %s (%d accounts)\n", destPath, len(accounting.BASKontoplan))
+	fmt.Printf("Successfully generated %s (%d accounts)\n", destPath, len(bastemplates.BASKontoplan))
 }

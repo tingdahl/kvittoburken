@@ -94,15 +94,15 @@ func (a *AccountingClient) ResetToDefault(ctx context.Context, incorporated bool
 				}
 			}
 
-			doc.Accounts = append(doc.Accounts, &AccountProto{
-				Number:          tpl.Number,
-				Name:            tpl.Name,
-				Description:     tpl.Description,
-				Disabled:        disabled,
-				StandardAccount: true,
-				CreatedAtUnixMs: now,
-				UpdatedAtUnixMs: now,
-			})
+			if disabled {
+				doc.Accounts = append(doc.Accounts, &AccountProto{
+					Number:          tpl.Number,
+					Disabled:        true,
+					StandardAccount: true,
+					CreatedAtUnixMs: now,
+					UpdatedAtUnixMs: now,
+				})
+			}
 		}
 		return nil
 	})

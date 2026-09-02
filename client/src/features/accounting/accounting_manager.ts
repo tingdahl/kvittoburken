@@ -1,4 +1,5 @@
-import { accounting, common } from "../../proto/compiled_proto.js";
+import { accounting, common, companies } from "../../proto/compiled_proto.js";
+import { getBASKontoplan } from "./bas_kontoplan.js";
 import { fetchSignedUrlData } from "../../core/utils.js";
 import { I18n } from "../../core/i18n.js";
 import {
@@ -72,8 +73,65 @@ export class AccountingManager {
     }
 
     async getAccounts(forceRefresh: boolean = false): Promise<accounting.IAccountProto[]> {
-        const accounting = await this.getAccounting(forceRefresh);
-        return accounting.accounts || [];
+        const accountingData = await this.getAccounting(forceRefresh);
+        const companyDetails = this.companyManager?.getCompanyDetails ? this.companyManager.getCompanyDetails() : null;
+        const isIncorporated = companyDetails ? companyDetails.companyType === companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_INCORPORATED : true;
+
+        const defaultTemplates = getBASKontoplan(isIncorporated);
+        const overrides = accountingData.accounts || [];
+
+        const overrideMap = new Map<number, accounting.IAccountProto>();
+        for (const override of overrides) {
+            if (override.number) {
+                overrideMap.set(override.number, override);
+            }
+        }
+
+        const merged: accounting.IAccountProto[] = [];
+        const seenNumbers = new Set<number>();
+
+        for (const def of defaultTemplates) {
+            seenNumbers.add(def.number);
+            const override = overrideMap.get(def.number);
+
+            if (!override) {
+                merged.push({
+                    number: def.number,
+                    name: def.name,
+                    description: def.description,
+                    disabled: false,
+                    standardAccount: true,
+                });
+            } else {
+                // Field-level substitution: use override text if non-empty, otherwise default text
+                const name = (override.name && override.name.trim() !== '') ? override.name : def.name;
+                const description = (override.description && override.description.trim() !== '') ? override.description : def.description;
+                merged.push({
+                    number: def.number,
+                    name: name,
+                    description: description,
+                    disabled: override.disabled === true,
+                    standardAccount: true,
+                    createdAtUnixMs: override.createdAtUnixMs,
+                    updatedAtUnixMs: override.updatedAtUnixMs,
+                    createdBy: override.createdBy,
+                    modifiedBy: override.modifiedBy,
+                });
+            }
+        }
+
+        // Include custom accounts (not part of standard BAS kontoplan)
+        for (const override of overrides) {
+            if (override.number && !seenNumbers.has(override.number)) {
+                merged.push({
+                    ...override,
+                    standardAccount: false,
+                });
+            }
+        }
+
+        merged.sort((a, b) => (a.number || 0) - (b.number || 0));
+        return merged;
     }
 
     async getChartOfAccounts(forceRefresh: boolean = false): Promise<accounting.IAccountProto[]> {

@@ -37,26 +37,110 @@ func (acc *Account) GetProto() *AccountProto {
 	return acc.rowProto
 }
 
-// GetAccounts returns all accounts in the general ledger.
+// IsStandardAccount checks whether an account number belongs to the standard BAS kontoplan.
+func IsStandardAccount(accountNumber int32) bool {
+	for _, tpl := range BASKontoplan {
+		if tpl.Number == accountNumber {
+			return true
+		}
+	}
+	return false
+}
+
+// GetAccounts returns all accounts in the general ledger, merging company overrides with the standard BAS kontoplan.
 func (a *AccountingClient) GetAccounts() []*AccountProto {
 	a.Rwlock.RLock()
 	defer a.Rwlock.RUnlock()
-	accounts := make([]*AccountProto, len(a.data.Accounts))
-	for i, acc := range a.data.Accounts {
-		accounts[i] = proto.Clone(acc).(*AccountProto)
+
+	overrideMap := make(map[int32]*AccountProto)
+	for _, acc := range a.data.Accounts {
+		overrideMap[acc.Number] = acc
 	}
+
+	var accounts []*AccountProto
+	seen := make(map[int32]bool)
+
+	for _, tpl := range BASKontoplan {
+		seen[tpl.Number] = true
+		if override, exists := overrideMap[tpl.Number]; exists {
+			name := override.Name
+			if name == "" {
+				name = tpl.Name
+			}
+			desc := override.Description
+			if desc == "" {
+				desc = tpl.Description
+			}
+			accounts = append(accounts, &AccountProto{
+				Number:          tpl.Number,
+				Name:            name,
+				Description:     desc,
+				Disabled:        override.Disabled,
+				StandardAccount: true,
+				CreatedAtUnixMs: override.CreatedAtUnixMs,
+				UpdatedAtUnixMs: override.UpdatedAtUnixMs,
+				CreatedBy:       override.CreatedBy,
+				ModifiedBy:      override.ModifiedBy,
+			})
+		} else {
+			accounts = append(accounts, &AccountProto{
+				Number:          tpl.Number,
+				Name:            tpl.Name,
+				Description:     tpl.Description,
+				Disabled:        false,
+				StandardAccount: true,
+			})
+		}
+	}
+
+	// Include custom accounts (not in BASKontoplan)
+	for _, acc := range a.data.Accounts {
+		if !seen[acc.Number] {
+			accounts = append(accounts, proto.Clone(acc).(*AccountProto))
+		}
+	}
+
 	return accounts
 }
 
-// GetAccountByNumber retrieves an account by its number.
+// GetAccountByNumber retrieves an account by its number, falling back to standard BAS defaults.
 func (a *AccountingClient) GetAccountByNumber(accountNumber int32) *AccountProto {
 	a.Rwlock.RLock()
 	defer a.Rwlock.RUnlock()
+
 	for _, acc := range a.data.Accounts {
 		if acc.Number == accountNumber {
-			return proto.Clone(acc).(*AccountProto)
+			clone := proto.Clone(acc).(*AccountProto)
+			if clone.StandardAccount {
+				for _, tpl := range BASKontoplan {
+					if tpl.Number == accountNumber {
+						if clone.Name == "" {
+							clone.Name = tpl.Name
+						}
+						if clone.Description == "" {
+							clone.Description = tpl.Description
+						}
+						break
+					}
+				}
+			}
+			return clone
 		}
 	}
+
+	// Check if in standard BAS
+	for _, tpl := range BASKontoplan {
+		if tpl.Number == accountNumber {
+			return &AccountProto{
+				Number:          tpl.Number,
+				Name:            tpl.Name,
+				Description:     tpl.Description,
+				Disabled:        false,
+				StandardAccount: true,
+			}
+		}
+	}
+
 	return nil
 }
 
@@ -97,6 +181,10 @@ func (a *AccountingClient) SetAccount(ctx context.Context, account *Account, use
 			account.rowProto.ModifiedBy = []byte(uid)
 		}
 
+		if IsStandardAccount(account.rowProto.Number) {
+			account.rowProto.StandardAccount = true
+		}
+
 		doc.Accounts = append(doc.Accounts, account.rowProto)
 		return nil
 	})
@@ -127,6 +215,17 @@ func (a *AccountingClient) SetAccountDisabled(ctx context.Context, accountNumber
 				return nil
 			}
 		}
+		if IsStandardAccount(accountNumber) {
+			now := time.Now().UnixMilli()
+			doc.Accounts = append(doc.Accounts, &AccountProto{
+				Number:          accountNumber,
+				Disabled:        disabled,
+				StandardAccount: true,
+				CreatedAtUnixMs: now,
+				UpdatedAtUnixMs: now,
+			})
+			return nil
+		}
 		return ErrAccountNotFound
 	})
 }
@@ -139,6 +238,10 @@ func (a *AccountingClient) SetAccountDisabled(ctx context.Context, accountNumber
 func (a *AccountingClient) DeleteAccount(ctx context.Context, accountNumber int32) error {
 	err := a.Update(ctx, func(msg proto.Message) error {
 		doc := msg.(*AccountingProto)
+
+		if IsStandardAccount(accountNumber) {
+			return ErrCannotDeleteStandardAccount
+		}
 
 		targetIndex := -1
 		var targetAccount *AccountProto

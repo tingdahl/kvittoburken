@@ -3,7 +3,7 @@ ASSETS_BASE_URL ?=
 ASSETS_URL ?= $(ASSETS_BASE_URL)
 API_BASE_URL ?=
 
-.PHONY: all run-debug bootstrap build-assets build-proto build-proto-go build-proto-js clean lint lint-go lint-client test check
+.PHONY: all run-debug bootstrap build-assets build-proto build-proto-go build-proto-js generate-bas clean lint lint-go lint-client test check
 
 all: build-proto build-assets
 
@@ -18,7 +18,11 @@ build-proto-js:
 	@echo "Compiling JS protobufs..."
 	cd client && npm run build-proto
 
-build-assets: build-proto
+generate-bas:
+	@echo "Generating BAS kontoplan TypeScript definitions..."
+	go run scripts/export_bas_kontoplan.go
+
+build-assets: build-proto generate-bas
 	@echo "Compiling and bundling frontend assets..."
 	cd client && ASSETS_URL="$(ASSETS_URL)" API_BASE_URL="$(API_BASE_URL)" npm run build
 	@echo "Copying worker assets..."
@@ -40,11 +44,11 @@ lint-go:
 	@echo "Running Go static analysis (go vet)..."
 	cd server && go vet ./...
 
-lint-client:
+lint-client: generate-bas
 	@echo "Running TypeScript static analysis (tsc --noEmit)..."
 	cd client && npx tsc --noEmit
 
-test:
+test: generate-bas
 	@echo "Running backend tests..."
 	cd server && go test -count=1 ./...
 	@echo "Running frontend tests..."
@@ -59,6 +63,7 @@ clean:
 	rm -f server/companies/*.v1.pb.go server/users/*.v1.pb.go server/common/*.v1.pb.go server/accounting/*.v1.pb.go server/files/*.v1.pb.go server/banking/*.v1.pb.go server/siteadmin/*.v1.pb.go
 
 	rm -f client/src/proto/compiled_proto.js client/src/proto/compiled_proto.d.ts
+	rm -f client/src/features/accounting/bas_kontoplan.ts
 	rm -rf client/public/*
 
 run-debug:

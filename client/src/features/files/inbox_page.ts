@@ -6,6 +6,7 @@ import { CompanyManager } from "../company/company_manager.js";
 import { BankStatementInterpreter, matchBankAccount, ParsedBankStatement } from "../banking/bank_statement_interpreter.js";
 import { thumbnailToDataUrl } from "./thumbnail_utils.js";
 import { showConfirmationDialog, dateStringFromDateNumber, getCurrencyString, escapeHtml } from "../../core/utils.js";
+import { AddTransactionPage } from "../accounting/add_transaction/add_transaction_page.js";
 import { files } from "../../proto/compiled_proto.js";
 import { HTTP_EVENT_CLICK, CLASS_HIDDEN, CLASS_DRAGOVER, CLASS_SELECTED } from "../../core/common.js";
 
@@ -89,6 +90,9 @@ export class InboxPage extends PanelHandler {
                         <p class="panel-subtitle">${I18n.t('INBOX_BANK_SECTION_SUBTITLE')}</p>
                     </div>
                     <div class="inbox-bank-actions">
+                        <button type="button" class="btn btn-primary hidden" id="btn-book-selected-tx">
+                            <span>📝</span> ${I18n.t('BOOK_SELECTED_TRANSACTIONS')}
+                        </button>
                         <button type="button" class="btn btn-danger hidden" id="btn-delete-selected-tx">
                             <span>🗑️</span> ${I18n.t('DELETE_SELECTED')}
                         </button>
@@ -97,6 +101,7 @@ export class InboxPage extends PanelHandler {
                         </button>
                         <input type="file" id="inbox-bank-statement-input" class="hidden" accept=".csv,.txt,.xml,.camt,.ofx,.xlsx,*/*" />
                     </div>
+
                 </div>
 
                 <div id="inbox-bank-container" class="inbox-bank-container">
@@ -201,6 +206,7 @@ export class InboxPage extends PanelHandler {
     private bindBankStatementActions(): void {
         const readBtn = this.panelElement?.querySelector('#btn-read-bank-statement') as HTMLButtonElement | null;
         const deleteSelectedBtn = this.panelElement?.querySelector('#btn-delete-selected-tx') as HTMLButtonElement | null;
+        const bookSelectedBtn = this.panelElement?.querySelector('#btn-book-selected-tx') as HTMLButtonElement | null;
         const fileInput = this.panelElement?.querySelector('#inbox-bank-statement-input') as HTMLInputElement | null;
         const modal = this.panelElement?.querySelector('#inbox-account-select-modal') as HTMLElement | null;
         const accountSelect = this.panelElement?.querySelector('#inbox-target-account-select') as HTMLSelectElement | null;
@@ -244,6 +250,18 @@ export class InboxPage extends PanelHandler {
             };
         }
 
+        if (bookSelectedBtn) {
+            bookSelectedBtn.addEventListener(HTTP_EVENT_CLICK, async () => {
+                const unassociated = await this.bankingManager.getUnassociatedTransactions();
+                const selectedItems = unassociated.filter(u => this.selectedBankTxKeys.has(`${u.accountId}:${u.transaction.transactionId}`));
+                if (selectedItems.length > 0) {
+                    AddTransactionPage.openWithContext(this.pageManager, {
+                        bankTransactions: selectedItems
+                    }, 'purchase');
+                }
+            });
+        }
+
         if (deleteSelectedBtn) {
             deleteSelectedBtn.addEventListener(HTTP_EVENT_CLICK, async () => {
                 const count = this.selectedBankTxKeys.size;
@@ -284,6 +302,7 @@ export class InboxPage extends PanelHandler {
                 }
             });
         }
+
 
         readBtn.addEventListener(HTTP_EVENT_CLICK, async () => {
             try {
@@ -350,11 +369,21 @@ export class InboxPage extends PanelHandler {
 
     private updateSelectedBankTxUI(): void {
         const deleteSelectedBtn = this.panelElement?.querySelector('#btn-delete-selected-tx') as HTMLButtonElement | null;
+        const bookSelectedBtn = this.panelElement?.querySelector('#btn-book-selected-tx') as HTMLButtonElement | null;
         const selectAllCheckbox = this.panelElement?.querySelector('#inbox-select-all-tx') as HTMLInputElement | null;
         const rowCheckboxes = this.panelElement?.querySelectorAll('.inbox-tx-checkbox') as NodeListOf<HTMLInputElement> | null;
 
         const totalRows = rowCheckboxes ? rowCheckboxes.length : 0;
         const selectedCount = this.selectedBankTxKeys.size;
+
+        if (bookSelectedBtn) {
+            if (selectedCount > 0) {
+                bookSelectedBtn.classList.remove(CLASS_HIDDEN);
+                bookSelectedBtn.innerHTML = `<span>📝</span> ${I18n.t('BOOK_SELECTED_TRANSACTIONS')} (${selectedCount})`;
+            } else {
+                bookSelectedBtn.classList.add(CLASS_HIDDEN);
+            }
+        }
 
         if (deleteSelectedBtn) {
             if (selectedCount > 0) {
@@ -410,9 +439,14 @@ export class InboxPage extends PanelHandler {
                             </div>
                             <div class="unassigned-card-meta">
                                 <span>${createdDate}</span>
-                                <button type="button" class="btn-icon-danger inbox-delete-btn" title="${I18n.t('DELETE')}">
-                                    🗑️
-                                </button>
+                                <div class="unassigned-card-actions">
+                                    <button type="button" class="btn btn-primary btn-xs inbox-book-btn" title="${I18n.t('BOOK_TRANSACTION_ACTION')}">
+                                        <span>📝</span> ${I18n.t('BOOK_TRANSACTION_ACTION')}
+                                    </button>
+                                    <button type="button" class="btn-icon-danger inbox-delete-btn" title="${I18n.t('DELETE')}">
+                                        🗑️
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -434,6 +468,19 @@ export class InboxPage extends PanelHandler {
                 const viewBtn = card.querySelector('.inbox-view-btn') as HTMLButtonElement | null;
                 const thumbEl = card.querySelector('.unassigned-card-thumb') as HTMLElement | null;
                 const deleteBtn = card.querySelector('.inbox-delete-btn') as HTMLButtonElement | null;
+                const bookBtn = card.querySelector('.inbox-book-btn') as HTMLButtonElement | null;
+
+                if (bookBtn) {
+                    bookBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        const selected = filesList.find(f => String(f.fileId) === String(fileId));
+                        if (selected) {
+                            AddTransactionPage.openWithContext(this.pageManager, {
+                                attachedFiles: [selected]
+                            }, 'purchase');
+                        }
+                    };
+                }
 
                 const openViewer = (e: Event) => {
                     e.stopPropagation();
@@ -540,7 +587,10 @@ export class InboxPage extends PanelHandler {
                             ${signPrefix}${amountFormatted}
                         </td>
                         <td class="text-right text-muted">${balanceStr}</td>
-                        <td class="text-right">
+                        <td class="text-right flex-end-gap">
+                            <button type="button" class="btn btn-primary btn-sm btn-book-bank-tx" title="${I18n.t('BOOK_TRANSACTION_ACTION')}">
+                                <span>📝</span> ${I18n.t('BOOK_TRANSACTION_ACTION')}
+                            </button>
                             <button type="button" class="btn btn-danger btn-sm btn-delete-bank-tx" title="${I18n.t('DELETE')}">
                                 <span>🗑️</span>
                             </button>
@@ -618,6 +668,24 @@ export class InboxPage extends PanelHandler {
                     }
 
                     this.updateSelectedBankTxUI();
+                });
+            });
+
+            // Bind book single transaction handlers
+            const bookButtons = container.querySelectorAll('.btn-book-bank-tx');
+            bookButtons.forEach(btn => {
+                btn.addEventListener(HTTP_EVENT_CLICK, (e) => {
+                    const row = (e.target as HTMLElement).closest('tr');
+                    if (!row) return;
+
+                    const accountId = Number(row.getAttribute('data-account-id'));
+                    const txId = Number(row.getAttribute('data-tx-id'));
+                    const found = unassociated.find(u => u.accountId === accountId && u.transaction.transactionId === txId);
+                    if (found) {
+                        AddTransactionPage.openWithContext(this.pageManager, {
+                            bankTransactions: [found]
+                        }, 'purchase');
+                    }
                 });
             });
 

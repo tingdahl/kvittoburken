@@ -2,11 +2,14 @@ import { PanelHandler, PageManager } from "../../../core/pagemanager.js";
 import { I18n } from "../../../core/i18n.js";
 import { AccountingManager } from "../accounting_manager.js";
 import { TransactionDraft } from "./transaction_draft.js";
-import { TransactionWorkflow } from "./workflows/workflow.js";
+import { TransactionWorkflow, WorkflowContext } from "./workflows/workflow.js";
 import { ManualWorkflow } from "./workflows/manual_workflow.js";
-import { HTTP_EVENT_CLICK, CLASS_ACTIVE } from "../../../core/common.js";
+import { PurchaseWorkflow } from "./workflows/purchase_workflow.js";
+import { HTTP_EVENT_CLICK, CLASS_ACTIVE, CLASS_HIDDEN } from "../../../core/common.js";
 
 export class AddTransactionPage extends PanelHandler {
+    private static pendingContext: { context: WorkflowContext; workflowId?: string } | null = null;
+
     private accountingManager: AccountingManager;
     private pageManager: PageManager;
     private draft: TransactionDraft;
@@ -14,7 +17,7 @@ export class AddTransactionPage extends PanelHandler {
     private activeWorkflow: TransactionWorkflow;
 
     private panelElement: HTMLElement | null = null;
-    private tabsContainer: HTMLElement | null = null;
+    private workflowPickerContainer: HTMLElement | null = null;
     private workflowMountContainer: HTMLElement | null = null;
     private totalDebitEl: HTMLElement | null = null;
     private totalCreditEl: HTMLElement | null = null;
@@ -23,15 +26,25 @@ export class AddTransactionPage extends PanelHandler {
     private cancelButton: HTMLButtonElement | null = null;
     private statusMessageEl: HTMLElement | null = null;
 
+    private isPickerOpen: boolean = false;
+    private pickerSearchQuery: string = '';
+    private outsideClickListener: ((e: MouseEvent) => void) | null = null;
+
+    public static openWithContext(pageManager: PageManager, context: WorkflowContext, workflowId: string = 'purchase'): void {
+        AddTransactionPage.pendingContext = { context, workflowId };
+        pageManager.showPanel('add-transaction-panel');
+    }
+
     constructor(accountingManager: AccountingManager, pageManager: PageManager) {
         super('add-transaction-panel');
         this.accountingManager = accountingManager;
         this.pageManager = pageManager;
         this.draft = new TransactionDraft();
 
+        const purchaseWorkflow = new PurchaseWorkflow(this.accountingManager);
         const manualWorkflow = new ManualWorkflow(this.accountingManager);
-        this.workflows = [manualWorkflow];
-        this.activeWorkflow = manualWorkflow;
+        this.workflows = [purchaseWorkflow, manualWorkflow];
+        this.activeWorkflow = purchaseWorkflow;
     }
 
     async init(): Promise<void> {
@@ -45,8 +58,29 @@ export class AddTransactionPage extends PanelHandler {
     }
 
     async refresh(): Promise<void> {
-        this.draft.reset();
         this.clearStatus();
+        this.isPickerOpen = false;
+        this.pickerSearchQuery = '';
+
+        if (AddTransactionPage.pendingContext) {
+            const { context, workflowId } = AddTransactionPage.pendingContext;
+            AddTransactionPage.pendingContext = null;
+
+            this.draft.reset();
+            const targetWorkflow = this.workflows.find(w => w.id === workflowId) || this.workflows[0];
+            if (this.activeWorkflow.id !== targetWorkflow.id) {
+                this.activeWorkflow.unmount();
+                this.activeWorkflow = targetWorkflow;
+            }
+
+            if (this.activeWorkflow.initFromContext) {
+                this.activeWorkflow.initFromContext(context, this.draft);
+            }
+        } else {
+            this.draft.reset();
+        }
+
+        this.renderWorkflowPicker();
         await this.mountActiveWorkflow();
         this.updateSummary();
     }
@@ -55,12 +89,12 @@ export class AddTransactionPage extends PanelHandler {
         if (!this.panelElement) return;
 
         this.panelElement.innerHTML = `
-            <div class="panel-header-row">
-                <div>
+            <div class="panel-header-row add-tx-header-row">
+                <div class="header-titles">
                     <h1 data-i18n="ADD_TRANSACTION">${I18n.t('ADD_TRANSACTION')}</h1>
                     <p class="panel-subtitle" data-i18n="ADD_TRANSACTION_SUBTITLE">${I18n.t('ADD_TRANSACTION_SUBTITLE')}</p>
                 </div>
-                <div class="workflow-tabs" id="tx-workflow-tabs"></div>
+                <div class="workflow-picker-wrapper" id="tx-workflow-picker-wrapper"></div>
             </div>
 
             <div id="tx-status-message" class="tx-status-message hidden"></div>
@@ -97,7 +131,7 @@ export class AddTransactionPage extends PanelHandler {
     private bindElements(): void {
         if (!this.panelElement) return;
 
-        this.tabsContainer = this.panelElement.querySelector('#tx-workflow-tabs');
+        this.workflowPickerContainer = this.panelElement.querySelector('#tx-workflow-picker-wrapper');
         this.workflowMountContainer = this.panelElement.querySelector('#tx-workflow-container');
         this.totalDebitEl = this.panelElement.querySelector('#tx-total-debit');
         this.totalCreditEl = this.panelElement.querySelector('#tx-total-credit');
@@ -119,31 +153,163 @@ export class AddTransactionPage extends PanelHandler {
             this.saveButton.addEventListener(HTTP_EVENT_CLICK, () => this.handleSave());
         }
 
-        this.renderWorkflowTabs();
+        if (this.outsideClickListener) {
+            document.removeEventListener('click', this.outsideClickListener);
+        }
+        this.outsideClickListener = (e: MouseEvent) => {
+            if (!this.isPickerOpen) return;
+            const target = e.target as HTMLElement;
+            if (this.workflowPickerContainer && !this.workflowPickerContainer.contains(target)) {
+                this.closePicker();
+            }
+        };
+        document.addEventListener('click', this.outsideClickListener);
+
+        this.renderWorkflowPicker();
     }
 
-    private renderWorkflowTabs(): void {
-        if (!this.tabsContainer) return;
+    private renderWorkflowPicker(): void {
+        if (!this.workflowPickerContainer) return;
 
-        this.tabsContainer.innerHTML = '';
-        this.workflows.forEach(wf => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `workflow-tab-btn ${wf.id === this.activeWorkflow.id ? CLASS_ACTIVE : ''}`;
-            btn.textContent = I18n.t(wf.titleKey);
-            btn.title = I18n.t(wf.descriptionKey);
+        const activeTitle = I18n.t(this.activeWorkflow.titleKey);
+        const activeSub = I18n.t(this.activeWorkflow.descriptionKey);
+        const activeIcon = this.activeWorkflow.icon || '📝';
 
-            btn.addEventListener(HTTP_EVENT_CLICK, async () => {
-                if (this.activeWorkflow.id !== wf.id) {
-                    this.activeWorkflow.unmount();
-                    this.activeWorkflow = wf;
-                    this.renderWorkflowTabs();
-                    await this.mountActiveWorkflow();
-                    this.updateSummary();
+        this.workflowPickerContainer.innerHTML = `
+            <div class="workflow-picker-dropdown ${this.isPickerOpen ? 'open' : ''}" id="tx-workflow-picker">
+                <button type="button" class="btn-workflow-trigger" id="btn-toggle-workflow-picker" title="${I18n.t('CHANGE_WORKFLOW')}">
+                    <span class="wf-trigger-icon">${activeIcon}</span>
+                    <div class="wf-trigger-text">
+                        <span class="wf-trigger-title">${activeTitle}</span>
+                        <span class="wf-trigger-sub">${activeSub}</span>
+                    </div>
+                    <span class="wf-trigger-arrow">${this.isPickerOpen ? '▲' : '▼'}</span>
+                </button>
+
+                <div class="workflow-picker-menu ${this.isPickerOpen ? '' : 'hidden'}" id="tx-workflow-menu">
+                    <div class="workflow-picker-search-box">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" class="form-input workflow-picker-search-input" id="tx-workflow-search"
+                               placeholder="${I18n.t('SEARCH_WORKFLOW_PLACEHOLDER')}"
+                               value="${this.pickerSearchQuery}" />
+                    </div>
+                    <div class="workflow-picker-list" id="tx-workflow-list"></div>
+                </div>
+            </div>
+        `;
+
+        this.bindPickerEvents();
+        this.renderWorkflowList();
+    }
+
+    private bindPickerEvents(): void {
+        const triggerBtn = this.workflowPickerContainer?.querySelector('#btn-toggle-workflow-picker');
+        if (triggerBtn) {
+            triggerBtn.addEventListener(HTTP_EVENT_CLICK, (e) => {
+                e.stopPropagation();
+                this.togglePicker();
+            });
+        }
+
+        const searchInput = this.workflowPickerContainer?.querySelector('#tx-workflow-search') as HTMLInputElement | null;
+        if (searchInput) {
+            searchInput.addEventListener('input', () => {
+                this.pickerSearchQuery = searchInput.value;
+                this.renderWorkflowList();
+            });
+            if (this.isPickerOpen) {
+                setTimeout(() => searchInput.focus(), 50);
+            }
+        }
+    }
+
+    private togglePicker(): void {
+        this.isPickerOpen = !this.isPickerOpen;
+        this.renderWorkflowPicker();
+    }
+
+    private closePicker(): void {
+        if (this.isPickerOpen) {
+            this.isPickerOpen = false;
+            this.pickerSearchQuery = '';
+            this.renderWorkflowPicker();
+        }
+    }
+
+    private renderWorkflowList(): void {
+        const listEl = this.workflowPickerContainer?.querySelector('#tx-workflow-list') as HTMLElement | null;
+        if (!listEl) return;
+
+        const q = this.pickerSearchQuery.toLowerCase().trim();
+        const filtered = this.workflows.filter(wf => {
+            if (!q) return true;
+            const title = I18n.t(wf.titleKey).toLowerCase();
+            const desc = I18n.t(wf.descriptionKey).toLowerCase();
+            const cat = wf.categoryKey ? I18n.t(wf.categoryKey).toLowerCase() : '';
+            return title.includes(q) || desc.includes(q) || cat.includes(q);
+        });
+
+        if (filtered.length === 0) {
+            listEl.innerHTML = `<div class="workflow-picker-empty text-muted">Inga processer matchade sökningen</div>`;
+            return;
+        }
+
+        // Group by category
+        const groups = new Map<string, TransactionWorkflow[]>();
+        filtered.forEach(wf => {
+            const catKey = wf.categoryKey || 'WORKFLOW_CATEGORY_MANUAL';
+            const arr = groups.get(catKey) || [];
+            arr.push(wf);
+            groups.set(catKey, arr);
+        });
+
+        let html = '';
+        for (const [catKey, wfs] of groups.entries()) {
+            const catTitle = I18n.t(catKey);
+            html += `
+                <div class="workflow-picker-group">
+                    <div class="workflow-group-header">${catTitle}</div>
+                    ${wfs.map(wf => {
+                        const isCurrent = wf.id === this.activeWorkflow.id;
+                        const title = I18n.t(wf.titleKey);
+                        const desc = I18n.t(wf.descriptionKey);
+                        const icon = wf.icon || '📝';
+
+                        return `
+                            <button type="button" class="workflow-picker-item ${isCurrent ? 'active' : ''}" data-wf-id="${wf.id}">
+                                <span class="wf-item-icon">${icon}</span>
+                                <div class="wf-item-content">
+                                    <div class="wf-item-title">${title}</div>
+                                    <div class="wf-item-desc">${desc}</div>
+                                </div>
+                                ${isCurrent ? '<span class="wf-item-check">✓</span>' : ''}
+                            </button>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+        }
+
+        listEl.innerHTML = html;
+
+        // Bind clicks on items
+        const itemButtons = listEl.querySelectorAll('.workflow-picker-item');
+        itemButtons.forEach(btn => {
+            btn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
+                e.stopPropagation();
+                const wfId = (e.currentTarget as HTMLElement).getAttribute('data-wf-id');
+                const selectedWf = this.workflows.find(w => w.id === wfId);
+                if (selectedWf) {
+                    this.closePicker();
+                    if (this.activeWorkflow.id !== selectedWf.id) {
+                        this.activeWorkflow.unmount();
+                        this.activeWorkflow = selectedWf;
+                        this.renderWorkflowPicker();
+                        await this.mountActiveWorkflow();
+                        this.updateSummary();
+                    }
                 }
             });
-
-            this.tabsContainer!.appendChild(btn);
         });
     }
 

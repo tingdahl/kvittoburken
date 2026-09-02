@@ -89,7 +89,7 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(HealthResponse{
 			Status:  common.HealthStatusNOK,
 			Version: version,
-			Error:   err.Error(),
+			Error:   "Storage backend is unavailable",
 		})
 		return
 	}

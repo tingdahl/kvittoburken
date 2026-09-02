@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -241,6 +242,17 @@ func (s *webServer) handleAuthToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !json.Valid(body) {
+		slog.ErrorContext(r.Context(), "Identity provider returned non-JSON payload", "status", resp.StatusCode)
+		w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
+		w.WriteHeader(http.StatusBadGateway)
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"error":             "invalid_response",
+			"error_description": "Identity provider returned an invalid response",
+		})
+		return
+	}
+
 	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 	w.WriteHeader(resp.StatusCode)
 	w.Write(body)
@@ -251,6 +263,17 @@ func (s *webServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, common.MethodNotAllowed, http.StatusMethodNotAllowed)
 		return
 	}
+
+	// Restrict to trusted internal callers (loopback or private network IPs)
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil || net.ParseIP(host) == nil {
+		host = r.RemoteAddr
+	}
+	if !telemetry.IsTrustedProxy(host) {
+		http.Error(w, common.Forbidden, http.StatusForbidden)
+		return
+	}
+
 	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 	fmt.Fprintf(w, `{"status": "ok"}`)
 }
@@ -455,8 +478,10 @@ func isAllowedOrigin(origin string, reqHost string) (allowed bool, allowCredenti
 func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
+		var originAllowed bool
 		if origin != "" {
-			if allowed, allowCredentials := isAllowedOrigin(origin, r.Host); allowed {
+			var allowCredentials bool
+			if originAllowed, allowCredentials = isAllowedOrigin(origin, r.Host); originAllowed {
 				if allowCredentials {
 					w.Header().Set("Access-Control-Allow-Origin", origin)
 					w.Header().Set("Access-Control-Allow-Credentials", "true")
@@ -470,7 +495,11 @@ func corsMiddleware(next http.Handler) http.Handler {
 		}
 
 		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusOK)
+			if origin != "" && !originAllowed {
+				http.Error(w, common.Forbidden, http.StatusForbidden)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 

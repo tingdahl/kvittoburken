@@ -2,6 +2,7 @@ import { FilesManager } from "./files_manager.js";
 import { I18n } from "../../core/i18n.js";
 import { CLASS_HIDDEN } from "../../core/common.js";
 import { thumbnailToDataUrl } from "./thumbnail_utils.js";
+import { escapeHtml } from "../../core/utils.js";
 
 function formatFileSize(bytes?: number | any): string {
     const num = Number(bytes || 0);
@@ -66,13 +67,16 @@ export async function showUnassignedFilesModal(
             const sizeStr = formatFileSize(file.sizeBytes);
             const dateStr = file.createdAtUnixMs ? new Date(Number(file.createdAtUnixMs)).toLocaleDateString('sv-SE') : '';
 
+            const safeFileName = escapeHtml(file.name || '');
+            const displayFileName = safeFileName || 'Namnlös';
+
             return `
                 <div class="unassigned-modal-card" data-file-id="${file.fileId}">
                     <div class="unassigned-card-thumb">
-                        ${thumbUrl ? `<img src="${thumbUrl}" alt="${file.name || 'Dokument'}">` : `<span class="unassigned-doc-icon">📄</span>`}
+                        ${thumbUrl ? `<img src="${thumbUrl}" alt="${safeFileName || 'Dokument'}">` : `<span class="unassigned-doc-icon">📄</span>`}
                     </div>
                     <div class="unassigned-card-info">
-                        <div class="unassigned-card-name" title="${file.name}">${file.name || 'Namnlös'}</div>
+                        <div class="unassigned-card-name" title="${safeFileName}">${displayFileName}</div>
                         <div class="unassigned-card-meta">${dateStr} &bull; ${sizeStr}</div>
                     </div>
                     <div class="unassigned-card-actions">
@@ -116,7 +120,7 @@ export async function showUnassignedFilesModal(
         console.error("Failed to load unassigned files:", err);
         modalBody.innerHTML = `
             <div class="inbox-error-message">
-                <p class="text-danger">${err?.message || I18n.t('FAILED_TO_LOAD_COMPANIES')}</p>
+                <p class="text-danger">${escapeHtml(err?.message) || I18n.t('FAILED_TO_LOAD_COMPANIES')}</p>
             </div>
         `;
     }

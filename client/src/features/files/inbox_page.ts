@@ -5,7 +5,7 @@ import { BankingManager } from "../banking/banking_manager.js";
 import { CompanyManager } from "../company/company_manager.js";
 import { BankStatementInterpreter, matchBankAccount, ParsedBankStatement } from "../banking/bank_statement_interpreter.js";
 import { thumbnailToDataUrl } from "./thumbnail_utils.js";
-import { showConfirmationDialog, dateStringFromDateNumber, getCurrencyString } from "../../core/utils.js";
+import { showConfirmationDialog, dateStringFromDateNumber, getCurrencyString, escapeHtml } from "../../core/utils.js";
 import { files } from "../../proto/compiled_proto.js";
 import { HTTP_EVENT_CLICK, CLASS_HIDDEN, CLASS_DRAGOVER, CLASS_SELECTED } from "../../core/common.js";
 
@@ -393,18 +393,20 @@ export class InboxPage extends PanelHandler {
                 const thumbDataUrl = file.thumbnail ? thumbnailToDataUrl(file.thumbnail) : '';
                 const isPdf = file.name?.toLowerCase().endsWith('.pdf');
                 const createdDate = file.createdAtUnixMs ? new Date(Number(file.createdAtUnixMs)).toLocaleDateString() : '';
+                const safeFileName = escapeHtml(file.name || '');
+                const displayFileName = safeFileName || String(file.fileId);
 
                 return `
                     <div class="unassigned-card" data-file-id="${file.fileId}">
                         <div class="unassigned-card-thumb">
-                            ${thumbDataUrl ? `<img src="${thumbDataUrl}" alt="${file.name || 'Dokument'}">` : `<span class="unassigned-card-fallback-icon">${isPdf ? '📄' : '🖼️'}</span>`}
+                            ${thumbDataUrl ? `<img src="${thumbDataUrl}" alt="${safeFileName || 'Dokument'}">` : `<span class="unassigned-card-fallback-icon">${isPdf ? '📄' : '🖼️'}</span>`}
                             <button type="button" class="unassigned-card-view-btn inbox-view-btn" title="${I18n.t('PREVIEW')}">
                                 🔍
                             </button>
                         </div>
                         <div class="unassigned-card-info">
-                            <div class="unassigned-card-name" title="${file.name || file.fileId}">
-                                ${file.name || file.fileId}
+                            <div class="unassigned-card-name" title="${safeFileName || file.fileId}">
+                                ${displayFileName}
                             </div>
                             <div class="unassigned-card-meta">
                                 <span>${createdDate}</span>
@@ -472,7 +474,7 @@ export class InboxPage extends PanelHandler {
             console.error("Failed to load inbox gallery:", err);
             container.innerHTML = `
                 <div class="inbox-error-message">
-                    <p class="text-danger">${err?.message || I18n.t('FAILED_TO_LOAD_COMPANIES')}</p>
+                    <p class="text-danger">${escapeHtml(err?.message) || I18n.t('FAILED_TO_LOAD_COMPANIES')}</p>
                 </div>
             `;
         }
@@ -517,7 +519,10 @@ export class InboxPage extends PanelHandler {
                 const amountClass = rawAmount >= 0 ? 'text-success font-semibold' : 'text-danger font-semibold';
                 const signPrefix = rawAmount > 0 ? '+' : '';
                 const balanceStr = tx.balanceAfter != null ? getCurrencyString(Number(tx.balanceAfter)) : '-';
-                const accountDisplay = item.accountName || item.bankName || `Konto ${item.accountId}`;
+                const accountDisplay = escapeHtml(item.accountName || item.bankName || `Konto ${item.accountId}`);
+                const safeTxText = escapeHtml(tx.text || '-');
+                const safeSwishSender = escapeHtml(tx.swishSender || '');
+                const safeBankTxId = escapeHtml(tx.bankTransactionId || '');
 
                 return `
                     <tr data-account-id="${item.accountId}" data-tx-id="${tx.transactionId}" class="${isSelected ? 'selected' : ''}">
@@ -527,9 +532,9 @@ export class InboxPage extends PanelHandler {
                         <td><span class="table-cell-date">${dateStr}</span></td>
                         <td><strong>${accountDisplay}</strong></td>
                         <td>
-                            <div>${tx.text || '-'}</div>
-                            ${tx.swishSender ? `<div class="text-muted text-xs">Swish: ${tx.swishSender}</div>` : ''}
-                            ${tx.bankTransactionId ? `<div class="text-muted text-xs">Ref: ${tx.bankTransactionId}</div>` : ''}
+                            <div>${safeTxText}</div>
+                            ${safeSwishSender ? `<div class="text-muted text-xs">Swish: ${safeSwishSender}</div>` : ''}
+                            ${safeBankTxId ? `<div class="text-muted text-xs">Ref: ${safeBankTxId}</div>` : ''}
                         </td>
                         <td class="text-right ${amountClass}">
                             ${signPrefix}${amountFormatted}
@@ -650,7 +655,7 @@ export class InboxPage extends PanelHandler {
             console.error("Failed to load unassociated bank transactions:", err);
             container.innerHTML = `
                 <div class="inbox-error-message">
-                    <p class="text-danger">${err?.message || I18n.t('FAILED_TO_CONNECT')}</p>
+                    <p class="text-danger">${escapeHtml(err?.message) || I18n.t('FAILED_TO_CONNECT')}</p>
                 </div>
             `;
         }

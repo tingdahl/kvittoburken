@@ -28,5 +28,10 @@ Do not pollute the code with hardcoded strings that act as keys, identifiers, or
 - All modal dialogs must have their shell defined statically in `client/index.html`.
 - Do not dynamically create modal containers via JavaScript; query them by ID and toggle visibility using the `.hidden` class.
 
+## 7. HTML Escaping & XSS Prevention
+- **Always escape dynamic values inserted into HTML**:
+  - Whenever using `.innerHTML` or generating HTML templates in the frontend, all user-controlled, external, or backend-sourced fields (file names, transaction descriptions, entity names, error messages, etc.) MUST be sanitized using `escapeHtml()` from `core/utils.ts`.
+  - Prefer `element.textContent` over `innerHTML` when setting text content.
+
 *Thank you for keeping the codebase clean, modular, and free of magic strings!*
 

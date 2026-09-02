@@ -1,6 +1,6 @@
 import { AuthManager } from "./core/auth.js";
 import { I18n } from "./core/i18n.js";
-import { fetchSignedUrlData } from "./core/utils.js";
+import { fetchSignedUrlData, escapeHtml } from "./core/utils.js";
 import { files } from "./proto/compiled_proto.js";
 import { getAuthBearerString, getCompanyApiPath, HEADER_AUTHORIZATION, HTTP_EVENT_CLICK } from "./core/common.js";
 
@@ -154,7 +154,7 @@ async function initViewer() {
                 fallbackCard.className = 'viewfile-fallback-card';
                 fallbackCard.innerHTML = `
                     <div class="viewfile-fallback-icon">📁</div>
-                    <h2>${fileName}</h2>
+                    <h2>${escapeHtml(fileName)}</h2>
                     <p class="text-muted">Förhandsvisning stöds inte för denna filtyp i webbläsaren.</p>
                     <button class="viewfile-btn mt-2" id="fallback-download-btn">
                         <span>⬇️ Ladda ner och öppna filen</span>

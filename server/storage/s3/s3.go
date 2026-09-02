@@ -25,7 +25,12 @@ const (
 	EnvS3Bucket   = "S3_BUCKET"
 	EnvS3Region   = "S3_REGION"
 	EnvS3Endpoint = "S3_ENDPOINT"
+
+	// MaxReadObjectSizeBytes limits the maximum object payload read into memory to prevent OOM (100 MB).
+	MaxReadObjectSizeBytes int64 = 100 << 20
 )
+
+var ErrObjectTooLarge = errors.New("storage: object exceeds maximum permitted read size (100 MB)")
 
 func Init(region string, endpoint string) error {
 	storage.SetStorageConstructor(func() (storage.StorageClient, error) {
@@ -197,9 +202,13 @@ func (s *S3StorageClient) ReadRawObject(ctx context.Context, bucket string, file
 	}
 	defer out.Body.Close()
 
-	data, err := io.ReadAll(out.Body)
+	// Guard against unbounded read to prevent memory exhaustion (limit to MaxReadObjectSizeBytes + 1)
+	data, err := io.ReadAll(io.LimitReader(out.Body, MaxReadObjectSizeBytes+1))
 	if err != nil {
 		return nil, "", err
+	}
+	if int64(len(data)) > MaxReadObjectSizeBytes {
+		return nil, "", ErrObjectTooLarge
 	}
 
 	etag := ""

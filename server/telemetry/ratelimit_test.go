@@ -69,8 +69,19 @@ func TestGetClientIP_Headers(t *testing.T) {
 	req2 := httptest.NewRequest("GET", "/", nil)
 	req2.Header.Set("X-Real-IP", "198.51.100.22")
 	req2.Header.Set("X-Forwarded-For", "203.0.113.195, 70.41.3.18")
+	req2.RemoteAddr = "127.0.0.1:8080"
 	ip2 := GetClientIP(req2)
 	if ip2 != "198.51.100.22" {
 		t.Errorf("Expected 198.51.100.22, got %s", ip2)
+	}
+
+	// 3. Spoofed headers from untrusted direct peer should be ignored
+	reqUntrusted := httptest.NewRequest("GET", "/", nil)
+	reqUntrusted.Header.Set("X-Real-IP", "198.51.100.99")
+	reqUntrusted.Header.Set("X-Forwarded-For", "198.51.100.99")
+	reqUntrusted.RemoteAddr = "203.0.113.50:54321" // Public IP, not loopback or private
+	ipUntrusted := GetClientIP(reqUntrusted)
+	if ipUntrusted != "203.0.113.50" {
+		t.Errorf("Expected untrusted remote peer 203.0.113.50, got %s", ipUntrusted)
 	}
 }

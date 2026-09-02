@@ -1,6 +1,6 @@
 import { accounting, files } from "../../proto/compiled_proto.js";
 import { PanelHandler, PageManager } from "../../core/pagemanager.js";
-import { dateStringFromDateNumber, getYearFromDateNumber, getCurrencyString, showConfirmationDialog } from "../../core/utils.js";
+import { dateStringFromDateNumber, getYearFromDateNumber, getCurrencyString, showConfirmationDialog, escapeHtml } from "../../core/utils.js";
 import { AccountingManager } from "./accounting_manager.js";
 import { I18n } from "../../core/i18n.js";
 import { TransactionDraft } from "./add_transaction/transaction_draft.js";
@@ -293,6 +293,7 @@ export class TransactionPage extends PanelHandler {
 
                 const accountNum = Number.parseInt(accountNumStr);
                 const accountName = accountsMap.get(accountNum) || `Konto ${accountNum}`;
+                const safeAccountName = escapeHtml(accountName);
 
                 let debitText = '';
                 let creditText = '';
@@ -304,7 +305,7 @@ export class TransactionPage extends PanelHandler {
 
                 splitRowsHtml += `
                     <tr>
-                        <td><strong>${accountNum}</strong> - ${accountName}</td>
+                        <td><strong>${accountNum}</strong> - ${safeAccountName}</td>
                         <td class="text-right">${debitText}</td>
                         <td class="text-right">${creditText}</td>
                     </tr>
@@ -330,16 +331,18 @@ export class TransactionPage extends PanelHandler {
                     const thumbUrl = thumbnailToDataUrl(file.thumbnail as any);
                     const sizeKb = file.sizeBytes ? Math.round(Number(file.sizeBytes) / 1024) : 0;
                     const sizeText = sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`;
+                    const safeFileName = escapeHtml(file.name || '');
+                    const displayFileName = safeFileName || 'Dokument';
 
                     return `
                         <div class="attachment-card" data-file-id="${file.fileId}">
                             ${thumbUrl ? `
-                                <img class="attachment-thumb" src="${thumbUrl}" alt="${file.name || ''}" title="${I18n.t('VIEW_DOCUMENT')}" />
+                                <img class="attachment-thumb" src="${thumbUrl}" alt="${safeFileName}" title="${I18n.t('VIEW_DOCUMENT')}" />
                             ` : `
                                 <div class="attachment-thumb" title="${I18n.t('VIEW_DOCUMENT')}">📄</div>
                             `}
                             <div class="attachment-info">
-                                <span class="attachment-name" title="${file.name || ''}">${file.name || 'Dokument'}</span>
+                                <span class="attachment-name" title="${safeFileName}">${displayFileName}</span>
                                 <span class="attachment-size">${sizeText}</span>
                             </div>
                             ${!isDeleted && !isLocked ? `
@@ -361,16 +364,19 @@ export class TransactionPage extends PanelHandler {
                     const amountFormatted = getCurrencyString(rawAmount);
                     const amountClass = rawAmount >= 0 ? 'text-success font-semibold' : 'text-danger font-semibold';
                     const signPrefix = rawAmount > 0 ? '+' : '';
-                    const accountDisplay = item.accountName || item.bankName || `Konto ${item.accountId}`;
+                    const accountDisplay = escapeHtml(item.accountName || item.bankName || `Konto ${item.accountId}`);
+                    const safeTxText = escapeHtml(tx.text || '-');
+                    const safeSwishSender = escapeHtml(tx.swishSender || '');
+                    const safeBankTxId = escapeHtml(tx.bankTransactionId || '');
 
                     return `
                         <tr data-account-id="${item.accountId}" data-tx-id="${tx.transactionId}">
                             <td class="col-date"><span class="table-cell-date">${dateStr}</span></td>
                             <td class="col-account"><span class="text-secondary font-medium">${accountDisplay}</span></td>
                             <td class="col-description">
-                                <div>${tx.text || '-'}</div>
-                                ${tx.swishSender ? `<div class="text-muted text-xs">Swish: ${tx.swishSender}</div>` : ''}
-                                ${tx.bankTransactionId ? `<div class="text-muted text-xs">Ref: ${tx.bankTransactionId}</div>` : ''}
+                                <div>${safeTxText}</div>
+                                ${safeSwishSender ? `<div class="text-muted text-xs">Swish: ${safeSwishSender}</div>` : ''}
+                                ${safeBankTxId ? `<div class="text-muted text-xs">Ref: ${safeBankTxId}</div>` : ''}
                             </td>
                             <td class="col-amount text-right ${amountClass}">${signPrefix}${amountFormatted}</td>
                             ${!isDeleted && !isLocked ? `

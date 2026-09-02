@@ -23,3 +23,9 @@
 ## 4. String Constants & Enums
 - Avoid raw string literals for identifiers, entity types, domain names, event names, HTTP methods, headers, and cache keys.
 - Always define, export, and use typed string constants (`export const CACHE_ENTITY_TRANSACTION = 'transaction' as const;`) or TypeScript string union types.
+
+## 5. HTML Escaping & XSS Prevention
+- **Escape All Dynamic Content in `innerHTML`**:
+  - Whenever rendering HTML via `.innerHTML`, all dynamic, user-controlled, or backend/protobuf-sourced data (e.g., file names, transaction descriptions, party names, company names, account names, error messages) MUST be sanitized using `escapeHtml()` from `core/utils.ts`.
+  - Never interpolate raw variables directly into HTML template literals (`${escapeHtml(variable)}`).
+  - Prefer DOM property assignments (`element.textContent = text`) over `.innerHTML` when inserting text.

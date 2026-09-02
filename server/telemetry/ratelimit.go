@@ -3,6 +3,7 @@ package telemetry
 import (
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -66,32 +67,65 @@ func (i *IPRateLimiter) cleanupStaleVisitors(maxIdle time.Duration) {
 	}
 }
 
-// GetClientIP extracts the real client IP address from standard reverse proxy headers or remote address.
-func GetClientIP(r *http.Request) string {
-	if xrip := r.Header.Get("X-Real-IP"); xrip != "" {
-		ip := strings.TrimSpace(xrip)
-		if net.ParseIP(ip) != nil {
-			return ip
-		}
+// IsTrustedProxy checks whether the direct peer IP address is a trusted proxy or private/loopback network.
+func IsTrustedProxy(remoteIP string) bool {
+	parsedIP := net.ParseIP(remoteIP)
+	if parsedIP == nil {
+		return false
 	}
 
-	// Check Forwarded / X-Forwarded-For headers (scan right-to-left for closest upstream hop)
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		parts := strings.Split(xff, ",")
-		for i := len(parts) - 1; i >= 0; i-- {
-			ip := strings.TrimSpace(parts[i])
+	// Check TRUSTED_PROXIES env var if configured
+	if trustedEnv := os.Getenv("TRUSTED_PROXIES"); trustedEnv != "" {
+		for _, entry := range strings.Split(trustedEnv, ",") {
+			entry = strings.TrimSpace(entry)
+			if entry == "" {
+				continue
+			}
+			if strings.Contains(entry, "/") {
+				_, cidrNet, err := net.ParseCIDR(entry)
+				if err == nil && cidrNet.Contains(parsedIP) {
+					return true
+				}
+			} else if entry == remoteIP {
+				return true
+			}
+		}
+		return false
+	}
+
+	// By default, trust loopback and RFC 1918 / RFC 4193 private networks
+	return parsedIP.IsLoopback() || parsedIP.IsPrivate()
+}
+
+// GetClientIP extracts the real client IP address from standard reverse proxy headers or remote address.
+// Proxy headers are only trusted if the direct peer is a trusted proxy or private/loopback network.
+func GetClientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil || net.ParseIP(host) == nil {
+		host = r.RemoteAddr
+	}
+
+	if IsTrustedProxy(host) {
+		if xrip := r.Header.Get("X-Real-IP"); xrip != "" {
+			ip := strings.TrimSpace(xrip)
 			if net.ParseIP(ip) != nil {
 				return ip
 			}
 		}
+
+		// Check Forwarded / X-Forwarded-For headers (scan right-to-left for closest upstream hop)
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			for i := len(parts) - 1; i >= 0; i-- {
+				ip := strings.TrimSpace(parts[i])
+				if net.ParseIP(ip) != nil {
+					return ip
+				}
+			}
+		}
 	}
 
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil && net.ParseIP(host) != nil {
-		return host
-	}
-
-	return r.RemoteAddr
+	return host
 }
 
 // Middleware returns an HTTP middleware that enforces rate limiting per client IP.

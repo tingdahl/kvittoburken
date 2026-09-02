@@ -2,7 +2,7 @@ import { BankingManager } from "./banking_manager.js";
 import { banking } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
 import { CLASS_HIDDEN, CLASS_SELECTED } from "../../core/common.js";
-import { dateStringFromDateNumber, getCurrencyString } from "../../core/utils.js";
+import { dateStringFromDateNumber, getCurrencyString, escapeHtml } from "../../core/utils.js";
 
 export interface AttachBankAccountTarget {
     bankAccount: banking.IBankAccountProto;
@@ -166,17 +166,22 @@ export async function showAttachBankTransactionsModal(options: AttachBankTransac
                 const amountClass = rawAmount >= 0 ? 'text-success font-semibold' : 'text-danger font-semibold';
                 const signPrefix = rawAmount > 0 ? '+' : '';
 
+                const accountDisplay = escapeHtml(entry.accountDisplay);
+                const safeTxText = escapeHtml(tx.text || '-');
+                const safeSwishSender = escapeHtml(tx.swishSender || '');
+                const safeBankTxId = escapeHtml(tx.bankTransactionId || '');
+
                 return `
                     <tr data-entry-key="${entry.key}" class="${isSelected ? 'selected' : ''}">
                         <td class="col-checkbox">
                             <input type="checkbox" class="attach-modal-checkbox" data-entry-key="${entry.key}" ${isSelected ? 'checked' : ''} />
                         </td>
                         <td><span class="table-cell-date">${dateStr}</span></td>
-                        ${multiAccount ? `<td><span class="text-secondary font-medium">${entry.accountDisplay}</span></td>` : ''}
+                        ${multiAccount ? `<td><span class="text-secondary font-medium">${accountDisplay}</span></td>` : ''}
                         <td>
-                            <div>${tx.text || '-'}</div>
-                            ${tx.swishSender ? `<div class="text-muted text-xs">Swish: ${tx.swishSender}</div>` : ''}
-                            ${tx.bankTransactionId ? `<div class="text-muted text-xs">Ref: ${tx.bankTransactionId}</div>` : ''}
+                            <div>${safeTxText}</div>
+                            ${safeSwishSender ? `<div class="text-muted text-xs">Swish: ${safeSwishSender}</div>` : ''}
+                            ${safeBankTxId ? `<div class="text-muted text-xs">Ref: ${safeBankTxId}</div>` : ''}
                         </td>
                         <td class="text-right ${amountClass}">
                             ${signPrefix}${amountFormatted}
@@ -187,7 +192,7 @@ export async function showAttachBankTransactionsModal(options: AttachBankTransac
 
             const targetsBannerHtml = options.targets.map(target => {
                 const acc = target.bankAccount;
-                const accDisplay = `${acc.accountingAccountNumber ? `${acc.accountingAccountNumber} - ` : ''}${acc.bankName || acc.accountName || 'Bankkonto'}`;
+                const accDisplay = escapeHtml(`${acc.accountingAccountNumber ? `${acc.accountingAccountNumber} - ` : ''}${acc.bankName || acc.accountName || 'Bankkonto'}`);
                 return `
                     <div class="target-amount-item">
                         <span>${accDisplay}:</span>
@@ -324,7 +329,7 @@ export async function showAttachBankTransactionsModal(options: AttachBankTransac
         console.error("Failed to load bank transactions in attach modal:", err);
         modalBody.innerHTML = `
             <div class="inbox-error-message">
-                <p class="text-danger">${err?.message || I18n.t('FAILED_TO_CONNECT')}</p>
+                <p class="text-danger">${escapeHtml(err?.message) || I18n.t('FAILED_TO_CONNECT')}</p>
             </div>
         `;
         confirmBtn.disabled = true;

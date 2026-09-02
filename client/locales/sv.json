@@ -221,6 +221,7 @@
     "ACCOUNT_SAVED_SUCCESS": "Kontot har sparats!",
     "ACCOUNT_DELETED_SUCCESS": "Kontot har tagits bort!",
     "ACTIONS": "Åtgärder",
+    "DOCUMENTS": "Underlag",
     "ATTACHMENTS": "Underlag & Bilagor",
     "UPLOAD_RECEIPT": "Ladda upp underlag",
     "DROP_FILES_HERE": "Dra och släpp underlag här eller klicka för att välja underlag",

@@ -85,10 +85,6 @@ func SetStorageClientForTest(client storage.StorageClient, bucket string) {
 	_ = siteAdmin.UpdateFromStorage()
 }
 
-func init() {
-	Init()
-}
-
 // GetSiteAdminClient returns the global SiteAdminClient instance.
 func GetSiteAdminClient() *SiteAdminClient {
 	return &siteAdmin

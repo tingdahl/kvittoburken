@@ -1,5 +1,5 @@
 # Stage 1: Build frontend
-FROM node:24-bookworm AS build-client
+FROM node:26-bookworm AS build-client
 WORKDIR /app
 COPY . .
 ARG ASSETS_URL=""

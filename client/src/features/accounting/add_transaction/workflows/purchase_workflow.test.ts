@@ -479,7 +479,8 @@ describe("PurchaseWorkflow", () => {
 
         // User chooses 5420 (Programvaror)
         workflow.expenseAccountNumber = 5420;
-        workflow.grossAmountCents = 100000;
+        workflow.amountInclVatCents = 100000;
+        workflow.amountExclVatCents = 100000;
 
         // Switch to EU services
         workflow.sellerOrigin = 'eu';
@@ -505,31 +506,63 @@ describe("PurchaseWorkflow", () => {
         expect(draft.mutations).toHaveLength(2); // No reverse VAT rows
     });
 
-    it("displays appropriate amount label based on origin and reverse charge status", async () => {
+    it("has separate fields for amount with and without VAT, toggling visibility and keeping values independent", async () => {
         const workflow = new PurchaseWorkflow(mockAccountingManager);
         const container = document.createElement('div');
         const draft = new TransactionDraft();
         await workflow.mount(container, draft);
 
-        const label = container.querySelector('label[for="pw-gross-amount"]') as HTMLLabelElement;
-        expect(label.textContent).toBe("Totalt belopp (inkl. moms)"); // Default SE
+        const inclGroup = container.querySelector('#pw-amount-incl-vat-group') as HTMLElement;
+        const exclGroup = container.querySelector('#pw-amount-excl-vat-group') as HTMLElement;
+        const inclInput = container.querySelector('#pw-amount-incl-vat') as HTMLInputElement;
 
-        // Switch to EU services (reverse charge)
+        // Default Sweden: inclGroup is visible, exclGroup is hidden
+        expect(inclGroup.classList.contains('hidden')).toBe(false);
+        expect(exclGroup.classList.contains('hidden')).toBe(true);
+
+        // Enter 8999 into Sweden VAT-inclusive field
+        inclInput.value = "8999,00";
+        inclInput.dispatchEvent(new Event('input'));
+        expect(workflow.amountInclVatCents).toBe(899900);
+        expect(workflow.grossAmountCents).toBe(899900);
+
+        // Switch to EU (reverse charge services)
         const euBtn = container.querySelector('button[data-origin="eu"]') as HTMLButtonElement;
         euBtn.click();
-        const updatedLabel = container.querySelector('label[for="pw-gross-amount"]') as HTMLLabelElement;
-        expect(updatedLabel.textContent).toBe("Fakturabelopp (exkl. moms)");
+
+        // Now exclGroup is visible, inclGroup is hidden
+        const newInclGroup = container.querySelector('#pw-amount-incl-vat-group') as HTMLElement;
+        const newExclGroup = container.querySelector('#pw-amount-excl-vat-group') as HTMLElement;
+        const newExclInput = container.querySelector('#pw-amount-excl-vat') as HTMLInputElement;
+        expect(newInclGroup.classList.contains('hidden')).toBe(true);
+        expect(newExclGroup.classList.contains('hidden')).toBe(false);
+        // Excl input is empty / 0, not polluted with the 8999 from Sweden
+        expect(newExclInput.value).toBe('');
+        expect(workflow.grossAmountCents).toBe(0);
+
+        // Enter 7000 into EU net field
+        newExclInput.value = "7000,00";
+        newExclInput.dispatchEvent(new Event('input'));
+        expect(workflow.amountExclVatCents).toBe(700000);
+        expect(workflow.grossAmountCents).toBe(700000);
 
         // Switch to EU foreign VAT
         const foreignVatRadio = container.querySelector('input[value="foreign_vat"]') as HTMLInputElement;
         foreignVatRadio.checked = true;
         foreignVatRadio.dispatchEvent(new Event('change'));
-        expect(updatedLabel.textContent).toBe("Totalt fakturabelopp (inkl. utländsk moms)");
+
+        // Foreign VAT is inclusive mode -> inclGroup visible, exclGroup hidden
+        expect(newInclGroup.classList.contains('hidden')).toBe(false);
+        expect(newExclGroup.classList.contains('hidden')).toBe(true);
+        expect(workflow.grossAmountCents).toBe(899900); // Preserved original incl-VAT amount
 
         // Switch back to Sweden
         const seBtn = container.querySelector('button[data-origin="se"]') as HTMLButtonElement;
         seBtn.click();
-        const seLabel = container.querySelector('label[for="pw-gross-amount"]') as HTMLLabelElement;
-        expect(seLabel.textContent).toBe("Totalt belopp (inkl. moms)");
+        const seInclGroup = container.querySelector('#pw-amount-incl-vat-group') as HTMLElement;
+        const seExclGroup = container.querySelector('#pw-amount-excl-vat-group') as HTMLElement;
+        expect(seInclGroup.classList.contains('hidden')).toBe(false);
+        expect(seExclGroup.classList.contains('hidden')).toBe(true);
+        expect(workflow.grossAmountCents).toBe(899900); // Still 899900!
     });
 });

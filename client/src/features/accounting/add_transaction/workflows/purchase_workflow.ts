@@ -56,7 +56,8 @@ export class PurchaseWorkflow implements TransactionWorkflow {
     public sellerOrigin: SellerOrigin = 'se';
     public euType: EuPurchaseType = 'services';
     public outsideEuType: OutsideEuPurchaseType = 'services';
-    public grossAmountCents: number = 0; // Total amount in ören
+    public amountInclVatCents: number = 0; // Total amount incl. VAT (SE / EU foreign VAT)
+    public amountExclVatCents: number = 0; // Invoice amount excl. VAT (EU / Outside EU reverse charge)
     public vatRate: number = 25; // 25, 12, 6, 0, or -1 for custom
     public customVatAmountCents: number = 0;
     public expenseAccountNumber: number | null = ACCOUNT_DEFAULT_SE_EXPENSE;
@@ -65,13 +66,37 @@ export class PurchaseWorkflow implements TransactionWorkflow {
     public selectedBankAccountId: number | null = null;
     public selectedPrivateAccountNumber: number | null = null;
 
+    public isVatInclusiveMode(): boolean {
+        if (this.sellerOrigin === 'se') {
+            return true;
+        }
+        if (this.sellerOrigin === 'eu' && this.euType === 'foreign_vat') {
+            return true;
+        }
+        return false;
+    }
+
+    public get grossAmountCents(): number {
+        return this.isVatInclusiveMode() ? this.amountInclVatCents : this.amountExclVatCents;
+    }
+
+    public set grossAmountCents(val: number) {
+        if (this.isVatInclusiveMode()) {
+            this.amountInclVatCents = val;
+        } else {
+            this.amountExclVatCents = val;
+        }
+    }
+
     private expenseCombobox: AccountCombobox | null = null;
     private customPaymentCombobox: AccountCombobox | null = null;
 
     // Form element references
     private dateInput: HTMLInputElement | null = null;
     private supplierInput: HTMLInputElement | null = null;
-    private grossAmountInput: HTMLInputElement | null = null;
+    private amountInclVatInput: HTMLInputElement | null = null;
+    private amountExclVatInput: HTMLInputElement | null = null;
+    public grossAmountInput: HTMLInputElement | null = null;
     private customVatInput: HTMLInputElement | null = null;
     private attachmentsGalleryEl: HTMLElement | null = null;
     private bankTxGalleryEl: HTMLElement | null = null;
@@ -88,7 +113,8 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                 const amt = Number(t.transaction.amount || 0);
                 return acc + (amt < 0 ? -amt : amt);
             }, 0);
-            this.grossAmountCents = sumWithdrawals;
+            this.amountInclVatCents = sumWithdrawals;
+            this.amountExclVatCents = sumWithdrawals;
             this.paymentMethod = 'bank';
             this.selectedBankAccountId = context.bankTransactions[0].accountId;
 
@@ -120,7 +146,8 @@ export class PurchaseWorkflow implements TransactionWorkflow {
             draft.description = context.initialDescription;
         }
         if (context.initialGrossAmount !== undefined) {
-            this.grossAmountCents = context.initialGrossAmount;
+            this.amountInclVatCents = context.initialGrossAmount;
+            this.amountExclVatCents = context.initialGrossAmount;
         }
 
         this.syncDraftMutations();
@@ -167,7 +194,8 @@ export class PurchaseWorkflow implements TransactionWorkflow {
         this.sellerOrigin = 'se';
         this.euType = 'services';
         this.outsideEuType = 'services';
-        this.grossAmountCents = 0;
+        this.amountInclVatCents = 0;
+        this.amountExclVatCents = 0;
         this.vatRate = 25;
         this.customVatAmountCents = 0;
         this.expenseAccountNumber = ACCOUNT_DEFAULT_SE_EXPENSE;
@@ -521,7 +549,9 @@ export class PurchaseWorkflow implements TransactionWorkflow {
         if (!this.container || !this.draft) return;
 
         const isBankCoupled = this.hasAttachedBankTransactions();
-        const grossKr = this.grossAmountCents > 0 ? (this.grossAmountCents / 100).toFixed(2).replace('.', ',') : '';
+        const isVatIncl = this.isVatInclusiveMode();
+        const inclVatKr = this.amountInclVatCents > 0 ? (this.amountInclVatCents / 100).toFixed(2).replace('.', ',') : '';
+        const exclVatKr = this.amountExclVatCents > 0 ? (this.amountExclVatCents / 100).toFixed(2).replace('.', ',') : '';
         const customVatKr = this.customVatAmountCents > 0 ? (this.customVatAmountCents / 100).toFixed(2).replace('.', ',') : '';
         const isBankMethod = this.paymentMethod === 'bank';
 
@@ -594,12 +624,26 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                 <!-- Section 3: Amount, VAT & Expense Account -->
                 <div class="workflow-section">
                     <div class="form-grid-3">
-                        <div class="form-group">
-                            <label class="form-label" for="pw-gross-amount" data-i18n="${this.getAmountLabelKey()}">${I18n.t(this.getAmountLabelKey())}</label>
+                        <!-- VAT-inclusive amount field (Sweden / EU foreign VAT) -->
+                        <div class="form-group ${isVatIncl ? '' : 'hidden'}" id="pw-amount-incl-vat-group">
+                            <label class="form-label" for="pw-amount-incl-vat" data-i18n="TOTAL_AMOUNT_GROSS">${I18n.t('TOTAL_AMOUNT_GROSS')}</label>
                             <div class="input-unit-wrapper">
-                                <input type="text" id="pw-gross-amount" class="form-input text-right"
+                                <input type="text" id="pw-amount-incl-vat" class="form-input text-right"
                                        placeholder="0,00"
-                                       value="${grossKr}"
+                                       value="${inclVatKr}"
+                                       ${isBankCoupled ? 'readonly' : ''} />
+                                <span class="input-unit">kr</span>
+                            </div>
+                            ${isBankCoupled ? `<small class="text-muted text-xs">${I18n.t('COUPLED_BANK_TRANSACTION_LOCKED_DESC')}</small>` : ''}
+                        </div>
+
+                        <!-- VAT-exclusive amount field (EU reverse charge / Outside EU) -->
+                        <div class="form-group ${!isVatIncl ? '' : 'hidden'}" id="pw-amount-excl-vat-group">
+                            <label class="form-label" for="pw-amount-excl-vat" data-i18n="TOTAL_AMOUNT_EXCL_VAT">${I18n.t('TOTAL_AMOUNT_EXCL_VAT')}</label>
+                            <div class="input-unit-wrapper">
+                                <input type="text" id="pw-amount-excl-vat" class="form-input text-right"
+                                       placeholder="0,00"
+                                       value="${exclVatKr}"
                                        ${isBankCoupled ? 'readonly' : ''} />
                                 <span class="input-unit">kr</span>
                             </div>
@@ -815,7 +859,9 @@ export class PurchaseWorkflow implements TransactionWorkflow {
 
         this.dateInput = this.container.querySelector('#pw-date-input');
         this.supplierInput = this.container.querySelector('#pw-supplier-input');
-        this.grossAmountInput = this.container.querySelector('#pw-gross-amount');
+        this.amountInclVatInput = this.container.querySelector('#pw-amount-incl-vat');
+        this.amountExclVatInput = this.container.querySelector('#pw-amount-excl-vat');
+        this.grossAmountInput = this.isVatInclusiveMode() ? this.amountInclVatInput : this.amountExclVatInput;
         this.customVatInput = this.container.querySelector('#pw-custom-vat');
         this.attachmentsGalleryEl = this.container.querySelector('#pw-attachments-gallery');
         this.bankTxGalleryEl = this.container.querySelector('#pw-bank-tx-gallery');
@@ -837,11 +883,21 @@ export class PurchaseWorkflow implements TransactionWorkflow {
             });
         }
 
-        if (this.grossAmountInput) {
-            this.grossAmountInput.addEventListener('input', () => {
-                const valStr = this.grossAmountInput?.value.replace(',', '.') || '0';
+        if (this.amountInclVatInput) {
+            this.amountInclVatInput.addEventListener('input', () => {
+                const valStr = this.amountInclVatInput?.value.replace(',', '.') || '0';
                 const parsed = parseFloat(valStr);
-                this.grossAmountCents = isNaN(parsed) ? 0 : Math.round(parsed * 100);
+                this.amountInclVatCents = isNaN(parsed) ? 0 : Math.round(parsed * 100);
+                this.syncDraftMutations();
+                this.updateDraftSummary();
+            });
+        }
+
+        if (this.amountExclVatInput) {
+            this.amountExclVatInput.addEventListener('input', () => {
+                const valStr = this.amountExclVatInput?.value.replace(',', '.') || '0';
+                const parsed = parseFloat(valStr);
+                this.amountExclVatCents = isNaN(parsed) ? 0 : Math.round(parsed * 100);
                 this.syncDraftMutations();
                 this.updateDraftSummary();
             });
@@ -880,7 +936,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
             radio.addEventListener('change', (e) => {
                 const target = e.target as HTMLInputElement;
                 this.euType = target.value as EuPurchaseType;
-                this.updateAmountLabel();
+                this.updateAmountFieldsVisibility();
                 this.syncDraftMutations();
                 this.updateDraftSummary();
             });
@@ -892,7 +948,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
             radio.addEventListener('change', (e) => {
                 const target = e.target as HTMLInputElement;
                 this.outsideEuType = target.value as OutsideEuPurchaseType;
-                this.updateAmountLabel();
+                this.updateAmountFieldsVisibility();
                 this.syncDraftMutations();
                 this.updateDraftSummary();
             });
@@ -1030,13 +1086,10 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                                 const amt = Number(t.transaction.amount || 0);
                                 return acc + (amt < 0 ? -amt : amt);
                             }, 0);
-                            this.grossAmountCents = sumWithdrawals;
+                            this.amountInclVatCents = sumWithdrawals;
+                            this.amountExclVatCents = sumWithdrawals;
                             this.paymentMethod = 'bank';
                             this.selectedBankAccountId = selectedList[0].accountId;
-                            if (this.grossAmountInput) {
-                                this.grossAmountInput.value = (this.grossAmountCents / 100).toFixed(2).replace('.', ',');
-                                this.grossAmountInput.readOnly = true;
-                            }
                         }
                         this.render();
                         this.bindEvents();
@@ -1058,23 +1111,15 @@ export class PurchaseWorkflow implements TransactionWorkflow {
         }
     }
 
-    private getAmountLabelKey(): string {
-        if (this.sellerOrigin === 'se') {
-            return 'TOTAL_AMOUNT_GROSS';
+    private updateAmountFieldsVisibility(): void {
+        const isVatIncl = this.isVatInclusiveMode();
+        const inclGroup = this.container?.querySelector('#pw-amount-incl-vat-group');
+        const exclGroup = this.container?.querySelector('#pw-amount-excl-vat-group');
+        if (inclGroup && exclGroup) {
+            inclGroup.classList.toggle('hidden', !isVatIncl);
+            exclGroup.classList.toggle('hidden', isVatIncl);
         }
-        if (this.sellerOrigin === 'eu' && this.euType === 'foreign_vat') {
-            return 'TOTAL_AMOUNT_INCL_FOREIGN_VAT';
-        }
-        return 'TOTAL_AMOUNT_EXCL_VAT';
-    }
-
-    private updateAmountLabel(): void {
-        const labelEl = this.container?.querySelector('label[for="pw-gross-amount"]');
-        if (labelEl) {
-            const key = this.getAmountLabelKey();
-            labelEl.textContent = I18n.t(key);
-            labelEl.setAttribute('data-i18n', key);
-        }
+        this.grossAmountInput = isVatIncl ? this.amountInclVatInput : this.amountExclVatInput;
     }
 
     private renderAttachments(): void {

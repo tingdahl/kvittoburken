@@ -1,5 +1,5 @@
 # Use base golang image from Docker Hub
-FROM golang:1.26-bookworm AS build
+FROM golang:1.27-bookworm AS build
 
 # Install Node.js 24 from official image
 COPY --from=node:24-bookworm /usr/local/bin /usr/local/bin

@@ -4,8 +4,7 @@ updates:
   - package-ecosystem: "npm"
     directory: "/client"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "06:00"
     open-pull-requests-limit: 10
     labels:
@@ -20,8 +19,7 @@ updates:
   - package-ecosystem: "gomod"
     directory: "/server"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "06:00"
     open-pull-requests-limit: 10
     labels:
@@ -36,20 +34,26 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "06:00"
     labels:
       - "dependencies"
       - "github-actions"
+    groups:
+      actions-dependencies:
+        patterns:
+          - "*"
 
   # Maintain Docker base images
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "06:00"
     labels:
       - "dependencies"
       - "docker"
+    groups:
+      docker-dependencies:
+        patterns:
+          - "*"

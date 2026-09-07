@@ -3,7 +3,7 @@ ASSETS_BASE_URL ?=
 ASSETS_URL ?= $(ASSETS_BASE_URL)
 API_BASE_URL ?=
 
-.PHONY: all run-debug bootstrap build-assets build-proto build-proto-go build-proto-js generate-bas clean lint lint-go lint-client test check
+.PHONY: all run-debug bootstrap build-assets build-proto build-proto-go build-proto-js generate-bas clean lint lint-go lint-client test test-e2e check
 
 all: build-proto build-assets
 
@@ -54,7 +54,11 @@ test: generate-bas
 	@echo "Running frontend tests..."
 	cd client && npm test
 
-check: lint test
+test-e2e: build-assets
+	@echo "Running Playwright cross-browser integration tests (Desktop & Mobile: Chrome, Firefox, Safari)..."
+	cd client && npm run test:e2e
+
+check: lint test test-e2e
 	@echo "✓ All lint and test checks passed."
 
 clean:

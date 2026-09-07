@@ -6,6 +6,12 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:e2e:desktop": "playwright test --project='Desktop Chrome' --project='Desktop Firefox' --project='Desktop Safari'",
+    "test:e2e:mobile": "playwright test --project='Mobile Chrome' --project='Mobile Firefox' --project='Mobile Safari'",
+    "test:e2e:chrome": "playwright test --project='Desktop Chrome' --project='Mobile Chrome'",
+    "test:e2e:firefox": "playwright test --project='Desktop Firefox' --project='Mobile Firefox'",
+    "test:e2e:safari": "playwright test --project='Desktop Safari' --project='Mobile Safari'",
     "build": "tsc --noEmit && node build.js",
     "build-proto": "mkdir -p src/proto public/proto && npx -y -p protobufjs-cli pbjs -t static-module -w es6 -o src/proto/compiled_proto.js ../server/companies/companies.v1.proto ../server/users/users.v1.proto ../server/common/common.v1.proto ../server/accounting/accounting.v1.proto ../server/files/files.v1.proto ../server/banking/banking.v1.proto ../server/siteadmin/siteadmin.v1.proto && npx -y -p protobufjs-cli pbts -o src/proto/compiled_proto.d.ts src/proto/compiled_proto.js && cp src/proto/compiled_proto.js public/proto/compiled_proto.js && cp src/proto/compiled_proto.d.ts public/proto/compiled_proto.d.ts"
   },
@@ -14,6 +20,7 @@
   "license": "ISC",
   "type": "module",
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@types/node": "^26.3.0",
     "@vitest/coverage-v8": "^4.1.11",
     "canvas": "^3.2.3",

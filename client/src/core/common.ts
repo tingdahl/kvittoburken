@@ -35,6 +35,12 @@ export const CLASS_SELECTED = 'selected' as const;
 export const CLASS_DRAGOVER = 'dragover' as const;
 export const CLASS_EXPANDED = 'expanded' as const;
 export const CLASS_HIGHLIGHTED = 'highlighted' as const;
+export const CLASS_OPEN = 'open' as const;
+
+export const ID_MOBILE_MENU_TOGGLE = 'mobile-menu-toggle' as const;
+export const ID_MOBILE_MENU_CLOSE = 'mobile-menu-close' as const;
+export const ID_SIDEBAR_BACKDROP = 'sidebar-backdrop' as const;
+export const ID_SIDEBAR_CONTAINER = 'sidebar-container' as const;
 
 
 declare const __ASSETS_BASE_URL__: string | undefined;

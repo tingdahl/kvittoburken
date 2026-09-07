@@ -28,6 +28,13 @@ if (typeof (Uint8Array.prototype as any).toHex === 'undefined') {
     };
 }
 
+// Polyfill Promise.try for pdfjs-dist v6.3+ (TC39 stage 4)
+if (typeof (Promise as any).try === 'undefined') {
+    (Promise as any).try = function <T>(fn: () => T | PromiseLike<T>): Promise<T> {
+        return new Promise<T>((resolve) => resolve(fn()));
+    };
+}
+
 // Polyfill DOMMatrix and DOMPoint for JSDOM / pdfjs-dist in Node environment if missing
 if (typeof globalThis.DOMMatrix === 'undefined') {
     class DOMMatrixMock {

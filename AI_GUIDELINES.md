@@ -33,5 +33,15 @@ Do not pollute the code with hardcoded strings that act as keys, identifiers, or
   - Whenever using `.innerHTML` or generating HTML templates in the frontend, all user-controlled, external, or backend-sourced fields (file names, transaction descriptions, entity names, error messages, etc.) MUST be sanitized using `escapeHtml()` from `core/utils.ts`.
   - Prefer `element.textContent` over `innerHTML` when setting text content.
 
+## 8. Mobile & Desktop Responsive Design Requirement
+- **Both mobile (< 768px down to 360px) and desktop (>= 768px) layouts are an absolute requirement for all panels**:
+  - Every panel (transactions, accounts, parties, financial reports, VAT reports, users, settings, login, modals) must explicitly provide and support both desktop and mobile layouts.
+  - Never allow content to cause horizontal overflow on `document.body` (`scrollWidth <= clientWidth`).
+  - Wrap multi-column tables in `.table-responsive` scrolling containers.
+  - Form inputs, selects, buttons, and dialogs must maintain accessible tap targets (min 40–44px) and prevent mobile zoom-on-focus (min 16px font size on mobile).
+  - Navigation must provide an off-canvas drawer / mobile menu toggle on mobile screens.
+  - Integration tests must verify responsiveness across desktop and mobile browsers.
+
 *Thank you for keeping the codebase clean, modular, and free of magic strings!*
+
 

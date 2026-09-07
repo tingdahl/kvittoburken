@@ -17,6 +17,8 @@ server/coverage.out
 /client/public/
 /client/src/proto/compiled_proto.*
 /client/src/features/accounting/bas_kontoplan.ts
+/client/test-results/
+/client/playwright-report/
 
 # Service account key and local OIDC configs (never commit)
 sa-key.json

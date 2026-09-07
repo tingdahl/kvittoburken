@@ -138,6 +138,9 @@ export class PageManager {
         if (parentElement) {
             for (const child of parentElement.children) {
                 const htmlChild: HTMLElement = child as HTMLElement;
+                if (htmlChild.classList.contains('modal-overlay') || htmlChild.classList.contains('confirm-modal-overlay')) {
+                    continue;
+                }
                 if (htmlChild.id === id) {
                     htmlChild.style.display = 'block';
                 } else {

@@ -1,7 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="sv">
 
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>Kvittoburken</title>
     <link rel="stylesheet" href="/kvittoburken.css">
     <script src="/index.js" type="module"></script>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
@@ -9,13 +12,27 @@
 
 <body class="site-wrapper">
     <header class="main-header">
-        <h1><span id="company-name"></span> <a id="company-settings" class="main-load" href="#"
-                page="company_settings"><img src="settings.svg" alt="Settings"></a></h1>
-        <p><span data-i18n="LEGAL_ID"></span> <span id="legal-id"></span></p>
-        <p><span data-i18n="USER"></span> <span id="user"></span></p>
-        <p><span data-i18n="ROLE"></span> <span id="current-role"></span></p>
+        <div class="header-brand-group">
+            <button type="button" id="mobile-menu-toggle" class="mobile-menu-toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="sidebar-container">
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
+            </button>
+            <h1><span id="company-name"></span> <a id="company-settings" class="main-load" href="#"
+                    page="company_settings"><img src="settings.svg" alt="Settings"></a></h1>
+        </div>
+        <div class="header-metadata-group">
+            <p><span data-i18n="LEGAL_ID"></span> <span id="legal-id"></span></p>
+            <p><span data-i18n="USER"></span> <span id="user"></span></p>
+            <p><span data-i18n="ROLE"></span> <span id="current-role"></span></p>
+        </div>
     </header>
-    <div class="content-container">
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+    <div class="content-container" id="sidebar-container">
+        <div class="sidebar-mobile-header">
+            <span class="sidebar-mobile-title" data-i18n="NAVIGATION"></span>
+            <button type="button" id="mobile-menu-close" class="mobile-menu-close" aria-label="Close navigation">&times;</button>
+        </div>
         <nav class="sidebar">
             <ul>
                 <li class="sidebar-category" role="treeitem" id="accounting-category">
@@ -120,20 +137,22 @@
                     <span class="toggle-label" data-i18n="SHOW_DELETED_TRANSACTIONS"></span>
                 </label>
             </div>
-            <table>
+            <div class="table-responsive">
+                <table>
 
-                <thead>
-                    <tr>
-                        <th data-i18n="ID"></th>
-                        <th data-i18n="DATE"></th>
-                        <th data-i18n="DESCRIPTION"></th>
-                        <th data-i18n="AMOUNT"></th>
-                        <th data-i18n="ACCOUNTS"></th>
-                    </tr>
-                </thead>
-                <tbody id="transactions-table">
-                </tbody>
-            </table>
+                    <thead>
+                        <tr>
+                            <th data-i18n="ID"></th>
+                            <th data-i18n="DATE"></th>
+                            <th data-i18n="DESCRIPTION"></th>
+                            <th data-i18n="AMOUNT"></th>
+                            <th data-i18n="ACCOUNTS"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="transactions-table">
+                    </tbody>
+                </table>
+            </div>
         </div>
         <div id="select-company-panel" class="hidden">
             <div id="load-company-section">
@@ -178,12 +197,14 @@
             <button id="delete-company-button" data-i18n="DELETE_COMPANY"></button>
             <p id="company-settings-status" class="settings-status"></p>
             <h2 data-i18n="USERS"></h2>
-            <table id="company-users-table">
-                <tr>
-                    <th>Email</th>
-                    <th>Role</th>
-                </tr>
-            </table>
+            <div class="table-responsive">
+                <table id="company-users-table">
+                    <tr>
+                        <th>Email</th>
+                        <th>Role</th>
+                    </tr>
+                </table>
+            </div>
             <input type="text" value="" id="new-user-email-input">
             <select id="new-user-role-input">
                 <option value="admin">Admin</option>
@@ -224,19 +245,21 @@
             <div class="accounts-controls">
                 <input id="accounts-filter-input" type="text" data-i18n="SEARCH_ACCOUNTS">
             </div>
-            <table id="chart-of-accounts-table">
-                <thead>
-                    <tr>
-                        <th data-i18n="ACCOUNT_NUMBER"></th>
-                        <th data-i18n="ACCOUNT_NAME"></th>
-                        <th data-i18n="ACCOUNT_DESCRIPTION"></th>
-                        <th data-i18n="ACCOUNT_TYPE"></th>
-                        <th data-i18n="ACTIONS"></th>
-                    </tr>
-                </thead>
-                <tbody id="chart-of-accounts-body">
-                </tbody>
-            </table>
+            <div class="table-responsive">
+                <table id="chart-of-accounts-table">
+                    <thead>
+                        <tr>
+                            <th data-i18n="ACCOUNT_NUMBER"></th>
+                            <th data-i18n="ACCOUNT_NAME"></th>
+                            <th data-i18n="ACCOUNT_DESCRIPTION"></th>
+                            <th data-i18n="ACCOUNT_TYPE"></th>
+                            <th data-i18n="ACTIONS"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="chart-of-accounts-body">
+                    </tbody>
+                </table>
+            </div>
         </div>
         <div id="account-modal" class="modal-overlay hidden">
             <div class="modal-card">
@@ -271,17 +294,19 @@
                     <span class="btn-icon">+</span> <span data-i18n="ADD_BANK_ACCOUNT"></span>
                 </button>
             </div>
-            <table id="bank-accounts-table">
-                <thead>
-                    <tr>
-                        <th data-i18n="BANK_ACCOUNT_NAME"></th>
-                        <th data-i18n="LINKED_ACCOUNTING_ACCOUNT"></th>
-                        <th data-i18n="ACTIONS"></th>
-                    </tr>
-                </thead>
-                <tbody id="bank-accounts-table-body">
-                </tbody>
-            </table>
+            <div class="table-responsive">
+                <table id="bank-accounts-table">
+                    <thead>
+                        <tr>
+                            <th data-i18n="BANK_ACCOUNT_NAME"></th>
+                            <th data-i18n="LINKED_ACCOUNTING_ACCOUNT"></th>
+                            <th data-i18n="ACTIONS"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="bank-accounts-table-body">
+                    </tbody>
+                </table>
+            </div>
         </div>
         <div id="bank-account-modal" class="modal-overlay hidden">
             <div class="modal-card">

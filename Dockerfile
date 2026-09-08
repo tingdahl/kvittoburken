@@ -38,7 +38,7 @@ ARG ENVIRONMENT="dev"
 RUN ASSET_URL="${ASSETS_URL:-$ASSETS_BASE_URL}" && \
     make build-proto && \
     make build-assets ASSETS_URL="${ASSET_URL}" API_BASE_URL="${API_BASE_URL}" && \
-    make check
+    make lint test
 
 # Symlink /app/dist to client/public for automated static asset extraction
 RUN ln -s /app/client/public /app/dist

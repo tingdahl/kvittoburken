@@ -49,12 +49,12 @@ source ~/.bashrc
 
 ### 3. Install Frontend Dependencies
 
-Navigate to the `client/` directory and install the npm packages:
+Frontend dependencies are automatically installed by `make` when needed. You can also install them explicitly or if working solely in the `client/` directory:
 
 ```bash
-cd client
-npm install
-cd ..
+make deps-client
+# or:
+cd client && npm install
 ```
 
 > **Note:** All frontend packages (such as `typescript`, `oidc-client-ts`, and `protobufjs`) are managed locally inside `client/package.json`. You do not need to install them in the repository root.
@@ -73,16 +73,19 @@ Edit `.env` to configure your environment settings (OIDC credentials, cloud stor
 
 ## 🛠️ Building the Project
 
-Use the `Makefile` in the root directory to build protobufs and static assets:
+Use the `Makefile` in the root directory to build protobufs and static assets. Dependencies will be installed automatically if not already present:
 
 | Command | Description |
 | :--- | :--- |
-| `make` or `make all` | Builds all Go and JS protobufs, compiles TypeScript, and prepares versioned frontend assets. |
+| `make` or `make all` | Automatically ensures dependencies are installed, builds all Go and JS protobufs, compiles TypeScript, and prepares versioned frontend assets. |
+| `make deps` | Downloads Go dependencies and installs frontend npm packages. |
 | `make build-proto` | Compiles only the `.proto` definitions for both Go and JS. |
-| `make build-proto-go` | Compiles Go protobufs in `server/`. |
+| `make build-proto-go` | Compiles Go protobufs in `server/` (automatically installing `protoc-gen-go` if needed). |
 | `make build-proto-js` | Compiles JS/TS protobufs in `client/`. |
 | `make build-assets` | Builds JS protobufs, compiles TypeScript (`tsc`), copies static files & translations, and generates SRI hashes. |
 | `make clean` | Cleans up all generated protobufs and built frontend artifacts. |
+| `make clean-all` | Cleans generated artifacts and removes `client/node_modules`. |
+| `make container` | Builds the production container image (`kvittoburken:latest`). |
 
 ---
 

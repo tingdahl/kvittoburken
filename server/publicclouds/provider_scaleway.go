@@ -8,8 +8,7 @@ import (
 
 func init() {
 	Register(Provider{
-		Name:         scaleway.ProviderName,
-		Init:         scaleway.Init,
-		RunBootstrap: scaleway.RunBootstrap,
+		Name: scaleway.ProviderName,
+		Init: scaleway.Init,
 	})
 }

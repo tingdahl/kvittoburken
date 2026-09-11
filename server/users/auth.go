@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
 	"strings"
 
 	"bokforing/common"
@@ -69,7 +68,7 @@ func (r *OIDCRegistry) GetProviderByClientID(clientID string) *RegisteredProvide
 }
 
 // InitOIDCRegistry initializes all OIDC providers defined in OIDC_PROVIDERS_CONFIG JSON.
-func InitOIDCRegistry(ctx context.Context, configJSON string, secretGetter func(ctx context.Context, name string) (string, error)) (*OIDCRegistry, error) {
+func InitOIDCRegistry(ctx context.Context, configJSON string) (*OIDCRegistry, error) {
 	if strings.TrimSpace(configJSON) == "" {
 		return nil, fmt.Errorf("OIDC_PROVIDERS_CONFIG is empty")
 	}
@@ -97,20 +96,10 @@ func InitOIDCRegistry(ctx context.Context, configJSON string, secretGetter func(
 		verifier := provider.Verifier(&oidc.Config{ClientID: p.ClientID})
 		clientSecret := p.ClientSecret
 
-		if p.SecretName != "" {
-			if secretGetter != nil {
-				if secretVal, err := secretGetter(ctx, p.SecretName); err == nil && secretVal != "" {
-					clientSecret = secretVal
-					slog.Info("Retrieved client secret from Secret Manager", "provider", p.ID, "secret_name", p.SecretName)
-				} else if err != nil {
-					slog.Warn("Failed to fetch secret from Secret Manager", "provider", p.ID, "secret_name", p.SecretName, "error", err)
-				}
-			}
-			if clientSecret == "" {
-				if envVal := os.Getenv(p.SecretName); envVal != "" {
-					clientSecret = envVal
-					slog.Info("Loaded client secret from environment variable", "provider", p.ID, "secret_name", p.SecretName)
-				}
+		if p.SecretName != "" && clientSecret == "" {
+			if envVal := common.Config().GetSecret(p.SecretName); envVal != "" {
+				clientSecret = envVal
+				slog.Info("Loaded client secret from environment variable", "provider", p.ID, "secret_name", p.SecretName)
 			}
 		}
 

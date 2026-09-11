@@ -9,12 +9,11 @@ import (
 	"sync"
 
 	"bokforing/common"
-	"bokforing/secrets"
 	"bokforing/storage"
 )
 
 const (
-	SecretHealthCheckAPIKey = "HEALTHCHECK_API_KEY"
+	SecretHealthCheckAPIKey = common.EnvHealthCheckAPIKey
 )
 
 var (
@@ -42,7 +41,7 @@ func getHealthCheckAPIKey(ctx context.Context) string {
 		return healthCheckAPIKey
 	}
 
-	if val, err := secrets.GetSecret(ctx, SecretHealthCheckAPIKey); err == nil && val != "" {
+	if val := common.Config().GetHealthCheckAPIKey(); val != "" {
 		healthCheckAPIKey = val
 		return healthCheckAPIKey
 	}

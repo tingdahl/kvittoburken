@@ -13,17 +13,10 @@ import (
 	"bokforing/companies"
 	"bokforing/files"
 	"bokforing/publicclouds"
-	"bokforing/secrets"
 	"bokforing/siteadmin"
 	"bokforing/storage"
 	"bokforing/telemetry"
 	"bokforing/users"
-)
-
-const (
-	EnvPublicCloud           = "PUBLIC_CLOUD"
-	EnvPort                  = "PORT"
-	EnvOIDCProvidersConfig   = "OIDC_PROVIDERS_CONFIG"
 )
 
 func main() {
@@ -41,7 +34,7 @@ func main() {
 
 		targetCloud := publicCloud
 		if targetCloud == "" {
-			targetCloud = os.Getenv(EnvPublicCloud)
+			targetCloud = common.Config().GetPublicCloud()
 		}
 
 		if err := publicclouds.RunBootstrap(targetCloud); err != nil {
@@ -62,7 +55,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	cloudBackend := os.Getenv(EnvPublicCloud)
+	cloudBackend := common.Config().GetPublicCloud()
 	if err := publicclouds.InitBackend(cloudBackend); err != nil {
 		slog.Error("Cloud Backend initialization failed", "error", err)
 		os.Exit(1)
@@ -74,10 +67,7 @@ func main() {
 	banking.Init()
 	siteadmin.Init()
 
-	port := os.Getenv(EnvPort)
-	if port == "" {
-		port = "80"
-	}
+	port := common.Config().GetPort()
 
 	// Initialize Multi-Provider OIDC Registry from OIDC_PROVIDERS_CONFIG JSON or oidc-config.json file
 	ctx := context.Background()
@@ -85,7 +75,7 @@ func main() {
 	var oidcRegistry *users.OIDCRegistry
 	if oidcConfigJSON != "" {
 		var err error
-		oidcRegistry, err = users.InitOIDCRegistry(ctx, oidcConfigJSON, secrets.GetSecret)
+		oidcRegistry, err = users.InitOIDCRegistry(ctx, oidcConfigJSON)
 		if err != nil {
 			slog.Error("Failed to initialize OIDC Registry", "error", err)
 		}
@@ -114,8 +104,8 @@ func main() {
 }
 
 func loadOIDCConfigJSON() string {
-	if config := os.Getenv(EnvOIDCProvidersConfig); config != "" {
-		slog.Info("Loaded OIDC configuration from environment variable " + EnvOIDCProvidersConfig)
+	if config := common.Config().GetOIDCProvidersConfig(); config != "" {
+		slog.Info("Loaded OIDC configuration from environment variable " + common.EnvOIDCProvidersConfig)
 		return config
 	}
 

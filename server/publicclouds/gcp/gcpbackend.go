@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	"bokforing/secrets"
 	"bokforing/storage"
 
 	gcs "cloud.google.com/go/storage"
@@ -19,7 +18,6 @@ func Init() error {
 	}
 
 	storage.SetStorageConstructor(NewGoogleStorageClient)
-	secrets.SetHandler(GetSecret)
 
 	return verifyStorage()
 }

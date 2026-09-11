@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 )
@@ -81,10 +80,10 @@ func SetStorageConstructor(c func() (StorageClient, error)) {
 	constructor = c
 }
 
-const EnvS3AppDataName = "S3_APPDATA_NAME"
+const EnvS3AppDataName = common.EnvS3AppDataName
 
 func DetermineBucketName() string {
-	return os.Getenv(EnvS3AppDataName)
+	return common.Config().GetS3AppDataBucket()
 }
 
 func Init() error {

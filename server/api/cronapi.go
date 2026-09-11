@@ -5,18 +5,16 @@ import (
 	"crypto/subtle"
 	"log/slog"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 
 	"bokforing/common"
 	"bokforing/companies"
-	"bokforing/secrets"
 	"bokforing/users"
 )
 
 const (
-	EnvCronSecret = "CRON_SECRET"
+	EnvCronSecret = common.EnvCronSecret
 )
 
 var (
@@ -38,13 +36,7 @@ func getCronSecret(ctx context.Context) string {
 		return cronSecret
 	}
 
-	if val := os.Getenv(EnvCronSecret); val != "" {
-		cronSecret = val
-		return cronSecret
-	}
-
-	val, err := secrets.GetSecret(ctx, EnvCronSecret)
-	if err == nil && val != "" {
+	if val := common.Config().GetCronSecret(); val != "" {
 		cronSecret = val
 		return cronSecret
 	}

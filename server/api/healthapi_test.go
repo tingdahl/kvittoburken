@@ -1,15 +1,12 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"bokforing/common"
-	"bokforing/secrets"
 	"bokforing/storage"
 )
 
@@ -146,31 +143,24 @@ func TestHandleHealth_UnhealthyStorage(t *testing.T) {
 	}
 }
 
-func TestHandleHealth_VaultSecretManager(t *testing.T) {
+func TestHandleHealth_EnvironmentKey(t *testing.T) {
 	mockStore := newMockStorageClient()
 	setupAPIEnv(mockStore)
 
 	mux := http.NewServeMux()
 	HandleHealthRoutes(mux)
 
+	envKey := "env-stored-health-key-456"
+	t.Setenv(SecretHealthCheckAPIKey, envKey)
 	SetHealthCheckAPIKeyForTest("")
 	defer SetHealthCheckAPIKeyForTest("")
 
-	vaultKey := "vault-stored-health-key-456"
-	secrets.SetHandler(func(ctx context.Context, key string) (string, error) {
-		if key == SecretHealthCheckAPIKey {
-			return vaultKey, nil
-		}
-		return "", errors.New("secret not found")
-	})
-	defer secrets.SetHandler(nil)
-
 	req := httptest.NewRequest("GET", "/api/v1/health", nil)
-	req.Header.Set("X-API-Key", vaultKey)
+	req.Header.Set("X-API-Key", envKey)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
-		t.Fatalf("Expected 200 OK with key loaded from Vault/Secret Manager, got %d: %s", w.Code, w.Body.String())
+		t.Fatalf("Expected 200 OK with key loaded from environment / Config, got %d: %s", w.Code, w.Body.String())
 	}
 }

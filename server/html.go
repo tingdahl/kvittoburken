@@ -440,10 +440,7 @@ func isAllowedOrigin(origin string, reqHost string) (allowed bool, allowCredenti
 	if origin == "" {
 		return false, false
 	}
-	allowedEnv := os.Getenv("CORS_ALLOWED_ORIGINS")
-	if allowedEnv == "" {
-		allowedEnv = os.Getenv("ALLOWED_ORIGIN")
-	}
+	allowedEnv := common.Config().GetCORSAllowedOrigins()
 	if allowedEnv != "" {
 		for _, o := range strings.Split(allowedEnv, ",") {
 			trimmed := strings.TrimSpace(o)
@@ -456,7 +453,7 @@ func isAllowedOrigin(origin string, reqHost string) (allowed bool, allowCredenti
 		}
 	}
 
-	if appDomain := os.Getenv("APP_DOMAIN"); appDomain != "" {
+	if appDomain := common.Config().GetAppDomain(); appDomain != "" {
 		if origin == "https://"+appDomain || origin == "http://"+appDomain {
 			return true, true
 		}
@@ -578,10 +575,7 @@ func buildCSP(scriptSources ...string) string {
 	connectSrc := "'self' https://accounts.google.com https://oauth2.googleapis.com https://login.microsoftonline.com https://*.scw.cloud https://*.storage.googleapis.com https://*.s3.nl-ams.scw.cloud"
 	workerSrc := "'self' blob:"
 
-	assetsBase := os.Getenv("ASSETS_URL")
-	if assetsBase == "" {
-		assetsBase = os.Getenv("ASSETS_BASE_URL")
-	}
+	assetsBase := common.Config().GetAssetsURL()
 	if assetsBase != "" {
 		scriptSrc += " " + assetsBase
 		styleSrc += " " + assetsBase
@@ -591,7 +585,7 @@ func buildCSP(scriptSources ...string) string {
 		workerSrc += " " + assetsBase
 	}
 
-	if apiBase := os.Getenv("API_BASE_URL"); apiBase != "" {
+	if apiBase := common.Config().GetAPIBaseURL(); apiBase != "" {
 		connectSrc += " " + apiBase
 	}
 

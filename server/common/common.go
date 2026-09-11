@@ -3,16 +3,13 @@ package common
 import (
 	"fmt"
 	"log/slog"
-	"os"
 	"time"
 )
 
 const (
-	envEnvironment     = "ENVIRONMENT"
 	envDev             = "dev"
 	envProd            = "prod"
 	envStage           = "stage"
-	envDefaultTimezone = "DEFAULT_TIMEZONE"
 
 	HealthStatusOK  = "OK"
 	HealthStatusNOK = "NOK"
@@ -35,23 +32,14 @@ var (
 )
 
 func Init() error {
-	Environment = os.Getenv(envEnvironment)
+	Environment = Config().GetEnvironment()
 
-	if Environment == "" {
-		Environment = envDev
-		slog.Warn("ENVIRONMENT not set, defaulting to dev")
+	if err := Config().ValidateEnvironment(); err != nil {
+		slog.Error(err.Error())
+		return err
 	}
 
-	if Environment != envDev && Environment != envProd && Environment != envStage {
-		var errMsg = fmt.Sprintf("Invalid ENVIRONMENT specified: %s", Environment)
-		slog.Error(errMsg)
-		return fmt.Errorf("%s", errMsg)
-	}
-
-	tzName := os.Getenv(envDefaultTimezone)
-	if tzName == "" {
-		tzName = "Europe/Stockholm"
-	}
+	tzName := Config().GetDefaultTimezone()
 	loc, err := time.LoadLocation(tzName)
 	if err != nil {
 		slog.Warn("Failed to load timezone, fallback to UTC", "tz", tzName, "error", err)

@@ -49,6 +49,9 @@ func RunBootstrap(name string) error {
 	if !ok {
 		return fmt.Errorf("backend provider %q is not compiled into this binary (available in this build: %v)", name, AvailableProviders())
 	}
+	if p.RunBootstrap == nil {
+		return fmt.Errorf("backend provider %q does not provide a bootstrap routine", name)
+	}
 	p.RunBootstrap()
 	return nil
 }

@@ -3,10 +3,11 @@ package telemetry
 import (
 	"net"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"time"
+
+	"bokforing/common"
 
 	"golang.org/x/time/rate"
 )
@@ -75,7 +76,7 @@ func IsTrustedProxy(remoteIP string) bool {
 	}
 
 	// Check TRUSTED_PROXIES env var if configured
-	if trustedEnv := os.Getenv("TRUSTED_PROXIES"); trustedEnv != "" {
+	if trustedEnv := common.Config().GetTrustedProxies(); trustedEnv != "" {
 		for _, entry := range strings.Split(trustedEnv, ",") {
 			entry = strings.TrimSpace(entry)
 			if entry == "" {

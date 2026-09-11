@@ -1,6 +1,6 @@
 import { User } from "oidc-client-ts";
 import { CompanyManager } from "../features/company/company_manager.js";
-import { PanelHandler, PageManager } from "./pagemanager.js";
+import { PanelHandler, PageManager } from "@tingdahl/tsutils/ui";
 import { AuthManager, roleToString, Role } from "./auth.js";
 import { HTTP_EVENT_CLICK } from "./common.js";
 

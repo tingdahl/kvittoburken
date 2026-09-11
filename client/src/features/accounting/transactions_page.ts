@@ -1,5 +1,5 @@
 import { accounting, files } from "../../proto/compiled_proto.js";
-import { PanelHandler, PageManager } from "../../core/pagemanager.js";
+import { PanelHandler, PageManager } from "@tingdahl/tsutils/ui";
 import { dateStringFromDateNumber, getYearFromDateNumber, getCurrencyString, showConfirmationDialog, escapeHtml } from "../../core/utils.js";
 import { AccountingManager } from "./accounting_manager.js";
 import { I18n } from "../../core/i18n.js";

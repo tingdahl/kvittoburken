@@ -1,4 +1,4 @@
-import { PanelHandler, PageManager } from "../../core/pagemanager.js";
+import { PanelHandler, PageManager } from "@tingdahl/tsutils/ui";
 import { I18n } from "../../core/i18n.js";
 import { FilesManager } from "./files_manager.js";
 import { BankingManager } from "../banking/banking_manager.js";

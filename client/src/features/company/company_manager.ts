@@ -16,7 +16,7 @@ import {
 import { AccountingManager } from "../accounting/accounting_manager.js";
 import { FilesManager } from "../files/files_manager.js";
 import { BankingManager } from "../banking/banking_manager.js";
-import { unzipEntries } from "../../core/zip.js";
+import { unzipEntries } from "@tingdahl/tsutils/zip";
 import { uploadToSignedUrl } from "../../core/utils.js";
 
 const LAST_COMPANY_ID_KEY = 'kvittoburken_last_company_id';

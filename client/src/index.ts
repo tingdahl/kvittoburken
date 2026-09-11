@@ -1,15 +1,16 @@
 import { UserManager, User } from "oidc-client-ts";
 import { I18n } from "./core/i18n.js";
 import { MenuManager } from "./core/menu.js";
-import { PageManager, PanelHandler } from "./core/pagemanager.js";
+import { PageManager, PanelHandler } from "@tingdahl/tsutils/ui";
 import { HeaderHandler } from "./core/header.js";
 import { AuthManager } from "./core/auth.js";
 import { CompanyManager } from "./features/company/company_manager.js";
 import { CacheSync, CACHE_DOMAIN_COMPANIES, CACHE_DOMAIN_USERS } from "./core/cache_sync.js";
-import { setupProtoLogging } from "./proto/proto_logger.js";
+import * as proto from "./proto/compiled_proto.js";
+import { setupProtoLogging } from "@tingdahl/tsutils/proto";
 
 // Initialize protobuf debug logging
-setupProtoLogging();
+setupProtoLogging(proto);
 
 const signInPanelId: string = 'sign-in-panel';
 

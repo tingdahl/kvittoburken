@@ -1,4 +1,4 @@
-import { PanelHandler } from "../../../core/pagemanager.js";
+import { PanelHandler } from "@tingdahl/tsutils/ui";
 import { I18n } from "../../../core/i18n.js";
 import { AccountingManager } from "../accounting_manager.js";
 import { AccountingCalculator, BalanceSheetReport, AccountClassReport, AccountGroupReport } from "./accounting_calculator.js";

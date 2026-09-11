@@ -1,4 +1,4 @@
-import { PanelHandler } from "../../core/pagemanager.js";
+import { PanelHandler } from "@tingdahl/tsutils/ui";
 import { BankingManager } from "./banking_manager.js";
 import { AccountingManager } from "../accounting/accounting_manager.js";
 import { CompanyManager } from "../company/company_manager.js";

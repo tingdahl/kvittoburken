@@ -1,4 +1,4 @@
-import { PanelHandler, PageManager } from "../../core/pagemanager.js";
+import { PanelHandler, PageManager } from "@tingdahl/tsutils/ui";
 import { companies } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
 import { CompanyManager, isCompanyDeleted } from "./company_manager.js";

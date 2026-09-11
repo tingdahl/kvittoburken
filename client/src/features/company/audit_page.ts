@@ -1,4 +1,4 @@
-import { PanelHandler } from "../../core/pagemanager.js";
+import { PanelHandler } from "@tingdahl/tsutils/ui";
 import { I18n } from "../../core/i18n.js";
 import { CompanyManager, AuditEntry } from "./company_manager.js";
 import { HTTP_EVENT_CLICK, CLASS_ACTIVE } from "../../core/common.js";

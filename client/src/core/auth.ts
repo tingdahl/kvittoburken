@@ -1,5 +1,5 @@
 import { User, UserManager, WebStorageStateStore } from "oidc-client-ts";
-import { PanelHandler } from "./pagemanager.js";
+import { PanelHandler } from "@tingdahl/tsutils/ui";
 import { users } from "../proto/compiled_proto.js";
 import { I18n } from "./i18n.js";
 import {

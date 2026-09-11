@@ -1,7 +1,7 @@
 import { files } from "../../proto/compiled_proto.js";
 import { getYearFromDateNumber } from "../../core/utils.js";
 import { I18n } from "../../core/i18n.js";
-import { ZipWriter } from "../../core/zip.js";
+import { ZipWriter } from "@tingdahl/tsutils/zip";
 import type { AccountingManager } from "./accounting_manager.js";
 
 const MAX_VOLUME_BYTES = 500 * 1024 * 1024; // 500 MB threshold

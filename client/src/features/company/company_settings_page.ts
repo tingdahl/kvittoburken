@@ -1,4 +1,4 @@
-import { PanelHandler } from "../../core/pagemanager.js";
+import { PanelHandler } from "@tingdahl/tsutils/ui";
 import { I18n } from "../../core/i18n.js";
 import { CompanyManager } from "./company_manager.js";
 import { showConfirmationDialog, dateStringFromDateNumber, runWithBusy } from "../../core/utils.js";

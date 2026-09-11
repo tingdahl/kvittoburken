@@ -24,3 +24,7 @@ server/coverage.out
 sa-key.json
 oidc-config.json
 server/oidc-config.json
+
+# Common agent things
+.agents
+AGENTS.md

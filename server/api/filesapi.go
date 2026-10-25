@@ -9,13 +9,14 @@ import (
 
 	"bokforing/common"
 	"bokforing/files"
-	"bokforing/storage"
+	"github.com/tingdahl/goutils/httputil"
+	"github.com/tingdahl/goutils/storage"
 
 	"google.golang.org/protobuf/proto"
 )
 
 func HandleFilesRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler) {
-	// files.pb.br (file catalog with inlined thumbnails)
+	// files.v1.pb.zst (file catalog with inlined thumbnails)
 	mux.Handle("GET /api/v1/companies/{compid}/files", middleware(http.HandlerFunc(handleGetFilesCatalog)))
 
 	// Request upload pre-signed URL + register file metadata
@@ -29,6 +30,11 @@ func HandleFilesRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Ha
 
 	// Delete file
 	mux.Handle("DELETE /api/v1/companies/{compid}/files/{fileid}", middleware(http.HandlerFunc(handleDeleteFile)))
+}
+
+// getFileIDFromRequest extracts the file ID from the route path parameter.
+func getFileIDFromRequest(r *http.Request) (int32, error) {
+	return httputil.GetInt32Param(r, fileIdRouteParam)
 }
 
 func createFilesClientHelper(ctx context.Context, compid string, w http.ResponseWriter) *files.FilesClient {
@@ -65,9 +71,9 @@ func handleGetFilesCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	objectName := files.CompanyFilesCatalogObjectName(compid)
-	rev, _ := storageClient.GetCurrentRevision(ctx, storage.BucketName, objectName)
+	rev, _ := storageClient.GetCurrentRevision(ctx, objectName)
 	if rev == "" {
-		// files.pb.br does not exist yet (e.g. existing company); initialize empty catalog in storage
+		// files.v1.pb.zst does not exist yet (e.g. existing company); initialize empty catalog in storage
 		filesClient, err := files.CreateFilesClient(ctx, compid)
 		if err == nil {
 			_ = filesClient.Update(ctx, func(msg proto.Message) error {
@@ -76,7 +82,7 @@ func handleGetFilesCatalog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	WriteSignedUrlResponse(w, r, objectName, DefaultSignedUrlValiditySeconds)
+	_ = httputil.ServeSignedURL(w, r, nil, objectName, httputil.DefaultSignedURLValiditySeconds)
 }
 
 // MaxFileUploadSizeBytes is the maximum permitted file upload size (50 MB).
@@ -126,7 +132,7 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -181,7 +187,7 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 5-minute pre-signed upload URL
-	uploadUrl, err := storageClient.GetUploadLink(ctx, storage.BucketName, rawObjectName, 300, contentType)
+	uploadUrl, err := storageClient.GetUploadLink(ctx, rawObjectName, 300, contentType)
 	if err != nil {
 		slog.Error("Failed to generate upload link", "error", err, "object", rawObjectName)
 		http.Error(w, "Failed to generate upload link", http.StatusInternalServerError)
@@ -210,12 +216,13 @@ func handleUpdateFileReference(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	fileId, ok := GetFileID(w, r)
-	if !ok {
+	fileId, err := getFileIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid file ID", http.StatusBadRequest)
 		return
 	}
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -254,12 +261,13 @@ func handleGetFileDownloadLink(w http.ResponseWriter, r *http.Request) {
 	if !permitted {
 		return
 	}
-	fileId, ok := GetFileID(w, r)
-	if !ok {
+	fileId, err := getFileIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid file ID", http.StatusBadRequest)
 		return
 	}
 
-	WriteSignedUrlResponse(w, r, files.CompanyFileRawObjectName(compid, fileId), DefaultSignedUrlValiditySeconds)
+	_ = httputil.ServeSignedURL(w, r, nil, files.CompanyFileRawObjectName(compid, fileId), httputil.DefaultSignedURLValiditySeconds)
 }
 
 func handleDeleteFile(w http.ResponseWriter, r *http.Request) {
@@ -268,8 +276,9 @@ func handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	fileId, ok := GetFileID(w, r)
-	if !ok {
+	fileId, err := getFileIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid file ID", http.StatusBadRequest)
 		return
 	}
 
@@ -278,7 +287,7 @@ func handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, err := filesClient.RemoveFile(ctx, fileId)
+	_, err = filesClient.RemoveFile(ctx, fileId)
 	if err != nil {
 		if err == files.ErrFileNotFound {
 			http.Error(w, common.FileNotFoundError, http.StatusNotFound)
@@ -292,7 +301,7 @@ func handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 	storageClient, err := createStorageClientHelper(w)
 	if err == nil {
 		rawObjectName := files.CompanyFileRawObjectName(compid, fileId)
-		_ = storageClient.DeleteObject(ctx, storage.BucketName, rawObjectName)
+		_ = storageClient.DeleteObject(ctx, rawObjectName)
 	}
 
 	w.WriteHeader(http.StatusOK)

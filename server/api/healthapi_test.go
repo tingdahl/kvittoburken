@@ -7,7 +7,9 @@ import (
 	"testing"
 
 	"bokforing/common"
-	"bokforing/storage"
+
+	"github.com/tingdahl/goutils/storage"
+	"github.com/tingdahl/goutils/version"
 )
 
 func TestHandleHealth_APIKeyAuthentication(t *testing.T) {
@@ -18,8 +20,7 @@ func TestHandleHealth_APIKeyAuthentication(t *testing.T) {
 	HandleHealthRoutes(mux)
 
 	apiKey := "test-healthcheck-api-key-999"
-	SetHealthCheckAPIKeyForTest(apiKey)
-	defer SetHealthCheckAPIKeyForTest("")
+	t.Setenv(common.EnvHealthCheckAPIKey, apiKey)
 
 	// 1. Unauthenticated request without auth header should return 401
 	reqNoAuth := httptest.NewRequest("GET", "/api/v1/health", nil)
@@ -57,7 +58,7 @@ func TestHandleHealth_APIKeyAuthentication(t *testing.T) {
 	}
 
 	// 5. When API key is not configured on server, request should fail-closed (401)
-	SetHealthCheckAPIKeyForTest("")
+	t.Setenv(common.EnvHealthCheckAPIKey, "")
 	reqNoServerKey := httptest.NewRequest("GET", "/api/v1/health", nil)
 	reqNoServerKey.Header.Set("X-API-Key", apiKey)
 	wNoServerKey := httptest.NewRecorder()
@@ -75,8 +76,7 @@ func TestHandleHealth_Success(t *testing.T) {
 	HandleHealthRoutes(mux)
 
 	apiKey := "secret-monitor-key"
-	SetHealthCheckAPIKeyForTest(apiKey)
-	defer SetHealthCheckAPIKeyForTest("")
+	t.Setenv(common.EnvHealthCheckAPIKey, apiKey)
 
 	req := httptest.NewRequest("GET", "/api/v1/health", nil)
 	req.Header.Set("X-API-Key", apiKey)
@@ -100,8 +100,8 @@ func TestHandleHealth_Success(t *testing.T) {
 		t.Errorf("Expected status %q, got %q", common.HealthStatusOK, resp.Status)
 	}
 
-	if resp.Version != common.GetGitCommit() {
-		t.Errorf("Expected version %q, got %q", common.GetGitCommit(), resp.Version)
+	if resp.Version != version.GetGitCommit() {
+		t.Errorf("Expected version %q, got %q", version.GetGitCommit(), resp.Version)
 	}
 
 	if resp.Error != "" {
@@ -114,8 +114,7 @@ func TestHandleHealth_UnhealthyStorage(t *testing.T) {
 	HandleHealthRoutes(mux)
 
 	apiKey := "secret-monitor-key"
-	SetHealthCheckAPIKeyForTest(apiKey)
-	defer SetHealthCheckAPIKeyForTest("")
+	t.Setenv(common.EnvHealthCheckAPIKey, apiKey)
 
 	// Reset storage constructor to simulate uninitialized storage
 	storage.SetStorageConstructor(nil)
@@ -151,9 +150,7 @@ func TestHandleHealth_EnvironmentKey(t *testing.T) {
 	HandleHealthRoutes(mux)
 
 	envKey := "env-stored-health-key-456"
-	t.Setenv(SecretHealthCheckAPIKey, envKey)
-	SetHealthCheckAPIKeyForTest("")
-	defer SetHealthCheckAPIKeyForTest("")
+	t.Setenv(common.EnvHealthCheckAPIKey, envKey)
 
 	req := httptest.NewRequest("GET", "/api/v1/health", nil)
 	req.Header.Set("X-API-Key", envKey)

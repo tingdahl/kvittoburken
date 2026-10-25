@@ -30,8 +30,8 @@ if (typeof (Uint8Array.prototype as any).toHex === 'undefined') {
 
 // Polyfill Promise.try for pdfjs-dist v6.3+ (TC39 stage 4)
 if (typeof (Promise as any).try === 'undefined') {
-    (Promise as any).try = function <T>(fn: () => T | PromiseLike<T>): Promise<T> {
-        return new Promise<T>((resolve) => resolve(fn()));
+    (Promise as any).try = function <T>(fn: (...args: any[]) => T | PromiseLike<T>, ...args: any[]): Promise<T> {
+        return new Promise<T>((resolve) => resolve(fn(...args)));
     };
 }
 

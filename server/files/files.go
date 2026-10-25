@@ -14,9 +14,9 @@ import (
 	"bokforing/accounting"
 	"bokforing/audit"
 	"bokforing/common"
-	"bokforing/docstore"
 	"bokforing/i18n"
-	"bokforing/storage"
+	"github.com/tingdahl/goutils/storage"
+	"github.com/tingdahl/goutils/storage/docstore"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -52,7 +52,7 @@ const SchemaMinor int32 = 0
 
 func FilesCatalogObjectName(prefix string) string {
 	cleanPrefix := strings.Trim(prefix, "/")
-	return fmt.Sprintf("%s/files.v1.pb.br", cleanPrefix)
+	return fmt.Sprintf("%s/files.v1.pb.zst", cleanPrefix)
 }
 
 func CompanyFilesCatalogObjectName(companyId string) string {
@@ -109,6 +109,10 @@ func (f *FilesClient) StampVersion(msg proto.Message, schemaMinor int32, commit 
 	doc.LastModifiedByCommit = commit
 }
 
+func (f *FilesClient) GetDocument() *docstore.Document {
+	return &f.Document
+}
+
 // CreateFilesClientForPrefix initializes the Files document for an arbitrary storage prefix directory.
 func CreateFilesClientForPrefix(ctx context.Context, prefix string) (*FilesClient, error) {
 	var fc FilesClient
@@ -119,7 +123,6 @@ func CreateFilesClientForPrefix(ctx context.Context, prefix string) (*FilesClien
 	}
 	cleanPrefix := strings.Trim(prefix, "/")
 	fc.Storage = client
-	fc.BucketName = storage.BucketName
 	fc.ObjectName = FilesCatalogObjectName(cleanPrefix)
 	fc.Client = &fc
 	fc.SupportedSchemaMinor = SchemaMinor
@@ -148,14 +151,14 @@ func GetFilesClient(ctx context.Context, companyId string) (*FilesClient, error)
 // WriteFileContent writes raw byte content for a file_id to the storage bucket.
 func (f *FilesClient) WriteFileContent(ctx context.Context, fileId int32, data []byte) error {
 	rawObj := FileRawObjectName(f.prefix, fileId)
-	_, err := f.Storage.WriteObject(ctx, f.BucketName, rawObj, data)
+	_, err := f.Storage.WriteObject(ctx, rawObj, data)
 	return err
 }
 
 // ReadFileContent reads raw byte content for a file_id from the storage bucket.
 func (f *FilesClient) ReadFileContent(ctx context.Context, fileId int32) ([]byte, error) {
 	rawObj := FileRawObjectName(f.prefix, fileId)
-	data, _, err := f.Storage.ReadRawObject(ctx, f.BucketName, rawObj)
+	data, _, err := f.Storage.ReadRawObject(ctx, rawObj)
 	return data, err
 }
 
@@ -355,7 +358,7 @@ func (f *FilesClient) RunMaintenance(ctx context.Context, minAge time.Duration) 
 	}
 
 	prefix := FilesPrefix(f.prefix)
-	storageObjects, err := f.Storage.ListObjects(ctx, f.BucketName, prefix)
+	storageObjects, err := f.Storage.ListObjects(ctx, prefix)
 	if err != nil {
 		return 0, fmt.Errorf("failed to list storage objects for maintenance: %w", err)
 	}
@@ -380,7 +383,7 @@ func (f *FilesClient) RunMaintenance(ctx context.Context, minAge time.Duration) 
 				continue
 			}
 
-			if err := f.Storage.DeleteObject(ctx, f.BucketName, obj.Key); err == nil {
+			if err := f.Storage.DeleteObject(ctx, obj.Key); err == nil {
 				deletedCount++
 				slog.Info("Maintenance: deleted orphan raw storage object (>48h old)", "key", obj.Key, "prefix", f.prefix)
 			}

@@ -15,9 +15,9 @@ import (
 	"bokforing/accounting"
 	"bokforing/audit"
 	"bokforing/common"
-	"bokforing/docstore"
 	"bokforing/i18n"
-	"bokforing/storage"
+	"github.com/tingdahl/goutils/storage"
+	"github.com/tingdahl/goutils/storage/docstore"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -54,7 +54,7 @@ func init() {
 const SchemaMinor int32 = 0
 
 func BankingCatalogObjectName(companyId string) string {
-	return fmt.Sprintf("%s/banking.v1.pb.br", common.CompanyPathPrefix(companyId))
+	return fmt.Sprintf("%s/banking.v1.pb.zst", common.CompanyPathPrefix(companyId))
 }
 
 // CalculateImportHash generates a deterministic SHA-256 hash for a bank transaction record.
@@ -99,6 +99,10 @@ func (b *BankingClient) StampVersion(msg proto.Message, schemaMinor int32, commi
 	doc.LastModifiedByCommit = commit
 }
 
+func (b *BankingClient) GetDocument() *docstore.Document {
+	return &b.Document
+}
+
 // CreateBankingClient initializes the Banking document for a given company ID.
 func CreateBankingClient(ctx context.Context, companyId string) (*BankingClient, error) {
 	var bc BankingClient
@@ -108,7 +112,6 @@ func CreateBankingClient(ctx context.Context, companyId string) (*BankingClient,
 		return nil, err
 	}
 	bc.Storage = client
-	bc.BucketName = storage.BucketName
 	bc.ObjectName = BankingCatalogObjectName(companyId)
 	bc.Client = &bc
 	bc.SupportedSchemaMinor = SchemaMinor

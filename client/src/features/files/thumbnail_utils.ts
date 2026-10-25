@@ -2,6 +2,8 @@
  * Client-side thumbnail generation utilities using Canvas, PDF.js, and OpenXML extraction.
  */
 
+import { unzipEntries } from "@tingdahl/tsutils/zip";
+
 // Polyfills for browser engines or runtime environments missing newer standard APIs
 if (typeof (Map.prototype as any).getOrInsertComputed === 'undefined') {
     (Map.prototype as any).getOrInsertComputed = function (key: any, callbackFn: (key: any) => any) {
@@ -26,6 +28,11 @@ if (typeof (Uint8Array.prototype as any).toHex === 'undefined') {
     (Uint8Array.prototype as any).toHex = function () {
         const u8 = this as unknown as Uint8Array;
         return Array.from(u8).map((b: number) => Number(b).toString(16).padStart(2, '0')).join('');
+    };
+}
+if (typeof (Promise as any).try === 'undefined') {
+    (Promise as any).try = function (fn: (...args: any[]) => any, ...args: any[]) {
+        return new Promise((resolve) => resolve(fn(...args)));
     };
 }
 
@@ -187,62 +194,34 @@ export async function generatePdfThumbnail(file: Blob, maxDimension: number = 12
 export async function generateDocxThumbnail(file: Blob, maxDimension: number = 128): Promise<Uint8Array | null> {
     try {
         const arrayBuffer = await file.arrayBuffer();
-        const view = new DataView(arrayBuffer);
-        const bytes = new Uint8Array(arrayBuffer);
-        const len = bytes.length;
+        const entries = await unzipEntries(new Uint8Array(arrayBuffer));
 
-        // Search for local file headers in zip: magic 0x04034b50 (PK\x03\x04)
-        let offset = 0;
-        while (offset + 30 < len) {
-            if (view.getUint32(offset, true) !== 0x04034b50) {
-                // Not a local header signature, step forward
-                offset++;
-                continue;
+        let targetData: Uint8Array | null = null;
+        let mimeType = 'image/jpeg';
+
+        // 1. Check for dedicated thumbnail
+        for (const [name, data] of entries.entries()) {
+            if (name.startsWith('docProps/thumbnail.') && (name.endsWith('.jpeg') || name.endsWith('.jpg') || name.endsWith('.png'))) {
+                targetData = data;
+                mimeType = name.endsWith('.png') ? 'image/png' : 'image/jpeg';
+                break;
             }
+        }
 
-            const method = view.getUint16(offset + 8, true);
-            const compressedSize = view.getUint32(offset + 18, true);
-            const fileNameLen = view.getUint16(offset + 26, true);
-            const extraFieldLen = view.getUint16(offset + 28, true);
-
-            const fileNameStart = offset + 30;
-            const dataStart = fileNameStart + fileNameLen + extraFieldLen;
-
-            if (fileNameStart + fileNameLen > len) break;
-
-            const fileNameBytes = bytes.slice(fileNameStart, fileNameStart + fileNameLen);
-            const fileName = String.fromCharCode(...fileNameBytes);
-
-            const isThumbnail = fileName.startsWith('docProps/thumbnail.') ||
-                fileName.startsWith('word/media/image1.');
-
-            if (isThumbnail && (fileName.endsWith('.jpeg') || fileName.endsWith('.jpg') || fileName.endsWith('.png'))) {
-                const compressedData = bytes.slice(dataStart, dataStart + compressedSize);
-                let rawImageData: Uint8Array | null = null;
-
-                if (method === 0) {
-                    // Stored (no compression)
-                    rawImageData = compressedData;
-                } else if (method === 8 && typeof DecompressionStream !== 'undefined') {
-                    // Deflate compression
-                    const ds = new DecompressionStream('deflate-raw');
-                    const writer = ds.writable.getWriter();
-                    writer.write(compressedData);
-                    writer.close();
-                    const decompressedBuffer = await new Response(ds.readable).arrayBuffer();
-                    rawImageData = new Uint8Array(decompressedBuffer);
-                }
-
-                if (rawImageData && rawImageData.length > 0) {
-                    const mimeType = fileName.endsWith('.png') ? 'image/png' : 'image/jpeg';
-                    const imgBlob = new Blob([rawImageData as BlobPart], { type: mimeType });
-                    const thumb = await generateImageThumbnail(imgBlob, maxDimension);
-                    if (thumb) return thumb;
+        // 2. Fallback to first embedded media image
+        if (!targetData) {
+            for (const [name, data] of entries.entries()) {
+                if (name.startsWith('word/media/image1.') && (name.endsWith('.jpeg') || name.endsWith('.jpg') || name.endsWith('.png'))) {
+                    targetData = data;
+                    mimeType = name.endsWith('.png') ? 'image/png' : 'image/jpeg';
+                    break;
                 }
             }
+        }
 
-            // Move to next entry
-            offset = dataStart + compressedSize;
+        if (targetData && targetData.length > 0) {
+            const imgBlob = new Blob([targetData as BlobPart], { type: mimeType });
+            return await generateImageThumbnail(imgBlob, maxDimension);
         }
 
         return null;
@@ -251,6 +230,7 @@ export async function generateDocxThumbnail(file: Blob, maxDimension: number = 1
         return null;
     }
 }
+
 
 /**
  * Main dispatcher to generate a micro-thumbnail for various document and image formats.

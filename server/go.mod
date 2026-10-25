@@ -9,6 +9,7 @@ require (
 	github.com/molecule-man/go-brrr v1.1.1
 	golang.org/x/oauth2 v0.37.0
 	google.golang.org/api v0.299.0
+	github.com/tingdahl/goutils v0.0.0-20261013192402-125da229cb3a
 )
 
 require (

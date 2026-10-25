@@ -18,6 +18,8 @@ import (
 	"bokforing/files"
 	"bokforing/users"
 
+	"github.com/tingdahl/goutils/httputil"
+
 	"google.golang.org/protobuf/proto"
 )
 
@@ -56,6 +58,11 @@ func HandleCompanyRoutes(mux *http.ServeMux, middleware func(http.Handler) http.
 	mux.Handle("POST /api/v1/companies/import", middleware(http.HandlerFunc(h.handleImportCompany)))
 }
 
+// getCompanyIDFromRequest extracts the company ID from the route path parameter.
+func getCompanyIDFromRequest(r *http.Request) (int64, error) {
+	return httputil.GetInt64Param(r, compIdRouteParam)
+}
+
 // validateCompanyName checks common name constraints and writes a validation error if invalid.
 // Returns true if validation passed, false if an error was written to the response.
 func validateCompanyName(w http.ResponseWriter, name string) bool {
@@ -89,7 +96,7 @@ func (h *Handler) executeCompanyCreation(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -193,18 +200,18 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, compidStr, ok := GetCompanyID(w, r)
-	if !ok {
+	id, err := getCompanyIDFromRequest(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	_ = compidStr
 
 	if !user.MayWriteCompany(id) {
 		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return
 	}
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -261,8 +268,9 @@ func (h *Handler) handleDeleteCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, _, ok := GetCompanyID(w, r)
-	if !ok {
+	id, err := getCompanyIDFromRequest(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -292,8 +300,9 @@ func (h *Handler) handleUndeleteCompany(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	id, _, ok := GetCompanyID(w, r)
-	if !ok {
+	id, err := getCompanyIDFromRequest(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -373,8 +382,9 @@ func (h *Handler) handleGetCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, _, ok := GetCompanyID(w, r)
-	if !ok {
+	id, err := getCompanyIDFromRequest(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -413,8 +423,9 @@ func (h *Handler) handleGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	compIDInt, compid, ok := GetCompanyID(w, r)
-	if !ok {
+	compIDInt, err := getCompanyIDFromRequest(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -433,9 +444,10 @@ func (h *Handler) handleGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	entries, err := audit.GetAuditLogs(ctx, compid, limit)
+	compIDStr := strconv.FormatInt(compIDInt, 10)
+	entries, err := audit.GetAuditLogs(ctx, compIDStr, limit)
 	if err != nil {
-		slog.ErrorContext(ctx, "Failed to get audit logs", "company_id", compid, "error", err)
+		slog.ErrorContext(ctx, "Failed to get audit logs", "company_id", compIDStr, "error", err)
 		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -452,8 +464,9 @@ func (h *Handler) handleExportCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	compIDInt, compid, ok := GetCompanyID(w, r)
-	if !ok {
+	compIDInt, err := getCompanyIDFromRequest(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -468,7 +481,7 @@ func (h *Handler) handleExportCompany(w http.ResponseWriter, r *http.Request) {
 
 	count, err := companies.ExportCompanyZip(ctx, compIDInt, w)
 	if err != nil {
-		slog.ErrorContext(ctx, "Failed to export company zip", "companyId", compid, "error", err)
+		slog.ErrorContext(ctx, "Failed to export company zip", "companyId", compIDInt, "error", err)
 		return
 	}
 

@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Responsive Navigation & Drawer', () => {
     test.beforeEach(async ({ page }) => {
-        // Mock /api/v1/config to ensure client initializes cleanly
-        await page.route('**/api/v1/config', async (route) => {
+        // Mock /auth-config.json to ensure client initializes cleanly
+        await page.route('**/auth-config*.json', async (route) => {
             await route.fulfill({
                 status: 200,
                 contentType: 'application/json',

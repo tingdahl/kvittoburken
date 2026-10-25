@@ -51,7 +51,7 @@ export const API_BASE_URL: string = typeof __API_BASE_URL__ !== 'undefined' ? __
 
 export const API_BASE_PATH = `${API_BASE_URL}/api/v1`;
 export const API_COMPANIES_PATH = `${API_BASE_URL}/api/v1/companies`;
-export const API_CONFIG_PATH = `${API_BASE_URL}/api/v1/config`;
+export const AUTH_CONFIG_PATH = `${ASSETS_BASE_URL}/auth-config.json`;
 export const API_USERS_ME_PATH = `${API_BASE_URL}/api/v1/users/me`;
 export const API_AUTH_TOKEN_PATH = `${API_BASE_URL}/api/v1/auth/token`;
 

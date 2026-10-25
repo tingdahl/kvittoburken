@@ -11,9 +11,9 @@ import (
 
 	"bokforing/audit"
 	"bokforing/common"
-	"bokforing/docstore"
 	"bokforing/files"
-	"bokforing/storage"
+	"github.com/tingdahl/goutils/storage"
+	"github.com/tingdahl/goutils/storage/docstore"
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
@@ -58,6 +58,10 @@ func (s *SiteAdminClient) StampVersion(msg proto.Message, schemaMinor int32, com
 	doc.LastModifiedByCommit = commit
 }
 
+func (s *SiteAdminClient) GetDocument() *docstore.Document {
+	return &s.Document
+}
+
 // Init initializes the global SiteAdminClient.
 func Init() {
 	client, err := storage.NewStorageClient()
@@ -66,18 +70,6 @@ func Init() {
 		return
 	}
 	siteAdmin.Storage = client
-	siteAdmin.BucketName = storage.BucketName
-	siteAdmin.ObjectName = DbObjectName
-	siteAdmin.Client = &siteAdmin
-	siteAdmin.SupportedSchemaMinor = SchemaMinor
-	siteAdmin.ProtoMsg = &siteAdmin.data
-	_ = siteAdmin.UpdateFromStorage()
-}
-
-// SetStorageClientForTest sets the storage client for test environments.
-func SetStorageClientForTest(client storage.StorageClient, bucket string) {
-	siteAdmin.Storage = client
-	siteAdmin.BucketName = bucket
 	siteAdmin.ObjectName = DbObjectName
 	siteAdmin.Client = &siteAdmin
 	siteAdmin.SupportedSchemaMinor = SchemaMinor
@@ -429,7 +421,7 @@ func (s *SiteAdminClient) GetReceiptDownloadLink(ctx context.Context, companyID 
 	}
 
 	rawObjectName := fc.RawObjectName(matchedReceipt.ReceiptFileId)
-	url, err := storageClient.GetObjectLink(ctx, storage.BucketName, rawObjectName, validitySeconds, "")
+	url, err := storageClient.GetObjectLink(ctx, rawObjectName, validitySeconds, "")
 	if err != nil {
 		return "", nil, fmt.Errorf("failed to generate signed download link: %w", err)
 	}

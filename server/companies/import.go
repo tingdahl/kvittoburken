@@ -15,7 +15,7 @@ import (
 	"bokforing/banking"
 	"bokforing/common"
 	"bokforing/files"
-	"bokforing/storage"
+	"github.com/tingdahl/goutils/storage"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -78,38 +78,38 @@ func ImportCompanyData(ctx context.Context, payload ImportCompanyDataPayload) (*
 
 	// Write company.v1.pb
 	companyKey := companyObjectName(newID)
-	if _, err := storageClient.WriteObject(ctx, bucketName, companyKey, updatedCompanyBytes); err != nil {
+	if _, err := storageClient.WriteObject(ctx, companyKey, updatedCompanyBytes); err != nil {
 		return nil, fmt.Errorf("failed to write imported company object: %w", err)
 	}
 
-	// Write accounting.v1.pb.br / .pb if provided
+	// Write accounting.v1.pb.zst / .pb if provided
 	if payload.AccountingData != "" {
 		accBytes, err := base64.StdEncoding.DecodeString(payload.AccountingData)
 		if err == nil && len(accBytes) > 0 {
 			accKey := accounting.AccountingObjectName(newIDStr)
-			if _, err := storageClient.WriteRawObject(ctx, bucketName, accKey, accBytes); err != nil {
+			if _, err := storageClient.WriteRawObject(ctx, accKey, accBytes); err != nil {
 				slog.ErrorContext(ctx, "Failed to write imported accounting object", "error", err, "companyId", newIDStr)
 			}
 		}
 	}
 
-	// Write banking.v1.pb.br / .pb if provided
+	// Write banking.v1.pb.zst / .pb if provided
 	if payload.BankingData != "" {
 		bankingBytes, err := base64.StdEncoding.DecodeString(payload.BankingData)
 		if err == nil && len(bankingBytes) > 0 {
 			bankingKey := banking.BankingCatalogObjectName(newIDStr)
-			if _, err := storageClient.WriteRawObject(ctx, bucketName, bankingKey, bankingBytes); err != nil {
+			if _, err := storageClient.WriteRawObject(ctx, bankingKey, bankingBytes); err != nil {
 				slog.ErrorContext(ctx, "Failed to write imported banking object", "error", err, "companyId", newIDStr)
 			}
 		}
 	}
 
-	// Write files.v1.pb.br / .pb if provided
+	// Write files.v1.pb.zst / .pb if provided
 	if payload.FilesCatalogData != "" {
 		filesBytes, err := base64.StdEncoding.DecodeString(payload.FilesCatalogData)
 		if err == nil && len(filesBytes) > 0 {
 			filesKey := files.CompanyFilesCatalogObjectName(newIDStr)
-			if _, err := storageClient.WriteRawObject(ctx, bucketName, filesKey, filesBytes); err != nil {
+			if _, err := storageClient.WriteRawObject(ctx, filesKey, filesBytes); err != nil {
 				slog.ErrorContext(ctx, "Failed to write imported files catalog object", "error", err, "companyId", newIDStr)
 			}
 		}
@@ -124,7 +124,7 @@ func ImportCompanyData(ctx context.Context, payload ImportCompanyDataPayload) (*
 		}
 		fullKey := common.CompanyPathPrefix(newIDStr) + "/" + cleanKey
 		contentType := storage.ContentTypeFromKey(cleanKey)
-		link, err := storageClient.GetUploadLink(ctx, bucketName, fullKey, 3600, contentType)
+		link, err := storageClient.GetUploadLink(ctx, fullKey, 3600, contentType)
 		if err == nil && link != "" {
 			signedUrls[key] = link
 		}

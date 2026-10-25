@@ -8,9 +8,9 @@ import (
 
 	"bokforing/audit"
 	"bokforing/common"
-	"bokforing/docstore"
 	"bokforing/i18n"
-	"bokforing/storage"
+	"github.com/tingdahl/goutils/storage"
+	"github.com/tingdahl/goutils/storage/docstore"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -19,7 +19,7 @@ const InitialBalanceTransactionID int32 = 0
 const SchemaMinor int32 = 0
 
 func AccountingObjectName(companyId string) string {
-	return fmt.Sprintf("%s/accounting.v1.pb.br", common.CompanyPathPrefix(companyId))
+	return fmt.Sprintf("%s/accounting.v1.pb.zst", common.CompanyPathPrefix(companyId))
 }
 
 type AccountingClient struct {
@@ -46,6 +46,10 @@ func (a *AccountingClient) StampVersion(msg proto.Message, schemaMinor int32, co
 	doc.LastModifiedByCommit = commit
 }
 
+func (a *AccountingClient) GetDocument() *docstore.Document {
+	return &a.Document
+}
+
 // CreateAccountingClient initializes the Accounting document for a given company ID.
 func CreateAccountingClient(ctx context.Context, companyId string) (*AccountingClient, error) {
 	var acc AccountingClient
@@ -55,7 +59,6 @@ func CreateAccountingClient(ctx context.Context, companyId string) (*AccountingC
 		return nil, err
 	}
 	acc.Storage = client
-	acc.BucketName = storage.BucketName
 	acc.ObjectName = AccountingObjectName(companyId)
 	acc.Client = &acc
 	acc.SupportedSchemaMinor = SchemaMinor

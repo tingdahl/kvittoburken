@@ -21,7 +21,7 @@ func ExportCompanyZip(ctx context.Context, compID int64, w io.Writer) (int, erro
 	}
 
 	prefix := common.CompanyPathPrefix(strconv.FormatInt(compID, 10)) + "/"
-	objects, err := storageClient.ListObjects(ctx, bucketName, prefix)
+	objects, err := storageClient.ListObjects(ctx, prefix)
 	if err != nil {
 		return 0, fmt.Errorf("failed to list company objects for export: %w", err)
 	}
@@ -31,7 +31,7 @@ func ExportCompanyZip(ctx context.Context, compID int64, w io.Writer) (int, erro
 
 	exportedCount := 0
 	for _, obj := range objects {
-		data, _, err := storageClient.ReadRawObject(ctx, bucketName, obj.Key)
+		data, _, err := storageClient.ReadRawObject(ctx, obj.Key)
 		if err != nil {
 			slog.ErrorContext(ctx, "Failed to read raw object for zip export", "key", obj.Key, "error", err)
 			continue

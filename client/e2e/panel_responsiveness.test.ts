@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Panel & Viewport Responsiveness', () => {
     test.beforeEach(async ({ page }) => {
-        await page.route('**/api/v1/config', async (route) => {
+        await page.route('**/auth-config*.json', async (route) => {
             await route.fulfill({
                 status: 200,
                 contentType: 'application/json',

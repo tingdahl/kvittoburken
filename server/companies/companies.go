@@ -16,18 +16,17 @@ import (
 	"bokforing/audit"
 	"bokforing/banking"
 	"bokforing/common"
-	"bokforing/docstore"
 	"bokforing/files"
 	"bokforing/i18n"
 	"bokforing/siteadmin"
-	"bokforing/storage"
+	"github.com/tingdahl/goutils/storage"
+	"github.com/tingdahl/goutils/storage/docstore"
 
 	"google.golang.org/protobuf/proto"
 )
 
 var (
 	storageClient storage.StorageClient
-	bucketName    string
 	clientOnce    sync.Once
 )
 
@@ -44,7 +43,6 @@ func Init() {
 			slog.Error("Failed to create storage client for companies", "error", err)
 		}
 		storageClient = client
-		bucketName = storage.BucketName
 	})
 }
 
@@ -74,6 +72,10 @@ func (c *CompanyClient) StampVersion(msg proto.Message, schemaMinor int32, commi
 	doc := msg.(*CompanyProtoRow)
 	doc.SchemaMinorVersion = schemaMinor
 	doc.LastModifiedByCommit = commit
+}
+
+func (c *CompanyClient) GetDocument() *docstore.Document {
+	return &c.Document
 }
 
 // GetCurrency returns the company currency code (defaults to "SEK" if unset).
@@ -119,7 +121,6 @@ func GetCompanyClient(id int64) *CompanyClient {
 	comp := &CompanyClient{
 		Document: docstore.Document{
 			Storage:              storageClient,
-			BucketName:           bucketName,
 			ObjectName:           objectName,
 			SupportedSchemaMinor: SchemaMinor,
 		},
@@ -190,7 +191,7 @@ func CreateCompany(ctx context.Context, name string, legalId string, companyType
 
 		companyFileName := companyObjectName(newID)
 
-		_, err = storageClient.WriteObjectIfRevisionMatch(ctx, bucketName, companyFileName, marshaled, "")
+		_, err = storageClient.WriteObjectIfRevisionMatch(ctx, companyFileName, marshaled, "")
 		if err == nil {
 			_ = audit.Log(ctx, strconv.FormatInt(newID, 10), audit.AuditEntry{
 				Module:       audit.ModuleCompany,
@@ -276,24 +277,24 @@ func DeleteCompany(ctx context.Context, id int64) error {
 	idStr := strconv.FormatInt(id, 10)
 	// 1. Delete all raw files and documents under companies/{id}/ prefix
 	companyPrefix := common.CompanyPathPrefix(idStr) + "/"
-	objects, err := storageClient.ListObjects(ctx, bucketName, companyPrefix)
+	objects, err := storageClient.ListObjects(ctx, companyPrefix)
 	if err == nil {
 		for _, obj := range objects {
-			_ = storageClient.DeleteObject(ctx, bucketName, obj.Key)
+			_ = storageClient.DeleteObject(ctx, obj.Key)
 		}
 	}
 
 	// 2. Explicitly ensure primary objects are deleted
-	_ = storageClient.DeleteObject(ctx, bucketName, companyObjectName(id))
-	_ = storageClient.DeleteObject(ctx, bucketName, accounting.AccountingObjectName(idStr))
-	_ = storageClient.DeleteObject(ctx, bucketName, files.CompanyFilesCatalogObjectName(idStr))
-	_ = storageClient.DeleteObject(ctx, bucketName, banking.BankingCatalogObjectName(idStr))
+	_ = storageClient.DeleteObject(ctx, companyObjectName(id))
+	_ = storageClient.DeleteObject(ctx, accounting.AccountingObjectName(idStr))
+	_ = storageClient.DeleteObject(ctx, files.CompanyFilesCatalogObjectName(idStr))
+	_ = storageClient.DeleteObject(ctx, banking.BankingCatalogObjectName(idStr))
 	return nil
 }
 
 // ListCompanies discovers all companies in the storage bucket.
 func ListCompanies(ctx context.Context, includeSoftDeleted bool) ([]*CompanyProtoRow, error) {
-	prefixes, err := storageClient.ListPrefixes(ctx, bucketName, common.CompaniesPathPrefix+"/", "/")
+	prefixes, err := storageClient.ListPrefixes(ctx, common.CompaniesPathPrefix+"/", "/")
 	if err != nil {
 		return nil, err
 	}
@@ -363,14 +364,12 @@ func (c *CompanyClient) GetBankingClient(ctx context.Context) (*banking.BankingC
 	return banking.GetBankingClient(ctx, strconv.FormatInt(c.Data.Id, 10))
 }
 
-// SetStorageClientForTest overrides the storage client and bucket name for testing purposes.
-func SetStorageClientForTest(client storage.StorageClient, bucket string) {
+// SetStorageClientForTest overrides the storage client for testing purposes.
+func SetStorageClientForTest(client storage.StorageClient) {
 	storageClient = client
-	bucketName = bucket
-	storage.SetStorageConstructor(func() (storage.StorageClient, error) {
+	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
 		return client, nil
 	})
-	storage.BucketName = bucket
 }
 
 // RunMaintenance performs maintenance tasks for companies, including per-company accounting and files maintenance.

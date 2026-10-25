@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"bokforing/common"
@@ -119,8 +120,8 @@ func TestCompanyBillingEndpoints(t *testing.T) {
 	if rrDownload.Code != http.StatusOK {
 		t.Fatalf("Expected 200 OK for PDF download link, got %d", rrDownload.Code)
 	}
-	if ct := rrDownload.Header().Get(common.ContentTypeString); ct != common.ContentTypeApplicationJson {
-		t.Errorf("Expected Content-Type application/json, got %s", ct)
+	if ct := rrDownload.Header().Get(common.ContentTypeString); !strings.HasPrefix(ct, common.ContentTypeApplicationJson) {
+		t.Errorf("Expected Content-Type starting with application/json, got %s", ct)
 	}
 
 	var downloadResp map[string]string

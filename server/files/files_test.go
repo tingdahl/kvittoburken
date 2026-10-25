@@ -2,146 +2,46 @@ package files
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"bokforing/storage"
+	"github.com/tingdahl/goutils/storage"
 )
 
 type mockFilesStorage struct {
+	*storage.MockStorageClient
 	mu         sync.Mutex
-	data       map[string][]byte
-	revisions  map[string]string
 	timestamps map[string]time.Time
 }
 
 func newMockFilesStorage() *mockFilesStorage {
 	return &mockFilesStorage{
-		data:       make(map[string][]byte),
-		revisions:  make(map[string]string),
-		timestamps: make(map[string]time.Time),
+		MockStorageClient: storage.NewMockStorageClient(),
+		timestamps:        make(map[string]time.Time),
 	}
 }
 
-func (m *mockFilesStorage) ReadRawObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	d, ok := m.data[object]
-	if !ok {
-		return nil, "", errors.New("storage: object doesn't exist")
-	}
-	return d, m.revisions[object], nil
-}
-
-func (m *mockFilesStorage) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
-	d, rev, err := m.ReadRawObject(ctx, bucket, object)
+func (m *mockFilesStorage) ListObjects(ctx context.Context, prefix string) ([]storage.StorageObject, error) {
+	objects, err := m.MockStorageClient.ListObjects(ctx, prefix)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	if storage.IsBrotliKey(object) {
-		decompressed, err := storage.DecompressBrotli(d)
-		if err != nil {
-			return nil, "", err
-		}
-		return decompressed, rev, nil
-	}
-	return d, rev, nil
-}
-
-func (m *mockFilesStorage) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	curr := m.revisions[object]
-	if revision != curr {
-		return "", storage.RevisionWriteError
-	}
-	payload := data
-	if storage.IsBrotliKey(object) {
-		compressed, err := storage.CompressBrotli(data)
-		if err != nil {
-			return "", err
-		}
-		payload = compressed
-	}
-	m.data[object] = payload
-	newRev := "rev-" + time.Now().Format(time.RFC3339Nano)
-	m.revisions[object] = newRev
-	return newRev, nil
-}
-
-func (m *mockFilesStorage) GetCurrentRevision(ctx context.Context, bucket string, object string) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.revisions[object], nil
-}
-
-func (m *mockFilesStorage) WriteObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	payload := data
-	if storage.IsBrotliKey(object) {
-		compressed, err := storage.CompressBrotli(data)
-		if err != nil {
-			return "", err
-		}
-		payload = compressed
-	}
-	m.data[object] = payload
-	m.revisions[object] = "rev-simple"
-	return "rev-simple", nil
-}
-
-func (m *mockFilesStorage) WriteRawObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.data[object] = data
-	m.revisions[object] = "rev-raw"
-	return "rev-raw", nil
-}
-
-func (m *mockFilesStorage) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {
-	return "https://mock.link/" + object, nil
-}
-
-func (m *mockFilesStorage) GetUploadLink(ctx context.Context, bucket string, object string, duration int, contentType string) (string, error) {
-	return "https://mock.upload/" + object, nil
-}
-
-func (m *mockFilesStorage) DeleteObject(ctx context.Context, bucket string, object string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.data, object)
-	delete(m.revisions, object)
-	return nil
-}
-
-func (m *mockFilesStorage) ListPrefixes(ctx context.Context, bucket string, prefix string, delimiter string) ([]string, error) {
-	return nil, nil
-}
-
-func (m *mockFilesStorage) ListObjects(ctx context.Context, bucket string, prefix string) ([]storage.StorageObject, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	var objects []storage.StorageObject
-	for k := range m.data {
-		if strings.HasPrefix(k, prefix) {
-			objects = append(objects, storage.StorageObject{
-				Key:          k,
-				LastModified: m.timestamps[k],
-			})
+	for i := range objects {
+		if ts, ok := m.timestamps[objects[i].Key]; ok {
+			objects[i].LastModified = ts
 		}
 	}
 	return objects, nil
 }
 
+
 func TestFilesLifecycle(t *testing.T) {
-	storage.BucketName = "test-bucket"
 	mockStore := newMockFilesStorage()
-	storage.SetStorageConstructor(func() (storage.StorageClient, error) {
+	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
 		return mockStore, nil
 	})
 
@@ -231,9 +131,8 @@ func TestFilesLifecycle(t *testing.T) {
 }
 
 func TestFilesMaintenance(t *testing.T) {
-	storage.BucketName = "test-bucket"
 	mockStore := newMockFilesStorage()
-	storage.SetStorageConstructor(func() (storage.StorageClient, error) {
+	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
 		return mockStore, nil
 	})
 
@@ -253,15 +152,15 @@ func TestFilesMaintenance(t *testing.T) {
 		SizeBytes: 100,
 	}
 	addedValid, _ := client.AddFile(ctx, validFile, userId)
-	_, _ = mockStore.WriteObject(ctx, "test-bucket", fmt.Sprintf("companies/comp-maint-test/files/%d", addedValid.FileId), []byte("raw-bytes"))
+	_, _ = mockStore.WriteObject(ctx, fmt.Sprintf("companies/comp-maint-test/files/%d", addedValid.FileId), []byte("raw-bytes"))
 	mockStore.timestamps[fmt.Sprintf("companies/comp-maint-test/files/%d", addedValid.FileId)] = time.Now().Add(-72 * time.Hour)
 
 	// 2. Recent orphan raw storage object (< 48 hours old, e.g. 1 hour old in-flight upload)
-	_, _ = mockStore.WriteObject(ctx, "test-bucket", "companies/comp-maint-test/files/9998", []byte("recent-bytes"))
+	_, _ = mockStore.WriteObject(ctx, "companies/comp-maint-test/files/9998", []byte("recent-bytes"))
 	mockStore.timestamps["companies/comp-maint-test/files/9998"] = time.Now().Add(-1 * time.Hour)
 
 	// 3. Old orphan raw storage object (> 48 hours old, e.g. 72 hours old)
-	_, _ = mockStore.WriteObject(ctx, "test-bucket", "companies/comp-maint-test/files/9999", []byte("old-bytes"))
+	_, _ = mockStore.WriteObject(ctx, "companies/comp-maint-test/files/9999", []byte("old-bytes"))
 	mockStore.timestamps["companies/comp-maint-test/files/9999"] = time.Now().Add(-72 * time.Hour)
 
 	// Run maintenance with default 48h minAge
@@ -275,24 +174,24 @@ func TestFilesMaintenance(t *testing.T) {
 	}
 
 	// Verify valid file still exists in mock storage
-	if _, _, err := mockStore.ReadObject(ctx, "test-bucket", fmt.Sprintf("companies/comp-maint-test/files/%d", addedValid.FileId)); err != nil {
+	if _, _, err := mockStore.ReadObject(ctx, fmt.Sprintf("companies/comp-maint-test/files/%d", addedValid.FileId)); err != nil {
 		t.Errorf("Valid file was deleted unexpectedly")
 	}
 
 	// Verify recent orphan was PROTECTED and still exists
-	if _, _, err := mockStore.ReadObject(ctx, "test-bucket", "companies/comp-maint-test/files/9998"); err != nil {
+	if _, _, err := mockStore.ReadObject(ctx, "companies/comp-maint-test/files/9998"); err != nil {
 		t.Errorf("Recent orphan (<48h) was deleted unexpectedly")
 	}
 
 	// Verify old orphan was deleted from storage
-	if _, _, err := mockStore.ReadObject(ctx, "test-bucket", "companies/comp-maint-test/files/9999"); err == nil {
+	if _, _, err := mockStore.ReadObject(ctx, "companies/comp-maint-test/files/9999"); err == nil {
 		t.Errorf("Old orphan raw file (>48h) still exists in storage")
 	}
 }
 
 func TestFilesClient_OnAccountingTransactionHooks(t *testing.T) {
 	mockStore := newMockFilesStorage()
-	storage.SetStorageConstructor(func() (storage.StorageClient, error) {
+	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
 		return mockStore, nil
 	})
 
@@ -347,9 +246,8 @@ func TestFilesClient_OnAccountingTransactionHooks(t *testing.T) {
 }
 
 func TestFilesClientForPrefix(t *testing.T) {
-	storage.BucketName = "test-bucket"
 	mockStore := newMockFilesStorage()
-	storage.SetStorageConstructor(func() (storage.StorageClient, error) {
+	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
 		return mockStore, nil
 	})
 
@@ -364,8 +262,8 @@ func TestFilesClientForPrefix(t *testing.T) {
 	if client.Prefix() != prefix {
 		t.Errorf("Expected Prefix() to be %s, got %s", prefix, client.Prefix())
 	}
-	if client.ObjectName != "siteadmin/receipts/files.v1.pb.br" {
-		t.Errorf("Expected ObjectName to be siteadmin/receipts/files.v1.pb.br, got %s", client.ObjectName)
+	if client.ObjectName != "siteadmin/receipts/files.v1.pb.zst" {
+		t.Errorf("Expected ObjectName to be siteadmin/receipts/files.v1.pb.zst, got %s", client.ObjectName)
 	}
 
 	userId := []byte("admin-1")

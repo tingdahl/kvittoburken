@@ -9,96 +9,66 @@ import (
 
 	"bokforing/common"
 	"bokforing/companies"
-	"bokforing/storage"
+	"github.com/tingdahl/goutils/storage"
 
 	"github.com/aws/smithy-go"
 	"google.golang.org/protobuf/proto"
 )
 
 type mockStorageClient struct {
+	*storage.MockStorageClient
 	mu           sync.Mutex
-	data         []byte
-	revision     string
 	writeCalls   int
 	failRevision bool
+	prefixes     []string
 }
 
-func (m *mockStorageClient) ReadRawObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
+func newMockStorageClient() *mockStorageClient {
+	return &mockStorageClient{
+		MockStorageClient: storage.NewMockStorageClient(),
+	}
+}
+
+func (m *mockStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, object string, data []byte, revision string) (string, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.data, m.revision, nil
-}
-
-func (m *mockStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
-	return m.ReadRawObject(ctx, bucket, object)
-}
-
-func (m *mockStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.writeCalls++
 	if m.failRevision {
 		m.failRevision = false // fail only once
+		m.mu.Unlock()
 		return "", storage.RevisionWriteError
 	}
-	if revision != m.revision {
-		return "", storage.RevisionWriteError
+	m.mu.Unlock()
+	return m.MockStorageClient.WriteObjectIfRevisionMatch(ctx, object, data, revision)
+}
+
+func (m *mockStorageClient) ListPrefixes(ctx context.Context, prefix string, delimiter string) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.prefixes) > 0 {
+		return m.prefixes, nil
 	}
-	m.data = data
-	m.revision = "new-rev-" + revision
-	return m.revision, nil
-}
-
-func (m *mockStorageClient) GetCurrentRevision(ctx context.Context, bucket string, object string) (string, error) {
-	return "", nil
-}
-
-func (m *mockStorageClient) WriteObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
-	return "", nil
-}
-
-func (m *mockStorageClient) WriteRawObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
-	return "", nil
-}
-
-func (m *mockStorageClient) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {
-	return "", nil
-}
-
-func (m *mockStorageClient) GetUploadLink(ctx context.Context, bucket string, object string, duration int, contentType string) (string, error) {
-	return "", nil
-}
-
-func (m *mockStorageClient) DeleteObject(ctx context.Context, bucket string, object string) error {
-	return nil
-}
-
-func (m *mockStorageClient) ListPrefixes(ctx context.Context, bucket string, prefix string, delimiter string) ([]string, error) {
-	return nil, nil
-}
-
-func (m *mockStorageClient) ListObjects(ctx context.Context, bucket string, prefix string) ([]storage.StorageObject, error) {
-	return nil, nil
+	return m.MockStorageClient.ListPrefixes(ctx, prefix, delimiter)
 }
 
 func init() {
-	storage.SetStorageConstructor(func() (storage.StorageClient, error) {
-		return &mockStorageClient{}, nil
+	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
+		return newMockStorageClient(), nil
 	})
 }
 
-func TestAddUser_Success(t *testing.T) {
-	mockStore := &mockStorageClient{
-		revision: "rev-1",
-		data:     []byte{}, // Empty protobuf initially
-	}
-
+func newTestUsersClient(store storage.StorageClient) *UsersClient {
 	u := &UsersClient{}
-	u.Storage = mockStore
-	u.BucketName = "test-bucket"
+	u.Storage = store
 	u.ObjectName = "users.v1.pb"
 	u.Client = u
+	u.SupportedSchemaMinor = SchemaMinor
 	u.ProtoMsg = &u.users
+	return u
+}
+
+func TestAddUser_Success(t *testing.T) {
+	mockStore := newMockStorageClient()
+	u := newTestUsersClient(mockStore)
 
 	// Add first user
 	err := u.AddUser("test@example.com", "user-1")
@@ -118,18 +88,9 @@ func TestAddUser_Success(t *testing.T) {
 }
 
 func TestAddUser_RevisionMismatchRetry(t *testing.T) {
-	mockStore := &mockStorageClient{
-		revision:     "rev-1",
-		data:         []byte{},
-		failRevision: true, // Trigger one revision mismatch error
-	}
-
-	u := &UsersClient{}
-	u.Storage = mockStore
-	u.BucketName = "test-bucket"
-	u.ObjectName = "users.v1.pb"
-	u.Client = u
-	u.ProtoMsg = &u.users
+	mockStore := newMockStorageClient()
+	mockStore.failRevision = true // Trigger one revision mismatch error
+	u := newTestUsersClient(mockStore)
 
 	err := u.AddUser("test2@example.com", "user-2")
 	if err != nil {
@@ -152,17 +113,8 @@ func TestAddUser_RevisionMismatchRetry(t *testing.T) {
 }
 
 func TestUpdateMethods(t *testing.T) {
-	mockStore := &mockStorageClient{
-		revision: "rev-1",
-		data:     []byte{}, // Empty protobuf initially
-	}
-
-	u := &UsersClient{}
-	u.Storage = mockStore
-	u.BucketName = "test-bucket"
-	u.ObjectName = "users.v1.pb"
-	u.Client = u
-	u.ProtoMsg = &u.users
+	mockStore := newMockStorageClient()
+	u := newTestUsersClient(mockStore)
 
 	// 1. Add a user
 	err := u.AddUser("test@example.com", "user-1")
@@ -242,16 +194,8 @@ func TestRolePermissions(t *testing.T) {
 }
 
 func TestGetUsersRetrieval(t *testing.T) {
-	mockStore := &mockStorageClient{
-		revision: "rev-1",
-		data:     []byte{},
-	}
-	u := &UsersClient{}
-	u.Storage = mockStore
-	u.BucketName = "test-bucket"
-	u.ObjectName = "users.v1.pb"
-	u.Client = u
-	u.ProtoMsg = &u.users
+	mockStore := newMockStorageClient()
+	u := newTestUsersClient(mockStore)
 
 	// Add users
 	_ = u.AddUser("user1@example.com", "id-1")
@@ -311,34 +255,33 @@ func (m *mockAPIError) ErrorMessage() string {
 }
 
 type mockNotFoundStorageClient struct {
-	mockStorageClient
+	*mockStorageClient
 	err error
 }
 
-func (m *mockNotFoundStorageClient) ReadRawObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.data != nil {
-		return m.data, m.revision, nil
+func (m *mockNotFoundStorageClient) ReadRawObject(ctx context.Context, object string) ([]byte, string, error) {
+	data, rev, err := m.mockStorageClient.ReadRawObject(ctx, object)
+	if err != nil {
+		return nil, "", m.err
 	}
-	return nil, "", m.err
+	return data, rev, nil
 }
 
-func (m *mockNotFoundStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
-	return m.ReadRawObject(ctx, bucket, object)
+func (m *mockNotFoundStorageClient) ReadObject(ctx context.Context, object string) ([]byte, string, error) {
+	data, rev, err := m.mockStorageClient.ReadObject(ctx, object)
+	if err != nil {
+		return nil, "", m.err
+	}
+	return data, rev, nil
 }
 
 func TestAddUser_GCSObjectNotExist(t *testing.T) {
 	mockStore := &mockNotFoundStorageClient{
-		err: errors.New("storage: object doesn't exist"),
+		mockStorageClient: newMockStorageClient(),
+		err:               errors.New("storage: object doesn't exist"),
 	}
 
-	u := &UsersClient{}
-	u.Storage = mockStore
-	u.BucketName = "test-bucket"
-	u.ObjectName = "users.v1.pb"
-	u.Client = u
-	u.ProtoMsg = &u.users
+	u := newTestUsersClient(mockStore)
 
 	// Verify writing works on non-existent object
 	err := u.AddUser("newgcs@example.com", "user-gcs")
@@ -359,15 +302,11 @@ func TestAddUser_GCSObjectNotExist(t *testing.T) {
 
 func TestAddUser_S3NoSuchKey(t *testing.T) {
 	mockStore := &mockNotFoundStorageClient{
-		err: &mockAPIError{code: "NoSuchKey", message: "The specified key does not exist."},
+		mockStorageClient: newMockStorageClient(),
+		err:               &mockAPIError{code: "NoSuchKey", message: "The specified key does not exist."},
 	}
 
-	u := &UsersClient{}
-	u.Storage = mockStore
-	u.BucketName = "test-bucket"
-	u.ObjectName = "users.v1.pb"
-	u.Client = u
-	u.ProtoMsg = &u.users
+	u := newTestUsersClient(mockStore)
 
 	// Verify writing works on non-existent S3 object
 	err := u.AddUser("news3@example.com", "user-s3")
@@ -386,98 +325,14 @@ func TestAddUser_S3NoSuchKey(t *testing.T) {
 	}
 }
 
-type mockMultiStorageClient struct {
-	mu        sync.Mutex
-	objects   map[string][]byte
-	revisions map[string]string
-	prefixes  []string
-}
-
-func (m *mockMultiStorageClient) ReadRawObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	data, exists := m.objects[object]
-	if !exists {
-		return nil, "", errors.New("storage: object doesn't exist")
-	}
-	return data, m.revisions[object], nil
-}
-
-func (m *mockMultiStorageClient) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
-	return m.ReadRawObject(ctx, bucket, object)
-}
-
-func (m *mockMultiStorageClient) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	currentRev := m.revisions[object]
-	if revision != currentRev {
-		return "", storage.RevisionWriteError
-	}
-	m.objects[object] = data
-	m.revisions[object] = "rev-" + revision + "-new"
-	return m.revisions[object], nil
-}
-
-func (m *mockMultiStorageClient) GetCurrentRevision(ctx context.Context, bucket string, object string) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.revisions[object], nil
-}
-
-func (m *mockMultiStorageClient) WriteObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.objects[object] = data
-	m.revisions[object] = "rev-written"
-	return m.revisions[object], nil
-}
-
-func (m *mockMultiStorageClient) WriteRawObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.objects[object] = data
-	m.revisions[object] = "rev-raw"
-	return m.revisions[object], nil
-}
-
-func (m *mockMultiStorageClient) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {
-	return "", nil
-}
-
-func (m *mockMultiStorageClient) GetUploadLink(ctx context.Context, bucket string, object string, duration int, contentType string) (string, error) {
-	return "", nil
-}
-
-func (m *mockMultiStorageClient) DeleteObject(ctx context.Context, bucket string, object string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.objects, object)
-	delete(m.revisions, object)
-	return nil
-}
-
-func (m *mockMultiStorageClient) ListPrefixes(ctx context.Context, bucket string, prefix string, delimiter string) ([]string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.prefixes, nil
-}
-
-func (m *mockMultiStorageClient) ListObjects(ctx context.Context, bucket string, prefix string) ([]storage.StorageObject, error) {
-	return nil, nil
-}
-
 func TestUsers_RunMaintenance(t *testing.T) {
 	var validCompID int64 = 100001
 	var staleCompID int64 = 999999
 
 	validCompStr := fmt.Sprintf("%d", validCompID)
 
-	multiStore := &mockMultiStorageClient{
-		objects:   make(map[string][]byte),
-		revisions: make(map[string]string),
-		prefixes:  []string{common.CompanyPathPrefix(validCompStr) + "/"},
-	}
+	multiStore := newMockStorageClient()
+	multiStore.prefixes = []string{common.CompanyPathPrefix(validCompStr) + "/"}
 
 	// Setup valid company row
 	validCompData, _ := proto.Marshal(&companies.CompanyProtoRow{
@@ -485,8 +340,7 @@ func TestUsers_RunMaintenance(t *testing.T) {
 		Name:            "Active Co",
 		CreatedAtUnixMs: 1000,
 	})
-	multiStore.objects[common.CompanyPathPrefix(validCompStr)+"/company.v1.pb"] = validCompData
-	multiStore.revisions[common.CompanyPathPrefix(validCompStr)+"/company.v1.pb"] = "rev-valid"
+	_, _ = multiStore.WriteRawObject(context.Background(), common.CompanyPathPrefix(validCompStr)+"/company.v1.pb", validCompData)
 
 	// Setup users.v1.pb with 1 user possessing roles in both valid and stale company
 	initialUsers := &UsersProto{
@@ -502,18 +356,13 @@ func TestUsers_RunMaintenance(t *testing.T) {
 		},
 	}
 	rawUsers, _ := proto.Marshal(initialUsers)
-	multiStore.objects["users.v1.pb"] = rawUsers
-	multiStore.revisions["users.v1.pb"] = "rev-u1"
+	_, _ = multiStore.WriteRawObject(context.Background(), "users.v1.pb", rawUsers)
 
-	// Configure globals
-	companies.SetStorageClientForTest(multiStore, "test-bucket")
-	users = UsersClient{}
-	users.Storage = multiStore
-	users.BucketName = "test-bucket"
-	users.ObjectName = "users.v1.pb"
-	users.Client = &users
-	users.ProtoMsg = &users.users
-	_ = users.UpdateFromStorage()
+	companies.SetStorageClientForTest(multiStore)
+	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
+		return multiStore, nil
+	})
+	Init()
 
 	// Run maintenance
 	err := RunMaintenance(context.Background())
@@ -538,13 +387,8 @@ func TestUsers_RunMaintenance(t *testing.T) {
 }
 
 func TestUserIdentities_MultiProviderLinking(t *testing.T) {
-	client := &mockStorageClient{}
-	u := &UsersClient{}
-	u.Storage = client
-	u.BucketName = "test-bucket"
-	u.ObjectName = "users.v1.pb"
-	u.Client = u
-	u.ProtoMsg = &u.users
+	client := newMockStorageClient()
+	u := newTestUsersClient(client)
 
 	// 1. Add a user with Google provider
 	err := u.AddUserWithIdentity("alice@example.com", "google-sub-100", "google", "google-sub-100")

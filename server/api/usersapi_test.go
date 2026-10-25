@@ -1,32 +1,31 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"bokforing/storage"
 	"bokforing/users"
+
+	"github.com/tingdahl/goutils/storage"
 
 	"google.golang.org/protobuf/proto"
 )
 
 func TestHandleUsersMe(t *testing.T) {
 	mockStore := newMockStorageClient()
-	storage.SetStorageConstructor(func() (storage.StorageClient, error) {
+	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
 		return mockStore, nil
 	})
-	storage.BucketName = "test-bucket"
 
 	// Configure the users package-level client to use our mockStore
 	users.GetUsersClient().Storage = mockStore
-	users.GetUsersClient().BucketName = "test-bucket"
 	users.GetUsersClient().ObjectName = "users.v1.pb"
 	users.GetUsersClient().Client = users.GetUsersClient()
 
 	// Clear mock database
-	mockStore.data["users.v1.pb"] = []byte{}
-	mockStore.revisions["users.v1.pb"] = ""
+	_, _ = mockStore.WriteRawObject(context.Background(), "users.v1.pb", []byte{})
 
 	// Add user to database
 	_ = users.GetUsersClient().AddUser("me@example.com", "my-id")

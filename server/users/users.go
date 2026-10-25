@@ -11,9 +11,9 @@ import (
 	"bokforing/audit"
 	"bokforing/common"
 	"bokforing/companies"
-	"bokforing/docstore"
 	"bokforing/i18n"
-	"bokforing/storage"
+	"github.com/tingdahl/goutils/storage"
+	"github.com/tingdahl/goutils/storage/docstore"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -30,7 +30,6 @@ func Init() {
 		slog.Error("Failed to create storage client for users", "error", err)
 	}
 	users.Storage = client
-	users.BucketName = storage.BucketName
 	users.ObjectName = "users.v1.pb"
 	users.Client = &users
 	users.SupportedSchemaMinor = SchemaMinor
@@ -64,6 +63,10 @@ func (u *UsersClient) StampVersion(msg proto.Message, schemaMinor int32, commit 
 	doc := msg.(*UsersProto)
 	doc.SchemaMinorVersion = schemaMinor
 	doc.LastModifiedByCommit = commit
+}
+
+func (u *UsersClient) GetDocument() *docstore.Document {
+	return &u.Document
 }
 
 func (u *UsersClient) AddUser(email string, id string) error {

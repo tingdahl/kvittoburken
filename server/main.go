@@ -2,63 +2,73 @@ package main
 
 import (
 	"context"
-	"flag"
+	"log"
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"bokforing/banking"
 	"bokforing/common"
 	"bokforing/companies"
 	"bokforing/files"
-	"bokforing/publicclouds"
 	"bokforing/siteadmin"
-	"bokforing/storage"
-	"bokforing/telemetry"
 	"bokforing/users"
+
+	"github.com/tingdahl/goutils/auth"
+	"github.com/tingdahl/goutils/storage"
+	"github.com/tingdahl/goutils/telemetry"
 )
 
+
+func requireConfig(key string) string {
+	val := strings.TrimSpace(common.Config().GetConfigString(key))
+	if val == "" {
+		log.Fatalf("Fatal: %s environment variable must be configured", key)
+	}
+	return val
+}
+
+func assertRequiredEnv() {
+	requireConfig("PORT")
+	requireConfig("ENVIRONMENT")
+	requireConfig("DEFAULT_TIMEZONE")
+	appURL := requireConfig("APP_URL")
+
+	// Allow API_URL to not be set; if unset, default API_URL to APP_URL.
+	apiURL := strings.TrimSpace(common.Config().GetConfigString("API_URL"))
+	if apiURL == "" {
+		apiURL = appURL
+		os.Setenv("API_URL", apiURL)
+	}
+
+	requireConfig("HEALTHCHECK_API_KEY")
+	requireConfig("CRON_SECRET")
+	requireConfig("SESSION_JWT_SECRET")
+
+	available := storage.AvailableDrivers()
+	if len(available) == 0 {
+		log.Fatalf("Fatal: no storage driver compiled into this binary")
+	}
+
+	if loadOIDCConfigJSON() == "" {
+		log.Fatalf("Fatal: OIDC_PROVIDERS_CONFIG environment variable or oidc-config.json must be configured")
+	}
+}
+
 func main() {
+	assertRequiredEnv()
+
 	// Configure global slog with context-awareness
 	slog.SetDefault(slog.New(&telemetry.ContextHandler{Next: slog.NewTextHandler(os.Stderr, nil)}))
 
-	var bootstrap bool
-	var publicCloud string
-	flag.BoolVar(&bootstrap, "bootstrap", false, "Run the database bootstrap initialization sequence")
-	flag.StringVar(&publicCloud, "public_cloud", "", "Public cloud to bootstrap (e.g. gcp, scaleway)")
-	flag.Parse()
-
-	if bootstrap {
-		slog.Info("Initializing specific Bootstrap protocol (Bucket layouts etc will go here)...")
-
-		targetCloud := publicCloud
-		if targetCloud == "" {
-			targetCloud = common.Config().GetPublicCloud()
-		}
-
-		if err := publicclouds.RunBootstrap(targetCloud); err != nil {
-			slog.Error("Bootstrap failed", "error", err)
-			os.Exit(1)
-		}
-
-		os.Exit(0)
-	}
-
 	if err := common.Init(); err != nil {
-		slog.Error("Common initialization failed", "error", err)
-		os.Exit(1)
+		log.Fatalf("Common initialization failed: %v", err)
 	}
 
-	if err := storage.Init(); err != nil {
-		slog.Error("Storage initialization failed", "error", err)
-		os.Exit(1)
-	}
-
-	cloudBackend := common.Config().GetPublicCloud()
-	if err := publicclouds.InitBackend(cloudBackend); err != nil {
-		slog.Error("Cloud Backend initialization failed", "error", err)
-		os.Exit(1)
+	if err := storage.InitFromEnv(); err != nil {
+		log.Fatalf("Storage driver initialization failed: %v", err)
 	}
 
 	companies.Init()
@@ -72,22 +82,20 @@ func main() {
 	// Initialize Multi-Provider OIDC Registry from OIDC_PROVIDERS_CONFIG JSON or oidc-config.json file
 	ctx := context.Background()
 	oidcConfigJSON := loadOIDCConfigJSON()
-	var oidcRegistry *users.OIDCRegistry
-	if oidcConfigJSON != "" {
-		var err error
-		oidcRegistry, err = users.InitOIDCRegistry(ctx, oidcConfigJSON)
-		if err != nil {
-			slog.Error("Failed to initialize OIDC Registry", "error", err)
-		}
-	} else {
-		slog.Warn("Neither OIDC_PROVIDERS_CONFIG nor oidc-config.json found! Authentication will be disabled.")
+	oidcRegistry, err := users.InitOIDCRegistry(ctx, oidcConfigJSON)
+	if err != nil {
+		log.Fatalf("Failed to initialize OIDC Registry: %v", err)
 	}
+
+
+	sessionSecret := common.Config().GetConfigString("SESSION_JWT_SECRET")
+	sessionTokenManager := auth.NewSessionTokenManager(sessionSecret)
 
 	auditHandler := slog.NewJSONHandler(os.Stdout, nil)
 	auditLogger := slog.New(&telemetry.ContextHandler{Next: auditHandler})
 
 	// Initialize all HTTP and HTML routing defined in html.go
-	setupRoutes(auditLogger, oidcRegistry)
+	setupRoutes(auditLogger, oidcRegistry, sessionTokenManager)
 
 	slog.Info("Starting bokforing secure runtime", "port", port)
 	srv := &http.Server{

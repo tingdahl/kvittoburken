@@ -1,4 +1,3 @@
-import { User } from "oidc-client-ts";
 import { CompanyManager } from "../features/company/company_manager.js";
 import { PanelHandler, PageManager } from "@tingdahl/tsutils/ui";
 import { AuthManager, roleToString, Role } from "./auth.js";
@@ -43,11 +42,11 @@ export class HeaderHandler extends PanelHandler {
         const roleEl = document.getElementById(this.roleKey);
         const userEl = document.getElementById(this.userKey);
 
-        const user: User | null = await this.authManager.getUser();
+        const user = await this.authManager.getUser();
 
-        if (user && !user.expired) {
+        if (user) {
             userEl!.style.display = 'block';
-            userEl!.innerText = user.profile.name || '';
+            userEl!.innerText = user.name || user.email || '';
 
             const company = this.companyManager.getCompanyDetails();
             const companyId = this.companyManager.getCompanyId();

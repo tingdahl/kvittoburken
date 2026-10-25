@@ -1,59 +1,21 @@
 package api
 
 import (
-	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"sync"
 
 	"bokforing/common"
-	"bokforing/storage"
-)
 
-const (
-	SecretHealthCheckAPIKey = common.EnvHealthCheckAPIKey
-)
-
-var (
-	healthCheckAPIKeyMu sync.RWMutex
-	healthCheckAPIKey   string
+	"github.com/tingdahl/goutils/storage"
+	"github.com/tingdahl/goutils/version"
 )
 
 type HealthResponse struct {
 	Status  string `json:"status"`
 	Version string `json:"version"`
 	Error   string `json:"error,omitempty"`
-}
-
-func getHealthCheckAPIKey(ctx context.Context) string {
-	healthCheckAPIKeyMu.RLock()
-	k := healthCheckAPIKey
-	healthCheckAPIKeyMu.RUnlock()
-	if k != "" {
-		return k
-	}
-
-	healthCheckAPIKeyMu.Lock()
-	defer healthCheckAPIKeyMu.Unlock()
-	if healthCheckAPIKey != "" {
-		return healthCheckAPIKey
-	}
-
-	if val := common.Config().GetHealthCheckAPIKey(); val != "" {
-		healthCheckAPIKey = val
-		return healthCheckAPIKey
-	}
-
-	return ""
-}
-
-// SetHealthCheckAPIKeyForTest allows configuring the expected API key in tests.
-func SetHealthCheckAPIKeyForTest(key string) {
-	healthCheckAPIKeyMu.Lock()
-	healthCheckAPIKey = key
-	healthCheckAPIKeyMu.Unlock()
 }
 
 // HandleHealthRoutes registers the healthcheck endpoint.
@@ -64,13 +26,7 @@ func HandleHealthRoutes(mux *http.ServeMux) {
 func handleHealth(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
-	expectedKey := getHealthCheckAPIKey(ctx)
-	if expectedKey == "" {
-		slog.ErrorContext(ctx, "Healthcheck invocation failed: HEALTHCHECK_API_KEY is not configured on server")
-		http.Error(w, "Unauthorized: Healthcheck API key not configured", http.StatusUnauthorized)
-		return
-	}
-
+	expectedKey := common.Config().GetHealthCheckAPIKey()
 	providedKey := r.Header.Get("X-API-Key")
 	if providedKey == "" || subtle.ConstantTimeCompare([]byte(providedKey), []byte(expectedKey)) != 1 {
 		slog.WarnContext(ctx, "Unauthorized healthcheck attempt: invalid or missing API key")
@@ -78,7 +34,7 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	version := common.GetGitCommit()
+	ver := version.GetGitCommit()
 
 	// Check system health
 	if err := storage.CheckHealth(ctx); err != nil {
@@ -87,7 +43,7 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_ = json.NewEncoder(w).Encode(HealthResponse{
 			Status:  common.HealthStatusNOK,
-			Version: version,
+			Version: ver,
 			Error:   "Storage backend is unavailable",
 		})
 		return
@@ -97,6 +53,6 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(HealthResponse{
 		Status:  common.HealthStatusOK,
-		Version: version,
+		Version: ver,
 	})
 }

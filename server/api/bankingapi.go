@@ -5,12 +5,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-
 	"bokforing/accounting"
 	"bokforing/banking"
 	"bokforing/common"
 	"bokforing/companies"
-	"bokforing/storage"
+
+	"github.com/tingdahl/goutils/httputil"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -31,6 +31,16 @@ func HandleBankingRoutes(mux *http.ServeMux, middleware func(http.Handler) http.
 	// Reconciliation
 	mux.Handle("POST /api/v1/companies/{compid}/banking/reconcile", middleware(http.HandlerFunc(handleReconcileBankTransactions)))
 	mux.Handle("POST /api/v1/companies/{compid}/banking/unreconcile", middleware(http.HandlerFunc(handleUnreconcileBankTransactions)))
+}
+
+// getAccountIDFromRequest extracts the account ID from the route path parameter.
+func getAccountIDFromRequest(r *http.Request) (int32, error) {
+	return httputil.GetInt32Param(r, accountIdRouteParam)
+}
+
+// getTransactionIDFromRequest extracts the transaction ID from the route path parameter.
+func getTransactionIDFromRequest(r *http.Request) (int32, error) {
+	return httputil.GetInt32Param(r, transactionIdRouteParam)
 }
 
 func writeBankingDomainError(w http.ResponseWriter, err error) bool {
@@ -81,7 +91,7 @@ func handleGetBankingCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	objectName := banking.BankingCatalogObjectName(compid)
-	rev, _ := storageClient.GetCurrentRevision(ctx, storage.BucketName, objectName)
+	rev, _ := storageClient.GetCurrentRevision(ctx, objectName)
 	if rev == "" {
 		// Initialize empty catalog if not yet created
 		bc, err := banking.CreateBankingClient(ctx, compid)
@@ -92,7 +102,7 @@ func handleGetBankingCatalog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	WriteSignedUrlResponse(w, r, objectName, DefaultSignedUrlValiditySeconds)
+	_ = httputil.ServeSignedURL(w, r, nil, objectName, httputil.DefaultSignedURLValiditySeconds)
 }
 
 func handleCreateBankAccount(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +112,7 @@ func handleCreateBankAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -177,12 +187,13 @@ func handleUpdateBankAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	accId, ok := GetAccountID(w, r)
-	if !ok {
+	accId, err := getAccountIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid account ID", http.StatusBadRequest)
 		return
 	}
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -256,8 +267,9 @@ func handleDeleteBankAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	accId, ok := GetAccountID(w, r)
-	if !ok {
+	accId, err := getAccountIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid account ID", http.StatusBadRequest)
 		return
 	}
 
@@ -287,12 +299,13 @@ func handleAddBankTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	accId, ok := GetAccountID(w, r)
-	if !ok {
+	accId, err := getAccountIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid account ID", http.StatusBadRequest)
 		return
 	}
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -353,13 +366,15 @@ func handleDeleteBankTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	accId, ok := GetAccountID(w, r)
-	if !ok {
+	accId, err := getAccountIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid account ID", http.StatusBadRequest)
 		return
 	}
 
-	txId, ok := GetTransactionID(w, r)
-	if !ok {
+	txId, err := getTransactionIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid transaction ID", http.StatusBadRequest)
 		return
 	}
 
@@ -389,7 +404,7 @@ func handleReconcileBankTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -444,7 +459,7 @@ func handleUnreconcileBankTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}

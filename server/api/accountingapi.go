@@ -7,7 +7,8 @@ import (
 
 	"bokforing/accounting"
 	"bokforing/common"
-	"bokforing/users"
+
+	"github.com/tingdahl/goutils/httputil"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -31,23 +32,12 @@ func HandleAccountingRoutes(mux *http.ServeMux, middleware func(http.Handler) ht
 type objectNameCreator func(compid string) string
 
 func handleGetFile(objectNameCreator objectNameCreator, w http.ResponseWriter, r *http.Request) {
-	compIDInt, compid, ok := GetCompanyID(w, r)
-	if !ok {
+	permitted, compid, _ := hasCompanyReadPermission(w, r)
+	if !permitted {
 		return
 	}
 
-	user := users.GetUser(r.Context())
-	if user == nil {
-		http.Error(w, common.Unauthorized, http.StatusUnauthorized)
-		return
-	}
-
-	if !user.MayReadCompany(compIDInt) {
-		http.Error(w, common.Forbidden, http.StatusForbidden)
-		return
-	}
-
-	WriteSignedUrlResponse(w, r, objectNameCreator(compid), DefaultSignedUrlValiditySeconds)
+	_ = httputil.ServeSignedURL(w, r, nil, objectNameCreator(compid), httputil.DefaultSignedURLValiditySeconds)
 }
 
 func handleGetAccountingFile(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +51,7 @@ func handleCreateTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -110,12 +100,13 @@ func handleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	txID, ok := GetTransactionID(w, r)
-	if !ok {
+	txID, err := getTransactionIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid transaction ID", http.StatusBadRequest)
 		return
 	}
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -188,8 +179,9 @@ func handleDeleteTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	txID, ok := GetTransactionID(w, r)
-	if !ok {
+	txID, err := getTransactionIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid transaction ID", http.StatusBadRequest)
 		return
 	}
 
@@ -224,8 +216,9 @@ func handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	accID, ok := GetAccountID(w, r)
-	if !ok {
+	accID, err := getAccountIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid account ID", http.StatusBadRequest)
 		return
 	}
 
@@ -260,7 +253,7 @@ func handleUpdateAccountingSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -305,7 +298,7 @@ func handleSetAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -316,8 +309,9 @@ func handleSetAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	accID, ok := GetAccountID(w, r)
-	if !ok {
+	accID, err := getAccountIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid account ID", http.StatusBadRequest)
 		return
 	}
 

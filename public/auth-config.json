@@ -1,0 +1,20 @@
+{
+  "auth_providers": [
+    {
+      "id": "microsoft",
+      "name": "Microsoft Entra ID",
+      "icon": "microsoft",
+      "authority": "https://login.microsoftonline.com/common/v2.0",
+      "client_id": "a9a8ce66-c547-4b13-acdb-9752b6023ddc",
+      "redirect_path": "/api/auth/callback/microsoft"
+    },
+    {
+      "id": "google",
+      "name": "Google",
+      "icon": "google",
+      "authority": "https://accounts.google.com",
+      "client_id": "888870136297-0jkl37lu67vooghsdldd5gmsjptbijiv.apps.googleusercontent.com",
+      "redirect_path": "/api/auth/callback/google"
+    }
+  ]
+}

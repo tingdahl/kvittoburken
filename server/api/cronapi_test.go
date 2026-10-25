@@ -15,8 +15,7 @@ func TestHandleCron_Authentication(t *testing.T) {
 	HandleCronRoutes(mux)
 
 	secret := "test-secret-key-12345"
-	SetCronSecretForTest(secret)
-	defer SetCronSecretForTest("")
+	t.Setenv(common.EnvCronSecret, secret)
 
 	// 1. Unauthenticated request without token should fail (401)
 	reqNoAuth := httptest.NewRequest("GET", "/api/cron", nil)
@@ -62,7 +61,7 @@ func TestHandleCron_Authentication(t *testing.T) {
 	}
 
 	// 6. When secret is completely unset on server, request should fail-closed (401)
-	SetCronSecretForTest("")
+	t.Setenv(common.EnvCronSecret, "")
 	reqNoSecretConfigured := httptest.NewRequest("GET", "/api/cron", nil)
 	reqNoSecretConfigured.Header.Set("Authorization", common.BearerPrefix+secret)
 	wNoSecret := httptest.NewRecorder()

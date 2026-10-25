@@ -9,6 +9,8 @@ import (
 	"bokforing/siteadmin"
 	"bokforing/users"
 
+	"github.com/tingdahl/goutils/httputil"
+
 	"google.golang.org/protobuf/proto"
 )
 
@@ -57,8 +59,9 @@ func handleGetCompanyBilling(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	compID, _, ok := GetCompanyID(w, r)
-	if !ok {
+	compID, err := getCompanyIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid company ID", http.StatusBadRequest)
 		return
 	}
 
@@ -78,8 +81,9 @@ func handleDownloadReceiptPDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	compID, _, ok := GetCompanyID(w, r)
-	if !ok {
+	compID, err := getCompanyIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid company ID", http.StatusBadRequest)
 		return
 	}
 
@@ -88,7 +92,7 @@ func handleDownloadReceiptPDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	receiptID := r.PathValue("receiptid")
+	receiptID := httputil.GetRouteParam(r, receiptIdRouteParam)
 	if receiptID == "" {
 		http.Error(w, "Missing receipt ID", http.StatusBadRequest)
 		return
@@ -100,7 +104,7 @@ func handleDownloadReceiptPDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	WriteSignedUrlResponse(w, r, siteadmin.ReceiptRawObjectName(receipt.ReceiptFileId), DefaultSignedUrlValiditySeconds)
+	_ = httputil.ServeSignedURL(w, r, nil, siteadmin.ReceiptRawObjectName(receipt.ReceiptFileId), httputil.DefaultSignedURLValiditySeconds)
 }
 
 func handleGetSiteAdminSettings(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +122,7 @@ func handleUpdateSiteAdminSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -162,12 +166,13 @@ func handleUpdateCompanyLicense(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	compID, _, ok := GetCompanyID(w, r)
-	if !ok {
+	compID, err := getCompanyIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid company ID", http.StatusBadRequest)
 		return
 	}
 
-	body, err := ReadLimitedBody(w, r, DefaultMaxRequestBodySize)
+	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
 	}
@@ -193,12 +198,13 @@ func handleAddCompanyReceipt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	compID, _, ok := GetCompanyID(w, r)
-	if !ok {
+	compID, err := getCompanyIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid company ID", http.StatusBadRequest)
 		return
 	}
 
-	body, err := ReadLimitedBody(w, r, 15<<20) // 15 MB max
+	body, err := httputil.ReadLimitedBody(w, r, 15<<20) // 15 MB max
 	if err != nil {
 		return
 	}

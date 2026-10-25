@@ -4,13 +4,45 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+
+	"github.com/tingdahl/goutils/config"
+)
+
+// Forward Config() and Env constants from goutils/config for backward compatibility.
+func Config() *config.ConfigManager {
+	return config.Config()
+}
+
+const (
+	EnvEnvironment         = config.EnvEnvironment
+	EnvPort                = config.EnvPort
+	EnvDefaultTimezone     = config.EnvDefaultTimezone
+	EnvAssetsURL           = config.EnvAssetsURL
+	EnvAssetsBaseURL       = config.EnvAssetsBaseURL
+	EnvCORSAllowedOrigins  = config.EnvCORSAllowedOrigins
+	EnvAllowedOrigin       = config.EnvAllowedOrigin
+	EnvS3Region            = config.EnvS3Region
+	EnvS3AppDataName       = config.EnvS3AppDataName
+	EnvS3Endpoint          = config.EnvS3Endpoint
+	EnvPublicCloud         = config.EnvPublicCloud
+	EnvOIDCProvidersConfig = config.EnvOIDCProvidersConfig
+	EnvHealthCheckAPIKey   = config.EnvHealthCheckAPIKey
+	EnvCronSecret          = config.EnvCronSecret
+	EnvAppDomain           = config.EnvAppDomain
+	EnvAPIBaseURL          = config.EnvAPIBaseURL
+	EnvTrustedProxies      = config.EnvTrustedProxies
+
+	// Aligned with fluent.church
+	EnvAppURL             = "APP_URL"
+	EnvAPIURL             = "API_URL"
+	EnvS3Bucket           = "S3_BUCKET"
+	EnvAWSAccessKeyID     = "AWS_ACCESS_KEY_ID"
+	EnvAWSSecretAccessKey = "AWS_SECRET_ACCESS_KEY"
+	EnvGCSBucket          = "GCS_BUCKET"
+	EnvGoogleCloudProject = "GOOGLE_CLOUD_PROJECT"
 )
 
 const (
-	envDev             = "dev"
-	envProd            = "prod"
-	envStage           = "stage"
-
 	HealthStatusOK  = "OK"
 	HealthStatusNOK = "NOK"
 
@@ -31,6 +63,15 @@ var (
 	DefaultLocation *time.Location
 )
 
+func init() {
+	loc, err := time.LoadLocation("Europe/Stockholm")
+	if err == nil {
+		DefaultLocation = loc
+	} else {
+		DefaultLocation = time.UTC
+	}
+}
+
 func Init() error {
 	Environment = Config().GetEnvironment()
 
@@ -42,25 +83,11 @@ func Init() error {
 	tzName := Config().GetDefaultTimezone()
 	loc, err := time.LoadLocation(tzName)
 	if err != nil {
-		slog.Warn("Failed to load timezone, fallback to UTC", "tz", tzName, "error", err)
-		DefaultLocation = time.UTC
-	} else {
-		DefaultLocation = loc
+		return fmt.Errorf("invalid DEFAULT_TIMEZONE %q: %w", tzName, err)
 	}
+	DefaultLocation = loc
 
 	return nil
-}
-
-func IsDev() bool {
-	return Environment == envDev
-}
-
-func IsProd() bool {
-	return Environment == envProd
-}
-
-func IsStage() bool {
-	return Environment == envStage
 }
 
 func GetDateNumber(year int32, month int32, day int32) int32 {
@@ -76,12 +103,9 @@ func TimeFromDateNumber(dateNumber int32) time.Time {
 	year := int(dateNumber / 10000)
 	month := time.Month((dateNumber % 10000) / 100)
 	day := int(dateNumber % 100)
-	loc := DefaultLocation
-	if loc == nil {
-		loc = time.UTC
-	}
-	return time.Date(year, month, day, 0, 0, 0, 0, loc)
+	return time.Date(year, month, day, 0, 0, 0, 0, DefaultLocation)
 }
+
 
 // AddDaysToDateNumber adds the specified number of days to a YYYYMMDD date integer.
 func AddDaysToDateNumber(dateNumber int32, days int) int32 {

@@ -67,7 +67,7 @@ Copy the template environment file to `.env`:
 cp .env-template .env
 ```
 
-Edit `.env` to configure your environment settings (OIDC credentials, cloud storage providers, etc.).
+Edit `.env` to configure your environment settings (OIDC credentials, cloud storage providers, etc.). See the [Environment Variables](#-environment-variables) section below for full documentation.
 
 ---
 
@@ -113,14 +113,72 @@ To run the backend with the headless Delve debugger listening on port `40000`:
 make run-debug
 ```
 
-### Cloud Bootstrapping (Scaleway / GCP)
+---
 
-To initialize cloud storage buckets and IAM configurations:
-- For Scaleway instructions, see [bootstrap.md](bootstrap.md).
-- Or run:
-  ```bash
-  make bootstrap
-  ```
+## ⚙️ Environment Variables
+
+All cloud infrastructure, storage buckets, IAM permissions, and service accounts are provisioned and managed externally by `tingdahl-it-ops`. The application requires the following environment variables configured at runtime (or via `.env`):
+
+### Core Server Settings
+
+| Variable | Description | Default / Example |
+| :--- | :--- | :--- |
+| `PORT` | HTTP port for the backend server | `8080` |
+| `ENVIRONMENT` | Operational stage (`dev`, `stage`, `prod`) | `dev` |
+| `DEFAULT_TIMEZONE` | Timezone for accounting dates and financial years | `Europe/Stockholm` |
+| `APP_URL` | Primary application URL / origin | `http://localhost:8080` |
+| `API_URL` | Canonical API URL (same as APP_URL for single-origin) | `http://localhost:8080` |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated list of allowed CORS origins | `http://localhost:5173,http://localhost:8080` |
+| `ASSETS_URL` / `ASSETS_BASE_URL` | Optional CDN base URL for serving static frontend assets | Empty |
+| `TRUSTED_PROXIES` | Optional comma-separated reverse proxy IPs/CIDRs for client IP resolution | Empty |
+
+### Security & Internal API Secrets
+
+| Variable | Description | Header / Usage |
+| :--- | :--- | :--- |
+| `HEALTHCHECK_API_KEY` | Secret key required by `/api/v1/health` | `X-API-Key: <key>` |
+| `CRON_SECRET` | Secret key required by `/api/cron` maintenance tasks | `Authorization: Bearer <secret>` or `X-Cron-Key: <secret>` |
+
+### Cloud Storage (`PUBLIC_CLOUD`)
+
+The backend supports both **S3** (native AWS S3, Scaleway Object Storage, MinIO, Cloudflare R2) and **GCP** (Google Cloud Storage) backends:
+
+```bash
+PUBLIC_CLOUD=s3   # or 'gcp'
+```
+
+> **Note:** Only the environment variables for the selected storage backend are required at runtime. If a provider is not selected (or excluded at build time), its configuration variables are not checked.
+
+#### S3 Storage (`PUBLIC_CLOUD=s3`)
+| Variable | Description | Example |
+| :--- | :--- | :--- |
+| `S3_BUCKET` | Target bucket name | `kvittoburken-dev-appdata-nl-ams` |
+| `S3_REGION` | S3 region identifier | `nl-ams`, `eu-north-1` |
+| `S3_ENDPOINT` | Custom endpoint URL (for Scaleway, MinIO, R2) | `https://s3.nl-ams.scw.cloud` |
+| `AWS_ACCESS_KEY_ID` | Storage access key ID | `SCW...` or `AKIA...` |
+| `AWS_SECRET_ACCESS_KEY` | Storage secret access key | Secret string |
+
+#### Google Cloud Storage (`PUBLIC_CLOUD=gcp`)
+| Variable | Description | Example |
+| :--- | :--- | :--- |
+| `GCS_BUCKET` | Target Google Cloud Storage bucket name | `my-gcs-bucket` |
+| `GOOGLE_CLOUD_PROJECT` | GCP project ID | `my-project-id` |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Path to service account JSON key file (for local dev) | `/path/to/sa-key.json` |
+
+### Compile-Time Build Tags
+
+Binary dependencies and features can be excluded at compile time:
+- **Static Assets Serving**: `go build -tags exclude_static` (or `no_static`) omits the static file serving and SPA routes for API-only deployments where frontend assets are served from a separate container or CDN.
+- **S3 Storage Driver**: `go build -tags exclude_s3` omits AWS/S3 dependencies.
+- **GCP Storage Driver**: `go build -tags exclude_gcs` omits GCS dependencies.
+
+
+### Multi-Provider OIDC Authentication
+
+| Variable | Description |
+| :--- | :--- |
+| `OIDC_PROVIDERS_CONFIG` | JSON array containing configured identity providers (e.g. Google, Microsoft Entra ID). Alternatively loaded from `oidc-config.json`. |
+| `<PROVIDER>_OIDC_CLIENT_SECRET` | Secret matching `secret_name` defined in the OIDC provider configuration (e.g. `GOOGLE_OIDC_CLIENT_SECRET`, `MICROSOFT_OIDC_CLIENT_SECRET`). |
 
 ---
 
@@ -136,8 +194,8 @@ To initialize cloud storage buckets and IAM configurations:
 ├── server/              # Go backend
 │   ├── companies/       # Company & organization services (proto & Go)
 │   ├── users/           # User management services (proto & Go)
-│   ├── transactions/    # Bookkeeping & transactions logic (proto & Go)
-│   ├── publicclouds/    # Cloud-specific storage & secret providers (GCP, Scaleway)
+│   ├── accounting/      # Bookkeeping & transactions logic (proto & Go)
+│   ├── publicclouds/    # Cloud-specific storage providers (GCP, S3)
 │   └── main.go          # Application entry point
 ├── scripts/             # Build and asset versioning scripts
 ├── Makefile             # Main build automation tasks

@@ -6,7 +6,7 @@ IMAGE_NAME ?= kvittoburken
 IMAGE_TAG ?= latest
 CONTAINER_IMAGE ?= $(IMAGE_NAME):$(IMAGE_TAG)
 
-.PHONY: all run-debug bootstrap build-assets build-proto build-proto-go build-proto-js generate-bas clean clean-all lint lint-go lint-client test test-e2e check deps deps-client deps-go container docker-build
+.PHONY: all run-debug build-assets build-proto build-proto-go build-proto-js generate-bas clean clean-all lint lint-go lint-client test test-e2e check deps deps-client deps-go container docker-build
 
 all: build-proto build-assets
 
@@ -103,11 +103,6 @@ clean-all: clean
 run-debug:
 	@echo "Starting Delve headless debug server via Docker Compose on port 40000..."
 	docker compose -f docker-compose.debug.yml up --build
-
-bootstrap:
-	@echo "Running Bootstrap Security Database Initialization..."
-	docker compose -f docker-compose.debug.yml build backend-debug
-	docker compose -f docker-compose.debug.yml run --rm --entrypoint "/server --bootstrap" backend-debug
 
 container:
 	@echo "Building container image $(CONTAINER_IMAGE)..."

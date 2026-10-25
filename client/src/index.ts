@@ -1,4 +1,3 @@
-import { UserManager, User } from "oidc-client-ts";
 import { I18n } from "./core/i18n.js";
 import { MenuManager } from "./core/menu.js";
 import { PageManager, PanelHandler } from "@tingdahl/tsutils/ui";
@@ -17,8 +16,6 @@ const signInPanelId: string = 'sign-in-panel';
 //Global variables
 var companyManager = new CompanyManager(getToken, companySelectionChanged);
 
-// Setup initial load 
-document.addEventListener("DOMContentLoaded", init);
 
 const authManager = new AuthManager(showError);
 const pageManager = new PageManager('main-content');
@@ -184,4 +181,11 @@ function companySelectionChanged(companyId: string, targetPanelId?: string): voi
 
 async function getToken(): Promise<string | null> {
     return await authManager.getIdToken();
+}
+
+// Setup initial load 
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+} else {
+    init();
 }

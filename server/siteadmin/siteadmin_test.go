@@ -2,149 +2,18 @@ package siteadmin
 
 import (
 	"context"
-	"errors"
-	"strings"
-	"sync"
 	"testing"
-	"time"
 
-	"bokforing/storage"
+	"github.com/tingdahl/goutils/storage"
 )
 
-type mockStorage struct {
-	mu         sync.Mutex
-	data       map[string][]byte
-	revisions  map[string]string
-	timestamps map[string]time.Time
-}
-
-func newMockStorage() *mockStorage {
-	return &mockStorage{
-		data:       make(map[string][]byte),
-		revisions:  make(map[string]string),
-		timestamps: make(map[string]time.Time),
-	}
-}
-
-func (m *mockStorage) ReadRawObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	d, ok := m.data[object]
-	if !ok {
-		return nil, "", errors.New("storage: object doesn't exist")
-	}
-	return d, m.revisions[object], nil
-}
-
-func (m *mockStorage) ReadObject(ctx context.Context, bucket string, object string) ([]byte, string, error) {
-	d, rev, err := m.ReadRawObject(ctx, bucket, object)
-	if err != nil {
-		return nil, "", err
-	}
-	if storage.IsBrotliKey(object) {
-		decompressed, err := storage.DecompressBrotli(d)
-		if err != nil {
-			return nil, "", err
-		}
-		return decompressed, rev, nil
-	}
-	return d, rev, nil
-}
-
-func (m *mockStorage) WriteObjectIfRevisionMatch(ctx context.Context, bucket string, object string, data []byte, revision string) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	curr := m.revisions[object]
-	if revision != curr {
-		return "", storage.RevisionWriteError
-	}
-	payload := data
-	if storage.IsBrotliKey(object) {
-		compressed, err := storage.CompressBrotli(data)
-		if err != nil {
-			return "", err
-		}
-		payload = compressed
-	}
-	m.data[object] = payload
-	newRev := "rev-" + time.Now().Format(time.RFC3339Nano)
-	m.revisions[object] = newRev
-	return newRev, nil
-}
-
-func (m *mockStorage) GetCurrentRevision(ctx context.Context, bucket string, object string) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.revisions[object], nil
-}
-
-func (m *mockStorage) WriteObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	payload := data
-	if storage.IsBrotliKey(object) {
-		compressed, err := storage.CompressBrotli(data)
-		if err != nil {
-			return "", err
-		}
-		payload = compressed
-	}
-	m.data[object] = payload
-	m.revisions[object] = "rev-simple"
-	return "rev-simple", nil
-}
-
-func (m *mockStorage) WriteRawObject(ctx context.Context, bucket string, object string, data []byte) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.data[object] = data
-	m.revisions[object] = "rev-raw"
-	return "rev-raw", nil
-}
-
-func (m *mockStorage) GetObjectLink(ctx context.Context, bucket string, object string, duration int, IPAddress string) (string, error) {
-	return "https://mock.link/" + object, nil
-}
-
-func (m *mockStorage) GetUploadLink(ctx context.Context, bucket string, object string, duration int, contentType string) (string, error) {
-	return "https://mock.upload/" + object, nil
-}
-
-func (m *mockStorage) DeleteObject(ctx context.Context, bucket string, object string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.data, object)
-	delete(m.revisions, object)
-	return nil
-}
-
-func (m *mockStorage) ListPrefixes(ctx context.Context, bucket string, prefix string, delimiter string) ([]string, error) {
-	return nil, nil
-}
-
-func (m *mockStorage) ListObjects(ctx context.Context, bucket string, prefix string) ([]storage.StorageObject, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	var objects []storage.StorageObject
-	for k := range m.data {
-		if strings.HasPrefix(k, prefix) {
-			objects = append(objects, storage.StorageObject{
-				Key:          k,
-				LastModified: m.timestamps[k],
-			})
-		}
-	}
-	return objects, nil
-}
-
-func setupSiteAdminTestEnv() (*mockStorage, *SiteAdminClient) {
-	storage.BucketName = "test-bucket"
-	mockStore := newMockStorage()
-	storage.SetStorageConstructor(func() (storage.StorageClient, error) {
+func setupSiteAdminTestEnv() (*storage.MockStorageClient, *SiteAdminClient) {
+	mockStore := storage.NewMockStorageClient()
+	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
 		return mockStore, nil
 	})
 
-	SetStorageClientForTest(mockStore, "test-bucket")
+	Init()
 	return mockStore, GetSiteAdminClient()
 }
 

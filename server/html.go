@@ -11,6 +11,7 @@ import (
 	"bokforing/common"
 	"bokforing/users"
 
+	"github.com/gorilla/mux"
 	"github.com/tingdahl/goutils/auth"
 	"github.com/tingdahl/goutils/httputil"
 	"github.com/tingdahl/goutils/telemetry"
@@ -24,8 +25,8 @@ type webServer struct {
 
 // setupRoutes initializes all HTTP handlers and routing for the application
 func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, sessionTokenManager *auth.SessionTokenManager) {
-	// Wrap specific authenticated routes under combined session + OIDC validation
-	jwtAuth := users.CombinedAuthMiddleware(auditLogger, sessionTokenManager, oidcRegistry)
+	// Wrap authenticated routes with application session token validation
+	jwtAuth := users.SessionAuthMiddleware(auditLogger, sessionTokenManager)
 
 	srv := &webServer{
 		oidcRegistry: oidcRegistry,
@@ -78,36 +79,32 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 					return
 				}
 
-				if sessionTokenManager != nil {
-					sessionToken, err := sessionTokenManager.MintUserSessionToken(user.ID, identity.ProviderID)
-					if err != nil {
-						slog.Error("Failed to mint session token", "error", err, "user_id", user.ID)
-						http.Redirect(w, req, auth.BuildAuthErrorRedirect(target, "token_mint_failed", identity.ProviderID, identity.Email), http.StatusFound)
-						return
-					}
-					slog.Info("Successfully issued user application session token", "user_id", user.ID, "email", user.Email, "provider", identity.ProviderID)
-					http.Redirect(w, req, auth.BuildSessionRedirect(target, sessionToken), http.StatusFound)
+				if sessionTokenManager == nil {
+					slog.Error("Session token manager is not configured")
+					http.Redirect(w, req, auth.BuildAuthErrorRedirect(target, "token_mint_failed", identity.ProviderID, identity.Email), http.StatusFound)
 					return
 				}
 
-				http.Redirect(w, req, auth.BuildSessionRedirect(target, rawIDToken), http.StatusFound)
+				sessionToken, err := sessionTokenManager.MintUserSessionToken(user.ID, identity.ProviderID)
+				if err != nil {
+					slog.Error("Failed to mint session token", "error", err, "user_id", user.ID)
+					http.Redirect(w, req, auth.BuildAuthErrorRedirect(target, "token_mint_failed", identity.ProviderID, identity.Email), http.StatusFound)
+					return
+				}
+				slog.Info("Successfully issued user application session token", "user_id", user.ID, "email", user.Email, "provider", identity.ProviderID)
+				http.Redirect(w, req, auth.BuildSessionRedirect(target, sessionToken), http.StatusFound)
 			},
 		}
 
-		loginHandler := oidcRegistry.LoginHandler(authOpts)
-		callbackHandler := oidcRegistry.CallbackHandler(authOpts)
-
-		mainMux.HandleFunc("GET /api/v1/auth/{id}/login", loginHandler)
-		mainMux.HandleFunc("GET /api/v1/auth/{id}/callback", callbackHandler)
-		mainMux.HandleFunc("GET /api/v1/auth/callback/{id}", callbackHandler)
-		mainMux.HandleFunc("GET /auth/{id}/login", loginHandler)
-		mainMux.HandleFunc("GET /auth/{id}/callback", callbackHandler)
-		mainMux.HandleFunc("GET /auth/callback/{id}", callbackHandler)
+		authRouter := mux.NewRouter()
+		oidcRegistry.RegisterRoutes(authRouter, authOpts)
+		mainMux.Handle("/api/v1/auth/", authRouter)
+	} else {
+		mainMux.HandleFunc("POST /api/v1/auth/token", srv.handleAuthToken)
 	}
 
 	// Register system and UI routes
 	mainMux.Handle("GET /robots.txt", httputil.RestrictiveRobotsTxtHandler())
-	mainMux.HandleFunc("POST /api/v1/auth/token", srv.handleAuthToken)
 	mainMux.HandleFunc("GET /api/v1/status", srv.handleStatus)
 
 	registerStaticRoutes(mainMux, srv)
@@ -147,7 +144,6 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 
 	http.Handle("/", finalHandler)
 }
-
 
 func (s *webServer) handleAuthToken(w http.ResponseWriter, r *http.Request) {
 	if s.oidcRegistry == nil || len(s.oidcRegistry.Providers) == 0 {

@@ -50,7 +50,7 @@ func getCSPHeader() string {
 	if cspHeaderValue != "" {
 		return cspHeaderValue
 	}
-	return buildCSP("'self'")
+	return buildCSP("'self'", "'wasm-unsafe-eval'")
 }
 
 func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, filePath string) {
@@ -230,7 +230,7 @@ func initCSP(publicDir string) {
 	}
 
 	var scriptSrcParts []string
-	scriptSrcParts = append(scriptSrcParts, "'self'")
+	scriptSrcParts = append(scriptSrcParts, "'self'", "'wasm-unsafe-eval'")
 
 	var sortedHashes []string
 	for h := range hashes {
@@ -245,7 +245,7 @@ func initCSP(publicDir string) {
 }
 
 func buildCSP(scriptSources ...string) string {
-	scriptSrc := "'self'"
+	scriptSrc := "'self' 'wasm-unsafe-eval'"
 	if len(scriptSources) > 0 {
 		scriptSrc = strings.Join(scriptSources, " ")
 	}

@@ -9,7 +9,7 @@
             "program": "${workspaceFolder}/server",
             "envFile": "${workspaceFolder}/.env",
             "env": {
-                "PORT": "8080"
+                "PORT": "8888"
             },
             "cwd": "${workspaceFolder}",
             "preLaunchTask": "build-assets"

@@ -16,6 +16,7 @@ import (
 	"bokforing/companies"
 	"bokforing/users"
 
+	"github.com/tingdahl/goutils/storage"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -594,9 +595,13 @@ func TestHandleImportCompany(t *testing.T) {
 		Status:      companies.CompanyProtoRow_COMPANY_STATUS_ACTIVE,
 	}
 	compBytes, _ := proto.Marshal(compRow)
+	compZstBytes, err := storage.CompressZstd(compBytes)
+	if err != nil {
+		t.Fatalf("Failed to compress company protobuf: %v", err)
+	}
 
 	importPayload := map[string]interface{}{
-		"company_data":       base64.StdEncoding.EncodeToString(compBytes),
+		"company_data":       base64.StdEncoding.EncodeToString(compZstBytes),
 		"accounting_data":    base64.StdEncoding.EncodeToString([]byte("mock-accounting-data")),
 		"files_catalog_data": base64.StdEncoding.EncodeToString([]byte("mock-files-catalog")),
 		"file_keys":          []string{"files/receipt-1.pdf", "audit/1700_uuid.json"},

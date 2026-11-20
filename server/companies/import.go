@@ -51,8 +51,13 @@ func ImportCompanyData(ctx context.Context, payload ImportCompanyDataPayload) (*
 		return nil, fmt.Errorf("invalid base64 in company_data: %w", err)
 	}
 
+	companyProtoBytes, err := storage.DecompressZstd(companyRawBytes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decompress company protobuf: %w", err)
+	}
+
 	var companyRow CompanyProtoRow
-	if err := proto.Unmarshal(companyRawBytes, &companyRow); err != nil {
+	if err := proto.Unmarshal(companyProtoBytes, &companyRow); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal company protobuf: %w", err)
 	}
 
@@ -76,7 +81,7 @@ func ImportCompanyData(ctx context.Context, payload ImportCompanyDataPayload) (*
 		return nil, fmt.Errorf("failed to marshal updated company: %w", err)
 	}
 
-	// Write company.v1.pb
+	// Write company.v1.pb.zst
 	companyKey := companyObjectName(newID)
 	if _, err := storageClient.WriteObject(ctx, companyKey, updatedCompanyBytes); err != nil {
 		return nil, fmt.Errorf("failed to write imported company object: %w", err)

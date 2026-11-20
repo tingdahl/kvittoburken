@@ -8,7 +8,7 @@
 // The tool:
 //  1. Detects the document type and major version from the filename
 //     (e.g. "accounting.v1.pb.br" → accounting, v1).
-//  2. Optionally decompresses Zstandard (.pb.zst / .pb.br) using klauspost/compress/zstd.
+//  2. Optionally decompresses Zstandard (.pb.zst) using klauspost/compress/zstd.
 //  3. Peeks at the raw wire encoding to extract schema_minor_version (field 1)
 //     and last_modified_by_commit (field 2) without needing a schema yet.
 //  4. Searches git history for the .proto file at the exact commit stored in
@@ -138,9 +138,9 @@ func main() {
 		log.Fatalf("Failed to read %q: %v", pbFile, err)
 	}
 
-	// 3. Decompress if zstd (.pb.zst or legacy .pb.br object key).
+	// 3. Decompress if zstd (.pb.zst).
 	pbData := raw
-	if strings.HasSuffix(pbFile, ".zst") || strings.HasSuffix(pbFile, ".br") {
+	if strings.HasSuffix(pbFile, ".zst") {
 		log.Printf("Decompressing zstd payload...")
 		decoder, decErr := zstd.NewReader(nil)
 		if decErr != nil {

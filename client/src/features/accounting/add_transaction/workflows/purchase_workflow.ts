@@ -1235,10 +1235,10 @@ export class PurchaseWorkflow implements TransactionWorkflow {
             <table class="table draft-review-table">
                 <thead>
                     <tr>
-                        <th style="width: 100px;">${I18n.t('ACCOUNT')}</th>
+                        <th class="draft-col-account">${I18n.t('ACCOUNT')}</th>
                         <th>${I18n.t('ACCOUNTS')}</th>
-                        <th class="text-right" style="width: 130px;">${I18n.t('DEBIT')}</th>
-                        <th class="text-right" style="width: 130px;">${I18n.t('CREDIT')}</th>
+                        <th class="text-right draft-col-amount">${I18n.t('DEBIT')}</th>
+                        <th class="text-right draft-col-amount">${I18n.t('CREDIT')}</th>
                     </tr>
                 </thead>
                 <tbody>

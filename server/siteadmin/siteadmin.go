@@ -22,7 +22,7 @@ import (
 const (
 	SchemaMinor    int32  = 0
 	ReceiptsPrefix string = "siteadmin/receipts"
-	DbObjectName   string = "siteadmin.v1.pb"
+	DbObjectName   string = "siteadmin.v1.pb.zst"
 )
 
 var (

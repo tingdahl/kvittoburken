@@ -1,9 +1,12 @@
 package main
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"bokforing/users"
 
 	"github.com/tingdahl/goutils/httputil"
 )
@@ -53,5 +56,39 @@ func TestHandleStatus(t *testing.T) {
 	srv.handleStatus(recExternal, reqExternal)
 	if recExternal.Code != http.StatusForbidden {
 		t.Errorf("Expected 403 Forbidden for external /api/v1/status, got %d", recExternal.Code)
+	}
+}
+
+func TestSetupRoutes_AuthRoutesNoConflict(t *testing.T) {
+	origMux := http.DefaultServeMux
+	mux := http.NewServeMux()
+	http.DefaultServeMux = mux
+	defer func() { http.DefaultServeMux = origMux }()
+
+	reg := &users.OIDCRegistry{
+		Providers: []users.RegisteredProvider{
+			{Config: users.AuthProviderConfig{ID: "google"}},
+		},
+	}
+	setupRoutes(slog.Default(), reg, nil)
+
+	for _, tc := range []struct {
+		method string
+		path   string
+		want   int
+	}{
+		{http.MethodGet, "/api/v1/auth/google/login", http.StatusInternalServerError},
+		{http.MethodGet, "/api/v1/auth/callback/google", http.StatusBadRequest},
+		{http.MethodPost, "/api/v1/auth/token", http.StatusBadRequest},
+		{http.MethodGet, "/api/v1/auth/google/callback", http.StatusNotFound},
+		{http.MethodGet, "/auth/callback/google", http.StatusNotFound},
+		{http.MethodGet, "/api/v1/auth/google/other", http.StatusNotFound},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("%s %s: expected %d, got %d", tc.method, tc.path, tc.want, rec.Code)
+		}
 	}
 }

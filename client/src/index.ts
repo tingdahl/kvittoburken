@@ -97,13 +97,28 @@ pageManager.registerPage(signInPanelId, async () => {
 });
 
 function showError(msg?: string): void {
-    document.getElementById('loading-state')!.style.display = 'none';
+    const loadingEl = document.getElementById('loading-state');
+    if (loadingEl) {
+        loadingEl.classList.add('hidden');
+        loadingEl.style.display = 'none';
+    }
     const el = document.getElementById('error-state')!;
     if (msg) {
         const p = el.querySelector('p');
         if (p) p.textContent = msg;
     }
-    el.style.display = 'block';
+    el.classList.remove('hidden');
+    el.style.display = 'flex';
+}
+
+function hideStatusStates(): void {
+    for (const id of ['loading-state', 'error-state']) {
+        const el = document.getElementById(id);
+        if (el) {
+            el.classList.add('hidden');
+            el.style.display = 'none';
+        }
+    }
 }
 
 async function init(): Promise<void> {
@@ -113,6 +128,7 @@ async function init(): Promise<void> {
     });
 
     pageManager.onPanelShown = (pageId: string) => {
+        hideStatusStates();
         menuManager.setSelectedItem(pageId);
     };
 

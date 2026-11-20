@@ -33,7 +33,7 @@ var (
 const SchemaMinor int32 = 0
 
 func companyObjectName(companyId int64) string {
-	return fmt.Sprintf("%s/company.v1.pb", common.CompanyPathPrefix(strconv.FormatInt(companyId, 10)))
+	return fmt.Sprintf("%s/company.v1.pb.zst", common.CompanyPathPrefix(strconv.FormatInt(companyId, 10)))
 }
 
 func Init() {

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/tingdahl/goutils/storage"
@@ -119,5 +120,8 @@ func TestServeStaticAsset_ZstdAndHeaders(t *testing.T) {
 	initCSP(tempDir)
 	if cspHeaderValue == "" {
 		t.Errorf("Expected non-empty CSP header value from initCSP with .html.zst")
+	}
+	if !strings.Contains(cspHeaderValue, "'wasm-unsafe-eval'") {
+		t.Errorf("Expected CSP header to allow WebAssembly via 'wasm-unsafe-eval', got: %s", cspHeaderValue)
 	}
 }

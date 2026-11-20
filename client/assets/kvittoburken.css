@@ -1577,6 +1577,12 @@ tr:hover td {
     text-align: center;
 }
 
+#loading-state.hidden,
+#error-state.hidden,
+#sign-in-panel.hidden {
+    display: none;
+}
+
 .sign-in-buttons-container {
     display: flex;
     flex-direction: column;
@@ -3516,6 +3522,14 @@ button.btn-loading {
 
 .draft-review-table {
     margin-bottom: 0;
+}
+
+.draft-col-account {
+    width: 100px;
+}
+
+.draft-col-amount {
+    width: 130px;
 }
 
 .draft-totals-row {

@@ -19,12 +19,12 @@ func TestExportCompanyZip(t *testing.T) {
 
 	// Populate company files in mock storage
 	compPrefix := fmt.Sprintf("companies/%d/", compID)
-	_, _ = mockStore.WriteObject(ctx, compPrefix+"company.v1.pb", []byte("company-proto-data"))
+	_, _ = mockStore.WriteObject(ctx, compPrefix+"company.v1.pb.zst", []byte("company-proto-data"))
 	_, _ = mockStore.WriteObject(ctx, compPrefix+"accounting.v1.pb.zst", []byte("accounting-compressed-data"))
 	_, _ = mockStore.WriteObject(ctx, compPrefix+"files/1", []byte("file-1-raw-pdf"))
 
 	// Other company data that should NOT be exported
-	_, _ = mockStore.WriteObject(ctx, "companies/99/company.v1.pb", []byte("other-company-data"))
+	_, _ = mockStore.WriteObject(ctx, "companies/99/company.v1.pb.zst", []byte("other-company-data"))
 
 	var buf bytes.Buffer
 	count, err := ExportCompanyZip(ctx, compID, &buf)

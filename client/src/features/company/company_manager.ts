@@ -230,13 +230,13 @@ export class CompanyManager {
                 }
             }
 
-            if (norm === 'company.v1.pb' || norm === 'company.v1.pb.br' || norm.endsWith('/company.v1.pb') || norm.endsWith('/company.v1.pb.br')) {
+            if (norm === 'company.v1.pb.zst' || norm.endsWith('/company.v1.pb.zst')) {
                 companyBytes = data;
-            } else if (norm === 'accounting.v1.pb' || norm === 'accounting.v1.pb.br' || norm.endsWith('/accounting.v1.pb') || norm.endsWith('/accounting.v1.pb.br')) {
+            } else if (norm === 'accounting.v1.pb.zst' || norm.endsWith('/accounting.v1.pb.zst')) {
                 accountingBytes = data;
-            } else if (norm === 'banking.v1.pb' || norm === 'banking.v1.pb.br' || norm.endsWith('/banking.v1.pb') || norm.endsWith('/banking.v1.pb.br')) {
+            } else if (norm === 'banking.v1.pb.zst' || norm.endsWith('/banking.v1.pb.zst')) {
                 bankingBytes = data;
-            } else if (norm === 'files.v1.pb' || norm === 'files.v1.pb.br' || norm.endsWith('/files.v1.pb') || norm.endsWith('/files.v1.pb.br')) {
+            } else if (norm === 'files.v1.pb.zst' || norm.endsWith('/files.v1.pb.zst')) {
                 filesBytes = data;
             } else if (norm.startsWith('files/') || norm.startsWith('audit/')) {
                 rawFilesToUpload.set(norm, data);
@@ -244,7 +244,7 @@ export class CompanyManager {
         }
 
         if (!companyBytes) {
-            throw new Error(I18n.t('ERROR_MISSING_COMPANY_DATA', undefined, 'Säkerhetskopian saknar företagsdata (company.v1.pb)'));
+            throw new Error(I18n.t('ERROR_MISSING_COMPANY_DATA', undefined, 'Säkerhetskopian saknar företagsdata (company.v1.pb.zst)'));
         }
 
         const uint8ToBase64 = (bytes: Uint8Array): string => {

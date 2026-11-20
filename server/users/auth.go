@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/tingdahl/goutils/auth"
 	"github.com/tingdahl/goutils/telemetry"
@@ -106,51 +105,9 @@ func GetResolver() *UserResolver {
 	return &UserResolver{usersAPI: GetUsersClient()}
 }
 
-// AuthMiddleware requires a valid OIDC Bearer token verified against registered providers.
-func AuthMiddleware(auditLogger *slog.Logger, registry *auth.OIDCRegistry) func(http.Handler) http.Handler {
-	resolver := GetResolver()
-	return auth.AuthMiddleware(registry, resolver, auditLogger)
-}
-
-// CombinedAuthMiddleware supports both application session tokens (primary) and raw OIDC ID tokens (fallback).
-func CombinedAuthMiddleware(auditLogger *slog.Logger, sessionTokenManager *auth.SessionTokenManager, registry *auth.OIDCRegistry) func(http.Handler) http.Handler {
-	resolver := GetResolver()
-	var sessionMW func(http.Handler) http.Handler
-	if sessionTokenManager != nil {
-		sessionMW = auth.SessionAuthMiddleware(sessionTokenManager, resolver, auditLogger)
-	}
-	var oidcMW func(http.Handler) http.Handler
-	if registry != nil {
-		oidcMW = auth.AuthMiddleware(registry, resolver, auditLogger)
-	}
-
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			authHeader := r.Header.Get(auth.AuthorizationHeader)
-			if authHeader == "" || !strings.HasPrefix(authHeader, auth.BearerPrefix) {
-				http.Error(w, "Unauthorized", http.StatusUnauthorized)
-				return
-			}
-
-			tokenStr := strings.TrimPrefix(authHeader, auth.BearerPrefix)
-
-			// 1. Primary: Verify application session token
-			if sessionTokenManager != nil {
-				if _, err := sessionTokenManager.VerifyUserSessionToken(tokenStr); err == nil && sessionMW != nil {
-					sessionMW(next).ServeHTTP(w, r)
-					return
-				}
-			}
-
-			// 2. Fallback: Verify raw OIDC ID token (e.g. mock test providers)
-			if oidcMW != nil {
-				oidcMW(next).ServeHTTP(w, r)
-				return
-			}
-
-			http.Error(w, "Unauthorized: Invalid Token", http.StatusUnauthorized)
-		})
-	}
+// SessionAuthMiddleware requires a valid application session Bearer token.
+func SessionAuthMiddleware(auditLogger *slog.Logger, sessionTokenManager *auth.SessionTokenManager) func(http.Handler) http.Handler {
+	return auth.SessionAuthMiddleware(sessionTokenManager, GetResolver(), auditLogger)
 }
 
 type contextKey string

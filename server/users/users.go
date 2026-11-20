@@ -44,7 +44,7 @@ func Init() {
 		slog.Error("Failed to create storage client for users", "error", err)
 	}
 	users.Storage = client
-	users.ObjectName = "users.v1.pb"
+	users.ObjectName = "users.v1.pb.zst"
 	users.Client = &users
 	users.SupportedSchemaMinor = SchemaMinor
 	users.ProtoMsg = &users.users

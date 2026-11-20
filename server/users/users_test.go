@@ -59,7 +59,7 @@ func init() {
 func newTestUsersClient(store storage.StorageClient) *UsersClient {
 	u := &UsersClient{}
 	u.Storage = store
-	u.ObjectName = "users.v1.pb"
+	u.ObjectName = "users.v1.pb.zst"
 	u.Client = u
 	u.SupportedSchemaMinor = SchemaMinor
 	u.ProtoMsg = &u.users
@@ -340,9 +340,9 @@ func TestUsers_RunMaintenance(t *testing.T) {
 		Name:            "Active Co",
 		CreatedAtUnixMs: 1000,
 	})
-	_, _ = multiStore.WriteRawObject(context.Background(), common.CompanyPathPrefix(validCompStr)+"/company.v1.pb", validCompData)
+	_, _ = multiStore.WriteObject(context.Background(), common.CompanyPathPrefix(validCompStr)+"/company.v1.pb.zst", validCompData)
 
-	// Setup users.v1.pb with 1 user possessing roles in both valid and stale company
+	// Setup users.v1.pb.zst with 1 user possessing roles in both valid and stale company
 	initialUsers := &UsersProto{
 		Users: []*UserProtoRow{
 			{
@@ -356,7 +356,7 @@ func TestUsers_RunMaintenance(t *testing.T) {
 		},
 	}
 	rawUsers, _ := proto.Marshal(initialUsers)
-	_, _ = multiStore.WriteRawObject(context.Background(), "users.v1.pb", rawUsers)
+	_, _ = multiStore.WriteObject(context.Background(), "users.v1.pb.zst", rawUsers)
 
 	companies.SetStorageClientForTest(multiStore)
 	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {

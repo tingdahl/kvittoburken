@@ -48,7 +48,7 @@ func setupAPIEnv(mockStore *mockStorageClient) {
 	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
 		return mockStore, nil
 	})
-	_, _ = mockStore.WriteRawObject(context.Background(), "users.v1.pb", []byte{})
+	_, _ = mockStore.WriteObject(context.Background(), "users.v1.pb.zst", []byte{})
 	companies.SetStorageClientForTest(mockStore)
 	users.Init()
 	siteadmin.Init()

@@ -55,12 +55,12 @@ func getCSPHeader() string {
 
 func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, filePath string) {
 	acceptEncoding := r.Header.Get("Accept-Encoding")
-	supportsBr := strings.Contains(acceptEncoding, "br")
+	supportsZstd := strings.Contains(acceptEncoding, "zstd")
 
-	brPath := filePath + ".br"
-	hasBr := false
-	if fi, err := os.Stat(brPath); err == nil && !fi.IsDir() {
-		hasBr = true
+	zstPath := filePath + ".zst"
+	hasZst := false
+	if fi, err := os.Stat(zstPath); err == nil && !fi.IsDir() {
+		hasZst = true
 	}
 
 	hasUncompressed := false
@@ -68,7 +68,7 @@ func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, fil
 		hasUncompressed = true
 	}
 
-	if !hasBr && !hasUncompressed {
+	if !hasZst && !hasUncompressed {
 		http.NotFound(w, r)
 		return
 	}
@@ -108,9 +108,9 @@ func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, fil
 	}
 	w.Header().Set(common.ContentTypeString, ctype)
 
-	if supportsBr && hasBr {
-		w.Header().Set("Content-Encoding", "br")
-		http.ServeFile(w, r, brPath)
+	if supportsZstd && hasZst {
+		w.Header().Set("Content-Encoding", "zstd")
+		http.ServeFile(w, r, zstPath)
 		return
 	}
 
@@ -119,10 +119,10 @@ func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, fil
 		return
 	}
 
-	if hasBr {
-		compressedBytes, err := os.ReadFile(brPath)
+	if hasZst {
+		compressedBytes, err := os.ReadFile(zstPath)
 		if err == nil {
-			decompressed, err := storage.DecompressBrotli(compressedBytes)
+			decompressed, err := storage.DecompressZstd(compressedBytes)
 			if err == nil {
 				w.Header().Set("Content-Length", fmt.Sprintf("%d", len(decompressed)))
 				w.Write(decompressed)
@@ -173,7 +173,7 @@ func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 				s.serveStaticAsset(w, r, htmlPath)
 				return
 			}
-			if fi, err := os.Stat(htmlPath + ".br"); err == nil && !fi.IsDir() {
+			if fi, err := os.Stat(htmlPath + ".zst"); err == nil && !fi.IsDir() {
 				s.serveStaticAsset(w, r, htmlPath)
 				return
 			}
@@ -202,10 +202,10 @@ func initCSP(publicDir string) {
 			var err error
 			if strings.HasSuffix(name, ".html") {
 				content, err = os.ReadFile(filepath.Join(publicDir, name))
-			} else if strings.HasSuffix(name, ".html.br") {
+			} else if strings.HasSuffix(name, ".html.zst") {
 				raw, rErr := os.ReadFile(filepath.Join(publicDir, name))
 				if rErr == nil {
-					content, err = storage.DecompressBrotli(raw)
+					content, err = storage.DecompressZstd(raw)
 				} else {
 					err = rErr
 				}

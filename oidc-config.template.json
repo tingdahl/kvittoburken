@@ -1,13 +1,16 @@
 {
   "auth_providers": [
     {
-      "id": "microsoft",
-      "name": "Microsoft Entra ID",
-      "icon": "microsoft",
-      "issuer": "https://login.microsoftonline.com/common/v2.0",
-      "client_id": "a9a8ce66-c547-4b13-acdb-9752b6023ddc",
-      "secret_name": "MICROSOFT_OIDC_CLIENT_SECRET",
-      "redirect_path": "/auth/callback/microsoft",
+      "id": "google",
+      "name": "Google",
+      "icon": "google",
+      "issuer": "https://accounts.google.com",
+      "auth_url": "https://accounts.google.com/o/oauth2/v2/auth",
+      "token_url": "https://oauth2.googleapis.com/token",
+      "jwks_url": "https://www.googleapis.com/oauth2/v3/certs",
+      "client_id": "888870136297-0jkl37lu67vooghsdldd5gmsjptbijiv.apps.googleusercontent.com",
+      "secret_name": "GOOGLE_OIDC_CLIENT_SECRET",
+      "redirect_path": "/api/v1/auth/callback/google",
       "scopes": [
         "openid",
         "email",
@@ -15,13 +18,17 @@
       ]
     },
     {
-      "id": "google",
-      "name": "Google",
-      "icon": "google",
-      "issuer": "https://accounts.google.com",
-      "client_id": "888870136297-0jkl37lu67vooghsdldd5gmsjptbijiv.apps.googleusercontent.com",
-      "secret_name": "GOOGLE_OIDC_CLIENT_SECRET",
-      "redirect_path": "/auth/callback/google",
+      "id": "microsoft",
+      "name": "Microsoft Entra ID",
+      "icon": "microsoft",
+      "issuer": "https://login.microsoftonline.com/common/v2.0",
+      "auth_url": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+      "token_url": "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+      "jwks_url": "https://login.microsoftonline.com/common/discovery/v2.0/keys",
+      "client_id": "a9a8ce66-c547-4b13-acdb-9752b6023ddc",
+      "client_id_name": "MICROSOFT_OIDC_CLIENT_ID",
+      "secret_name": "MICROSOFT_OIDC_CLIENT_SECRET",
+      "redirect_path": "/api/v1/auth/callback/microsoft",
       "scopes": [
         "openid",
         "email",

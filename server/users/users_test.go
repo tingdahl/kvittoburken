@@ -153,8 +153,8 @@ func TestUpdateMethods(t *testing.T) {
 	}
 
 	u.Rwlock.RLock()
-	role, ok := u.users.Users[0].CompanyRoles[123]
-	if !ok || role != UserProtoRow_Role(RoleContributor) {
+	role, ok := u.users.Users[0].TenantRoles[123]
+	if !ok || role != int32(RoleContributor) {
 		t.Errorf("Company role was not set successfully: %+v", u.users.Users[0])
 	}
 	u.Rwlock.RUnlock()
@@ -348,9 +348,9 @@ func TestUsers_RunMaintenance(t *testing.T) {
 			{
 				Id:    "user-maint-1",
 				Email: "maint@example.com",
-				CompanyRoles: map[int64]UserProtoRow_Role{
-					validCompID: UserProtoRow_ROLE_ADMIN,
-					staleCompID: UserProtoRow_ROLE_CONTRIBUTOR,
+				TenantRoles: map[int64]int32{
+					validCompID: int32(RoleAdmin),
+					staleCompID: int32(RoleContributor),
 				},
 			},
 		},
@@ -378,10 +378,10 @@ func TestUsers_RunMaintenance(t *testing.T) {
 		t.Fatalf("Expected 1 user, got %d", len(u.users.Users))
 	}
 	user := u.users.Users[0]
-	if _, exists := user.CompanyRoles[staleCompID]; exists {
-		t.Errorf("Expected stale company role to be deleted, but still found: %v", user.CompanyRoles)
+	if _, exists := user.TenantRoles[staleCompID]; exists {
+		t.Errorf("Expected stale company role to be deleted, but still found: %v", user.TenantRoles)
 	}
-	if role, exists := user.CompanyRoles[validCompID]; !exists || role != UserProtoRow_ROLE_ADMIN {
+	if role, exists := user.TenantRoles[validCompID]; !exists || role != int32(RoleAdmin) {
 		t.Errorf("Expected valid company role to be preserved, got: %v (exists: %v)", role, exists)
 	}
 }

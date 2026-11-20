@@ -37,8 +37,12 @@ function generatePublicAuthConfig() {
                 name: p.name,
                 icon: p.icon || p.id,
                 authority: p.issuer || p.authority,
-                client_id: p.client_id,
-                redirect_path: p.redirect_path || `/auth/callback/${p.id}`,
+                ...(p.auth_url ? { auth_url: p.auth_url } : {}),
+                ...(p.token_url ? { token_url: p.token_url } : {}),
+                ...(p.jwks_url ? { jwks_url: p.jwks_url } : {}),
+                ...(p.client_id ? { client_id: p.client_id } : {}),
+                ...(p.client_id_name ? { client_id_name: p.client_id_name } : {}),
+                redirect_path: p.redirect_path || `/api/v1/auth/callback/${p.id}`,
             }));
             console.log(`Extracted ${providers.length} public auth providers from ${sourcePath} -> public/auth-config.json`);
         } catch (e) {

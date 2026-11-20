@@ -171,3 +171,9 @@ func WithUser(ctx context.Context, u *User) context.Context {
 	return context.WithValue(ctx, userContextKey, u)
 }
 
+// SanitizeReturnTo validates and canonicalizes a return_to URL to prevent open redirect
+// and token-leakage vulnerabilities.
+func SanitizeReturnTo(returnTo, appURL string, fallbackPath ...string) string {
+	return auth.SanitizeReturnTo(returnTo, appURL, fallbackPath...)
+}
+

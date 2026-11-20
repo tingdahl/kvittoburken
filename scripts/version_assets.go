@@ -14,7 +14,7 @@ import (
 	"sort"
 	"strings"
 
-	brrr "github.com/molecule-man/go-brrr"
+	"github.com/klauspost/compress/zstd"
 )
 
 
@@ -23,13 +23,13 @@ func main() {
 	publicDir := "client/public"
 	importMapPath := filepath.Join(sourceDir, "importmap.json")
 
-	// 0. Cleanup: remove existing hashed and .br files to avoid accumulation
-	hashedRegex := regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|mjs|css|svg|json|js\.map|mjs\.map)(\.br)?$`)
+	// 0. Cleanup: remove existing hashed and .zst/.br files to avoid accumulation
+	hashedRegex := regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|mjs|css|svg|json|js\.map|mjs\.map)(\.br|\.zst)?$`)
 	err := filepath.Walk(publicDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil
 		}
-		if !info.IsDir() && (hashedRegex.MatchString(info.Name()) || strings.HasSuffix(info.Name(), ".br")) {
+		if !info.IsDir() && (hashedRegex.MatchString(info.Name()) || strings.HasSuffix(info.Name(), ".br") || strings.HasSuffix(info.Name(), ".zst")) {
 			os.Remove(path)
 		}
 		return nil
@@ -329,27 +329,30 @@ func main() {
 		fmt.Printf("Generated versioned HTML for %s -> %s\n", sourcePath, destPath)
 	}
 
-	// 6. Pre-compress all assets in publicDir with Brotli (quality 11)
-	log.Printf("Pre-compressing all static assets in %s with Brotli (quality 11)...", publicDir)
+	// 6. Pre-compress all assets in publicDir with Zstd (best compression)
+	log.Printf("Pre-compressing all static assets in %s with Zstd...", publicDir)
+	encoder, err := zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedBestCompression))
+	if err != nil {
+		log.Fatalf("Failed to initialize Zstd encoder: %v", err)
+	}
+	defer encoder.Close()
+
 	compressedCount := 0
 	err = filepath.Walk(publicDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return err
 		}
-		if strings.HasSuffix(path, ".br") {
+		if strings.HasSuffix(path, ".zst") {
 			return nil
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return fmt.Errorf("failed to read %s for compression: %w", path, err)
 		}
-		compressed, err := brrr.Compress(data, 11)
-		if err != nil {
-			return fmt.Errorf("failed to compress %s: %w", path, err)
-		}
-		brPath := path + ".br"
-		if err := os.WriteFile(brPath, compressed, 0644); err != nil {
-			return fmt.Errorf("failed to write %s: %w", brPath, err)
+		compressed := encoder.EncodeAll(data, nil)
+		zstPath := path + ".zst"
+		if err := os.WriteFile(zstPath, compressed, 0644); err != nil {
+			return fmt.Errorf("failed to write %s: %w", zstPath, err)
 		}
 		// Remove uncompressed original asset to minimize disk usage and container size
 		_ = os.Remove(path)
@@ -359,5 +362,5 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to pre-compress static assets: %v", err)
 	}
-	log.Printf("Successfully pre-compressed %d static assets with Brotli.", compressedCount)
+	log.Printf("Successfully pre-compressed %d static assets with Zstd.", compressedCount)
 }

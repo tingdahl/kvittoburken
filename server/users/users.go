@@ -6,19 +6,33 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	"bokforing/audit"
 	"bokforing/common"
 	"bokforing/companies"
 	"bokforing/i18n"
+	goutilsusers "github.com/tingdahl/goutils/users"
 	"github.com/tingdahl/goutils/storage"
 	"github.com/tingdahl/goutils/storage/docstore"
 
 	"google.golang.org/protobuf/proto"
 )
 
-const SchemaMinor int32 = 0
+const SchemaMinor int32 = goutilsusers.SchemaMinor
+
+// Type aliases from goutils/users
+type UserProtoRow = goutilsusers.UserProtoRow
+type UserSessionProfileProto = goutilsusers.UserSessionProfileProto
+type UsersProto = goutilsusers.UsersProto
+
+// Error aliases
+var (
+	ErrUserNotFound          = goutilsusers.ErrUserNotFound
+	ErrUserAlreadyExists     = goutilsusers.ErrUserAlreadyExists
+	ErrIdentityAlreadyLinked = goutilsusers.ErrIdentityAlreadyLinked
+)
 
 var (
 	users UsersClient
@@ -86,6 +100,7 @@ func (u *UsersClient) AddUserWithIdentity(email string, id string, providerID st
 			CreatedAtUnixMs: time.Now().UnixMilli(),
 			UpdatedAtUnixMs: time.Now().UnixMilli(),
 			Identities:      identities,
+			TenantRoles:     make(map[int64]int32),
 		})
 		return nil
 	})
@@ -223,8 +238,8 @@ func (u *UsersClient) GetUserByID(id string) *User {
 	u.Rwlock.RLock()
 	for _, user := range u.users.Users {
 		if user.Id == id {
-			rights := make([]CompanyRight, 0, len(user.CompanyRoles))
-			for compID, role := range user.CompanyRoles {
+			rights := make([]CompanyRight, 0, len(user.TenantRoles))
+			for compID, role := range user.TenantRoles {
 				rights = append(rights, CompanyRight{
 					CompanyID: compID,
 					Role:      Role(role),
@@ -235,7 +250,7 @@ func (u *UsersClient) GetUserByID(id string) *User {
 				identities[k] = v
 			}
 			u.Rwlock.RUnlock()
-			return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
+			return &User{ID: user.Id, Email: user.Email, Name: user.Name, Identities: identities, CompanyRights: rights}
 		}
 	}
 	u.Rwlock.RUnlock()
@@ -246,8 +261,8 @@ func (u *UsersClient) GetUserByID(id string) *User {
 		defer u.Rwlock.RUnlock()
 		for _, user := range u.users.Users {
 			if user.Id == id {
-				rights := make([]CompanyRight, 0, len(user.CompanyRoles))
-				for compID, role := range user.CompanyRoles {
+				rights := make([]CompanyRight, 0, len(user.TenantRoles))
+				for compID, role := range user.TenantRoles {
 					rights = append(rights, CompanyRight{
 						CompanyID: compID,
 						Role:      Role(role),
@@ -257,7 +272,7 @@ func (u *UsersClient) GetUserByID(id string) *User {
 				for k, v := range user.Identities {
 					identities[k] = v
 				}
-				return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
+				return &User{ID: user.Id, Email: user.Email, Name: user.Name, Identities: identities, CompanyRights: rights}
 			}
 		}
 	}
@@ -271,9 +286,9 @@ func (u *UsersClient) GetUserByIdentity(providerID string, subjectID string) *Us
 	}
 	u.Rwlock.RLock()
 	for _, user := range u.users.Users {
-		if user.Identities != nil && user.Identities[providerID] == subjectID {
-			rights := make([]CompanyRight, 0, len(user.CompanyRoles))
-			for compID, role := range user.CompanyRoles {
+		if (user.Identities != nil && user.Identities[providerID] == subjectID) || user.Id == subjectID {
+			rights := make([]CompanyRight, 0, len(user.TenantRoles))
+			for compID, role := range user.TenantRoles {
 				rights = append(rights, CompanyRight{
 					CompanyID: compID,
 					Role:      Role(role),
@@ -284,22 +299,7 @@ func (u *UsersClient) GetUserByIdentity(providerID string, subjectID string) *Us
 				identities[k] = v
 			}
 			u.Rwlock.RUnlock()
-			return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
-		}
-		if user.Id == subjectID {
-			rights := make([]CompanyRight, 0, len(user.CompanyRoles))
-			for compID, role := range user.CompanyRoles {
-				rights = append(rights, CompanyRight{
-					CompanyID: compID,
-					Role:      Role(role),
-				})
-			}
-			identities := make(map[string]string)
-			for k, v := range user.Identities {
-				identities[k] = v
-			}
-			u.Rwlock.RUnlock()
-			return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
+			return &User{ID: user.Id, Email: user.Email, Name: user.Name, Identities: identities, CompanyRights: rights}
 		}
 	}
 	u.Rwlock.RUnlock()
@@ -310,8 +310,8 @@ func (u *UsersClient) GetUserByIdentity(providerID string, subjectID string) *Us
 		defer u.Rwlock.RUnlock()
 		for _, user := range u.users.Users {
 			if (user.Identities != nil && user.Identities[providerID] == subjectID) || user.Id == subjectID {
-				rights := make([]CompanyRight, 0, len(user.CompanyRoles))
-				for compID, role := range user.CompanyRoles {
+				rights := make([]CompanyRight, 0, len(user.TenantRoles))
+				for compID, role := range user.TenantRoles {
 					rights = append(rights, CompanyRight{
 						CompanyID: compID,
 						Role:      Role(role),
@@ -321,7 +321,7 @@ func (u *UsersClient) GetUserByIdentity(providerID string, subjectID string) *Us
 				for k, v := range user.Identities {
 					identities[k] = v
 				}
-				return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
+				return &User{ID: user.Id, Email: user.Email, Name: user.Name, Identities: identities, CompanyRights: rights}
 			}
 		}
 	}
@@ -352,9 +352,9 @@ func (u *UsersClient) LinkUserIdentity(userID string, providerID string, subject
 func (u *UsersClient) GetUserByEmail(email string) *User {
 	u.Rwlock.RLock()
 	for _, user := range u.users.Users {
-		if user.Email == email {
-			rights := make([]CompanyRight, 0, len(user.CompanyRoles))
-			for compID, role := range user.CompanyRoles {
+		if strings.EqualFold(user.Email, email) {
+			rights := make([]CompanyRight, 0, len(user.TenantRoles))
+			for compID, role := range user.TenantRoles {
 				rights = append(rights, CompanyRight{
 					CompanyID: compID,
 					Role:      Role(role),
@@ -365,7 +365,7 @@ func (u *UsersClient) GetUserByEmail(email string) *User {
 				identities[k] = v
 			}
 			u.Rwlock.RUnlock()
-			return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
+			return &User{ID: user.Id, Email: user.Email, Name: user.Name, Identities: identities, CompanyRights: rights}
 		}
 	}
 	u.Rwlock.RUnlock()
@@ -375,9 +375,9 @@ func (u *UsersClient) GetUserByEmail(email string) *User {
 		u.Rwlock.RLock()
 		defer u.Rwlock.RUnlock()
 		for _, user := range u.users.Users {
-			if user.Email == email {
-				rights := make([]CompanyRight, 0, len(user.CompanyRoles))
-				for compID, role := range user.CompanyRoles {
+			if strings.EqualFold(user.Email, email) {
+				rights := make([]CompanyRight, 0, len(user.TenantRoles))
+				for compID, role := range user.TenantRoles {
 					rights = append(rights, CompanyRight{
 						CompanyID: compID,
 						Role:      Role(role),
@@ -387,7 +387,7 @@ func (u *UsersClient) GetUserByEmail(email string) *User {
 				for k, v := range user.Identities {
 					identities[k] = v
 				}
-				return &User{ID: user.Id, Email: user.Email, Identities: identities, CompanyRights: rights}
+				return &User{ID: user.Id, Email: user.Email, Name: user.Name, Identities: identities, CompanyRights: rights}
 			}
 		}
 	}
@@ -419,7 +419,7 @@ func (u *UsersClient) UpdateUserID(email string, newID string) error {
 		usersProto := msg.(*UsersProto)
 		found := false
 		for _, user := range usersProto.Users {
-			if user.Email == email {
+			if strings.EqualFold(user.Email, email) {
 				user.Id = newID
 				user.UpdatedAtUnixMs = time.Now().UnixMilli()
 				found = true
@@ -442,10 +442,10 @@ func (u *UsersClient) SetCompanyRole(ctx context.Context, userID string, company
 		usersProto := msg.(*UsersProto)
 		for _, user := range usersProto.Users {
 			if user.Id == userID {
-				if user.CompanyRoles == nil {
-					user.CompanyRoles = make(map[int64]UserProtoRow_Role)
+				if user.TenantRoles == nil {
+					user.TenantRoles = make(map[int64]int32)
 				}
-				user.CompanyRoles[companyID] = UserProtoRow_Role(role)
+				user.TenantRoles[companyID] = int32(role)
 				user.UpdatedAtUnixMs = time.Now().UnixMilli()
 				targetUserEmail = user.Email
 				return nil
@@ -511,7 +511,7 @@ func RunMaintenance(ctx context.Context) error {
 
 	var hasOrphanRoles bool
 	for _, user := range u.users.Users {
-		for compID := range user.CompanyRoles {
+		for compID := range user.TenantRoles {
 			if !validCompanies[compID] {
 				hasOrphanRoles = true
 				break
@@ -530,13 +530,13 @@ func RunMaintenance(ctx context.Context) error {
 		usersProto := msg.(*UsersProto)
 		now := time.Now().UnixMilli()
 		for _, user := range usersProto.Users {
-			if user.CompanyRoles == nil {
+			if user.TenantRoles == nil {
 				continue
 			}
 			var removedAny bool
-			for compID := range user.CompanyRoles {
+			for compID := range user.TenantRoles {
 				if !validCompanies[compID] {
-					delete(user.CompanyRoles, compID)
+					delete(user.TenantRoles, compID)
 					removedAny = true
 					slog.InfoContext(ctx, "Maintenance: removed stale company role from user", "userId", user.Id, "companyId", compID)
 				}

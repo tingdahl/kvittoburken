@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { AuthManager, Role, roleToString, SignInPanelHandler } from './auth.js';
+import { AuthManager, Role, roleToString, SignInPanelHandler, AUTH_ERROR_LOGIN_NOT_REQUESTED } from './auth.js';
 import { I18n } from './i18n.js';
 
 describe('auth roleToString', () => {
@@ -76,5 +76,45 @@ describe('SignInPanelHandler', () => {
 
         const buttons = document.querySelectorAll('.sso-sign-in-btn');
         expect(buttons.length).toBe(2);
+    });
+});
+
+describe('Login nonce and callback security', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        sessionStorage.clear();
+    });
+
+    it('builds login return_to with current session login nonce', () => {
+        const auth = new AuthManager();
+        const returnTo = auth.buildLoginReturnTo();
+        const nonce = sessionStorage.getItem('login_nonce');
+        expect(nonce).toBeTruthy();
+        expect(returnTo).toContain(`login_nonce=${nonce}`);
+    });
+
+    it('rejects sign-in token if login nonce is missing or mismatched', () => {
+        const auth = new AuthManager();
+        sessionStorage.setItem('login_nonce', 'valid-nonce-123');
+
+        // URL contains token but mismatched nonce
+        window.history.replaceState({}, '', '/?login_nonce=wrong-nonce#token=test.jwt.token');
+
+        const ok = auth.checkUrlForToken();
+        expect(ok).toBe(false);
+        expect(auth.getLastAuthError()).toBe(AUTH_ERROR_LOGIN_NOT_REQUESTED);
+        expect(auth.getAuthToken()).toBeNull();
+    });
+
+    it('accepts sign-in token if login nonce matches sessionStorage', () => {
+        const auth = new AuthManager();
+        sessionStorage.setItem('login_nonce', 'valid-nonce-123');
+
+        window.history.replaceState({}, '', '/?login_nonce=valid-nonce-123#token=valid.jwt.token');
+
+        const ok = auth.checkUrlForToken();
+        expect(ok).toBe(true);
+        expect(auth.getLastAuthError()).toBeNull();
+        expect(auth.getAuthToken()).toBe('valid.jwt.token');
     });
 });

@@ -3,5 +3,9 @@
 package main
 
 import (
-	_ "github.com/tingdahl/goutils/storage/s3"
+	"github.com/tingdahl/goutils/storage/s3"
 )
+
+func init() {
+	fallbackS3Init = s3.Init
+}

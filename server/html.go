@@ -45,33 +45,36 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 
 	// Register OIDC login and callback routes if registry is configured
 	if oidcRegistry != nil && len(oidcRegistry.Providers) > 0 {
+		appURL := common.Config().GetConfigString("APP_URL")
 		authOpts := &auth.AuthRoutesOptions{
-			LoginPathPrefix: "/api/v1/auth",
+			PathPrefix:      "/api/v1/auth",
 			DefaultReturnTo: "/",
 			OnSuccess: func(w http.ResponseWriter, req *http.Request, p *auth.RegisteredProvider, rawIDToken string, returnTo string) {
+				target := auth.SanitizeReturnTo(returnTo, appURL, "/")
+
 				var rawClaims map[string]interface{}
 				token, err := p.Verifier.Verify(req.Context(), rawIDToken)
 				if err != nil {
 					slog.Error("Failed to verify raw ID token in callback", "error", err)
-					http.Redirect(w, req, auth.BuildAuthErrorRedirect(returnTo, "invalid_token", p.Config.ID, ""), http.StatusFound)
+					http.Redirect(w, req, auth.BuildAuthErrorRedirect(target, "invalid_token", p.Config.ID, ""), http.StatusFound)
 					return
 				}
 				if err := token.Claims(&rawClaims); err != nil {
 					slog.Error("Failed to extract claims in callback", "error", err)
-					http.Redirect(w, req, auth.BuildAuthErrorRedirect(returnTo, "invalid_claims", p.Config.ID, ""), http.StatusFound)
+					http.Redirect(w, req, auth.BuildAuthErrorRedirect(target, "invalid_claims", p.Config.ID, ""), http.StatusFound)
 					return
 				}
 				identity := auth.IdentityFromClaims(p.Config.ID, token.Issuer, token.Subject, rawClaims)
 				resolvedCtx, err := users.GetResolver().ResolveIdentity(req.Context(), identity)
 				if err != nil {
 					slog.Warn("Identity resolution failed in callback", "error", err, "email", identity.Email)
-					http.Redirect(w, req, auth.BuildAuthErrorRedirect(returnTo, "resolution_failed", identity.ProviderID, identity.Email), http.StatusFound)
+					http.Redirect(w, req, auth.BuildAuthErrorRedirect(target, "resolution_failed", identity.ProviderID, identity.Email), http.StatusFound)
 					return
 				}
 				user := users.GetUser(resolvedCtx)
 				if user == nil {
 					slog.Error("User not found after identity resolution in callback", "email", identity.Email)
-					http.Redirect(w, req, auth.BuildAuthErrorRedirect(returnTo, "user_not_found", identity.ProviderID, identity.Email), http.StatusFound)
+					http.Redirect(w, req, auth.BuildAuthErrorRedirect(target, "user_not_found", identity.ProviderID, identity.Email), http.StatusFound)
 					return
 				}
 
@@ -79,15 +82,15 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 					sessionToken, err := sessionTokenManager.MintUserSessionToken(user.ID, identity.ProviderID)
 					if err != nil {
 						slog.Error("Failed to mint session token", "error", err, "user_id", user.ID)
-						http.Redirect(w, req, auth.BuildAuthErrorRedirect(returnTo, "token_mint_failed", identity.ProviderID, identity.Email), http.StatusFound)
+						http.Redirect(w, req, auth.BuildAuthErrorRedirect(target, "token_mint_failed", identity.ProviderID, identity.Email), http.StatusFound)
 						return
 					}
 					slog.Info("Successfully issued user application session token", "user_id", user.ID, "email", user.Email, "provider", identity.ProviderID)
-					http.Redirect(w, req, auth.BuildSessionRedirect(returnTo, sessionToken), http.StatusFound)
+					http.Redirect(w, req, auth.BuildSessionRedirect(target, sessionToken), http.StatusFound)
 					return
 				}
 
-				http.Redirect(w, req, auth.BuildSessionRedirect(returnTo, rawIDToken), http.StatusFound)
+				http.Redirect(w, req, auth.BuildSessionRedirect(target, rawIDToken), http.StatusFound)
 			},
 		}
 
@@ -96,6 +99,7 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 
 		mainMux.HandleFunc("GET /api/v1/auth/{id}/login", loginHandler)
 		mainMux.HandleFunc("GET /api/v1/auth/{id}/callback", callbackHandler)
+		mainMux.HandleFunc("GET /api/v1/auth/callback/{id}", callbackHandler)
 		mainMux.HandleFunc("GET /auth/{id}/login", loginHandler)
 		mainMux.HandleFunc("GET /auth/{id}/callback", callbackHandler)
 		mainMux.HandleFunc("GET /auth/callback/{id}", callbackHandler)

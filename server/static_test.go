@@ -12,7 +12,7 @@ import (
 	"github.com/tingdahl/goutils/storage"
 )
 
-func TestServeStaticAsset_BrotliAndHeaders(t *testing.T) {
+func TestServeStaticAsset_ZstdAndHeaders(t *testing.T) {
 	tempDir, err := os.MkdirTemp("", "static_test_*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -30,12 +30,12 @@ func TestServeStaticAsset_BrotliAndHeaders(t *testing.T) {
 		t.Fatalf("Failed to write js file: %v", err)
 	}
 
-	compressedBytes, err := storage.CompressBrotli(jsContent)
+	compressedBytes, err := storage.CompressZstd(jsContent)
 	if err != nil {
 		t.Fatalf("Failed to compress: %v", err)
 	}
-	if err := os.WriteFile(jsPath+".br", compressedBytes, 0644); err != nil {
-		t.Fatalf("Failed to write .br file: %v", err)
+	if err := os.WriteFile(jsPath+".zst", compressedBytes, 0644); err != nil {
+		t.Fatalf("Failed to write .zst file: %v", err)
 	}
 
 	svgContent := []byte("<svg><circle r='10'/></svg>")
@@ -46,15 +46,15 @@ func TestServeStaticAsset_BrotliAndHeaders(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/"+jsHashedName, nil)
-	req.Header.Set("Accept-Encoding", "gzip, deflate, br")
+	req.Header.Set("Accept-Encoding", "gzip, deflate, zstd")
 	rec := httptest.NewRecorder()
 	srv.handleSPA(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("Expected 200 OK, got %d", rec.Code)
 	}
-	if rec.Header().Get("Content-Encoding") != "br" {
-		t.Errorf("Expected Content-Encoding: br, got %s", rec.Header().Get("Content-Encoding"))
+	if rec.Header().Get("Content-Encoding") != "zstd" {
+		t.Errorf("Expected Content-Encoding: zstd, got %s", rec.Header().Get("Content-Encoding"))
 	}
 	if rec.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
 		t.Errorf("Expected immutable Cache-Control for hashed asset, got %s", rec.Header().Get("Cache-Control"))
@@ -82,15 +82,15 @@ func TestServeStaticAsset_BrotliAndHeaders(t *testing.T) {
 	os.Remove(svgPath)
 
 	req = httptest.NewRequest(http.MethodGet, "/"+jsHashedName, nil)
-	req.Header.Set("Accept-Encoding", "gzip, deflate, br")
+	req.Header.Set("Accept-Encoding", "gzip, deflate, zstd")
 	rec = httptest.NewRecorder()
 	srv.handleSPA(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Errorf("Expected 200 OK for .br only, got %d", rec.Code)
+		t.Errorf("Expected 200 OK for .zst only, got %d", rec.Code)
 	}
-	if rec.Header().Get("Content-Encoding") != "br" {
-		t.Errorf("Expected Content-Encoding: br, got %s", rec.Header().Get("Content-Encoding"))
+	if rec.Header().Get("Content-Encoding") != "zstd" {
+		t.Errorf("Expected Content-Encoding: zstd, got %s", rec.Header().Get("Content-Encoding"))
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/"+jsHashedName, nil)
@@ -109,15 +109,15 @@ func TestServeStaticAsset_BrotliAndHeaders(t *testing.T) {
 	}
 
 	htmlContent := []byte(`<html><head><script type="importmap">{"imports":{}}</script></head><body></body></html>`)
-	htmlCompressed, err := storage.CompressBrotli(htmlContent)
+	htmlCompressed, err := storage.CompressZstd(htmlContent)
 	if err != nil {
 		t.Fatalf("Failed to compress html: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(tempDir, "index.html.br"), htmlCompressed, 0644); err != nil {
-		t.Fatalf("Failed to write index.html.br: %v", err)
+	if err := os.WriteFile(filepath.Join(tempDir, "index.html.zst"), htmlCompressed, 0644); err != nil {
+		t.Fatalf("Failed to write index.html.zst: %v", err)
 	}
 	initCSP(tempDir)
 	if cspHeaderValue == "" {
-		t.Errorf("Expected non-empty CSP header value from initCSP with .html.br")
+		t.Errorf("Expected non-empty CSP header value from initCSP with .html.zst")
 	}
 }

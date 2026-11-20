@@ -21,6 +21,8 @@ import (
 	"github.com/tingdahl/goutils/telemetry"
 )
 
+var fallbackS3Init func() error
+
 
 func requireConfig(key string) string {
 	val := strings.TrimSpace(common.Config().GetConfigString(key))
@@ -68,7 +70,13 @@ func main() {
 	}
 
 	if err := storage.InitFromEnv(); err != nil {
-		log.Fatalf("Storage driver initialization failed: %v", err)
+		if fallbackS3Init != nil {
+			if s3Err := fallbackS3Init(); s3Err != nil {
+				log.Fatalf("Storage driver initialization failed: %v (s3 fallback failed: %v)", err, s3Err)
+			}
+		} else {
+			log.Fatalf("Storage driver initialization failed: %v", err)
+		}
 	}
 
 	companies.Init()

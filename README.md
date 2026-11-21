@@ -211,3 +211,4 @@ Please adhere to [AI_GUIDELINES.md](AI_GUIDELINES.md) when contributing:
 - Extract user-visible text into `client/locales/` (`I18n.t('KEY')`).
 - Keep cloud-specific implementations isolated behind Go interfaces.
 
+# kvittoburken.se

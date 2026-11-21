@@ -96,6 +96,10 @@ func (h *Handler) executeCompanyCreation(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
+	if !checkCompanyCreateAccess(w, r, user) {
+		return
+	}
+
 	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
@@ -211,6 +215,10 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !checkCompanyWriteAccess(w, r, user, id) {
+		return
+	}
+
 	body, err := httputil.ReadLimitedBody(w, r, httputil.DefaultMaxRequestBodySize)
 	if err != nil {
 		return
@@ -308,6 +316,10 @@ func (h *Handler) handleUndeleteCompany(w http.ResponseWriter, r *http.Request) 
 
 	if !user.MayWriteCompany(id) && !user.MayDeleteCompany(id) {
 		http.Error(w, common.Forbidden, http.StatusForbidden)
+		return
+	}
+
+	if !checkCompanyWriteAccess(w, r, user, id) {
 		return
 	}
 

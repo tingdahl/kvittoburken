@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"fmt"
@@ -24,14 +24,16 @@ type webServer struct {
 }
 
 // setupRoutes initializes all HTTP handlers and routing for the application
-func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, sessionTokenManager *auth.SessionTokenManager) {
+func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, sessionTokenManager *auth.SessionTokenManager, opts Options) {
+	api.SetAccessChecker(opts.AccessChecker)
+
 	// Wrap authenticated routes with application session token validation
 	jwtAuth := users.SessionAuthMiddleware(auditLogger, sessionTokenManager)
 
 	srv := &webServer{
 		oidcRegistry: oidcRegistry,
 	}
-	initStatic(srv)
+	initStatic(srv, opts.ExtraCSPConnectSrc...)
 
 	// Initialize API routing
 	mainMux := http.NewServeMux()
@@ -43,6 +45,10 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 	api.HandleSiteAdminRoutes(mainMux, jwtAuth)
 	api.HandleCronRoutes(mainMux)
 	api.HandleHealthRoutes(mainMux)
+
+	if opts.RegisterRoutes != nil {
+		opts.RegisterRoutes(mainMux, jwtAuth, auditLogger)
+	}
 
 	// Register OIDC login and callback routes if registry is configured
 	if oidcRegistry != nil && len(oidcRegistry.Providers) > 0 {
@@ -124,7 +130,7 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 	}
 
 	secCfg := httputil.DefaultSecurityHeadersConfig()
-	secCfg.CSP = getCSPHeader()
+	secCfg.CSP = getCSPHeader(opts.ExtraCSPConnectSrc...)
 
 	corsOpts := httputil.DefaultCORSOptions()
 	if appURL := common.Config().GetConfigString("APP_URL"); appURL != "" {

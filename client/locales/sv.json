@@ -4,6 +4,7 @@
     "SIGN_IN_WITH_GOOGLE": "Logga in med Google",
     "INITIALIZING": "Initierar...",
     "FAILED_TO_CONNECT": "Kunde inte ansluta. Vänligen ladda om sidan.",
+    "ERROR_SUBSCRIPTION_REQUIRED": "Aktiv prenumeration krävs för att göra ändringar.",
     "YOUR_COMPANIES": "Dina företag",
     "HOME": "Hem",
     "SIGN_OUT": "Logga ut",

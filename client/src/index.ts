@@ -7,6 +7,7 @@ import { CompanyManager } from "./features/company/company_manager.js";
 import { CacheSync, CACHE_DOMAIN_COMPANIES, CACHE_DOMAIN_USERS } from "./core/cache_sync.js";
 import * as proto from "./proto/compiled_proto.js";
 import { setupProtoLogging } from "@tingdahl/tsutils/proto";
+import { appExtension } from "@app-extension";
 
 // Initialize protobuf debug logging
 setupProtoLogging(proto);
@@ -156,6 +157,13 @@ async function init(): Promise<void> {
         const isAuthenticated = await authManager.establishSession();
 
         if (isAuthenticated) {
+            await appExtension.init({
+                authManager,
+                companyManager,
+                pageManager,
+                getToken,
+                notifyReadOnlyChanged: () => applyExtensionState(companyManager.getCompanyId()),
+            });
             try {
                 const companiesList = await companyManager.getCompanies(true);
                 const hasSelected = companyManager.initSavedCompany();
@@ -183,16 +191,45 @@ async function init(): Promise<void> {
     }
 }
 
-function companySelectionChanged(companyId: string, targetPanelId?: string): void {
+async function companySelectionChanged(companyId: string, targetPanelId?: string): Promise<void> {
     const companyDetails = companyManager.getCompanyDetails();
     if (!companyDetails) {
+        applyExtensionState(null);
         pageManager.showPanel(companyManager.selectCompanyPanelId);
         return;
     }
 
+    await appExtension.onCompanyChanged(companyId);
+    applyExtensionState(companyId);
+
     menuManager.disableMenus(false);
     pageManager.showPanel(targetPanelId || companyManager.companySummaryPanelId);
     headerHandler.refresh();
+}
+
+function applyExtensionState(companyId: string | null): void {
+    const readOnly = appExtension.isReadOnly(companyId);
+    document.body.classList.toggle('read-only', readOnly);
+
+    const headerSlot = document.getElementById('header-extension-slot');
+    if (headerSlot) {
+        headerSlot.innerHTML = '';
+        appExtension.renderHeaderSlot(headerSlot);
+    }
+
+    const bannerSlot = document.getElementById('banner-extension-slot');
+    if (bannerSlot) {
+        bannerSlot.innerHTML = '';
+        appExtension.renderBannerSlot(bannerSlot);
+    }
+
+    const settingsSlot = document.getElementById('company-settings-extension-slot');
+    if (settingsSlot) {
+        settingsSlot.innerHTML = '';
+        if (companyId) {
+            appExtension.renderCompanySettingsSlot(settingsSlot, companyId);
+        }
+    }
 }
 
 async function getToken(): Promise<string | null> {

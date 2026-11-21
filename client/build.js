@@ -70,6 +70,19 @@ const noInquirePlugin = {
     },
 };
 
+const extensionEntry = process.env.EXTENSION_ENTRY
+    ? path.resolve(process.env.EXTENSION_ENTRY)
+    : path.resolve('src/core/extension_noop.ts');
+
+const extensionPlugin = {
+    name: 'app-extension',
+    setup(build) {
+        build.onResolve({ filter: /^@app-extension$/ }, () => ({
+            path: extensionEntry,
+        }));
+    },
+};
+
 await esbuild.build({
     entryPoints: ['src/index.ts', 'src/viewfile.ts'],
     bundle: true,
@@ -80,7 +93,7 @@ await esbuild.build({
     publicPath: assetsBaseUrl ? `${assetsBaseUrl}/` : '/',
     treeShaking: true,
     sourcemap: true,
-    plugins: [noInquirePlugin],
+    plugins: [noInquirePlugin, extensionPlugin],
     define: {
         __ASSETS_BASE_URL__: JSON.stringify(assetsBaseUrl),
         __API_BASE_URL__: JSON.stringify(apiBaseUrl),

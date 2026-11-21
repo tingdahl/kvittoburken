@@ -51,7 +51,7 @@ generate-bas:
 
 build-assets: build-proto generate-bas $(CLIENT_NODE_MODULES)
 	@echo "Compiling and bundling frontend assets..."
-	cd client && ASSETS_URL="$(ASSETS_URL)" API_BASE_URL="$(API_BASE_URL)" npm run build
+	cd client && ASSETS_URL="$(ASSETS_URL)" API_BASE_URL="$(API_BASE_URL)" EXTENSION_ENTRY="$(EXTENSION_ENTRY)" npm run build
 	@echo "Copying worker assets..."
 	mkdir -p client/public/vendor/pdfjs
 	cp client/node_modules/pdfjs-dist/build/pdf.worker.min.mjs client/public/vendor/pdfjs/pdf.worker.min.mjs

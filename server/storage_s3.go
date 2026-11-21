@@ -3,9 +3,10 @@
 package main
 
 import (
+	"bokforing/app"
 	"github.com/tingdahl/goutils/storage/s3"
 )
 
 func init() {
-	fallbackS3Init = s3.Init
+	app.RegisterFallbackS3Init(s3.Init)
 }

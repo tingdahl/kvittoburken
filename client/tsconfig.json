@@ -12,7 +12,10 @@
     "skipLibCheck": true,
 
     "sourceMap": true,
-    "inlineSources": true
+    "inlineSources": true,
+    "paths": {
+      "@app-extension": ["./src/core/extension_noop.ts"]
+    }
   },
   "include": ["src/**/*"],
   "exclude": ["src/**/*.test.ts", "src/test-setup.ts"]

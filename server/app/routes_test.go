@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"log/slog"
@@ -70,7 +70,7 @@ func TestSetupRoutes_AuthRoutesNoConflict(t *testing.T) {
 			{Config: users.AuthProviderConfig{ID: "google"}},
 		},
 	}
-	setupRoutes(slog.Default(), reg, nil)
+	setupRoutes(slog.Default(), reg, nil, DefaultOptions())
 
 	for _, tc := range []struct {
 		method string

@@ -98,5 +98,9 @@ func hasCompanyWritePermission(w http.ResponseWriter, r *http.Request) (ok bool,
 		return false, "", ""
 	}
 
+	if !checkCompanyWriteAccess(w, r, user, compIDInt) {
+		return false, "", ""
+	}
+
 	return true, strconv.FormatInt(compIDInt, 10), user.ID
 }

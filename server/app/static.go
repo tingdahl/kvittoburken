@@ -1,6 +1,6 @@
 //go:build !exclude_static && !no_static
 
-package main
+package app
 
 import (
 	"crypto/sha256"
@@ -33,24 +33,24 @@ var (
 	hashedAssetRegex = regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|mjs|css|svg|json|js\.map|mjs\.map)$`)
 )
 
-func initStatic(srv *webServer) {
+func initStatic(srv *webServer, extraConnectSrc ...string) {
 	publicDir := "./client/public"
 	if _, err := os.Stat("/app/client/public"); err == nil {
 		publicDir = "/app/client/public"
 	}
 	srv.publicDir = filepath.Clean(publicDir)
-	initCSP(srv.publicDir)
+	initCSP(srv.publicDir, extraConnectSrc...)
 }
 
 func registerStaticRoutes(mainMux *http.ServeMux, srv *webServer) {
 	mainMux.HandleFunc("/", srv.handleSPA)
 }
 
-func getCSPHeader() string {
+func getCSPHeader(extraConnectSrc ...string) string {
 	if cspHeaderValue != "" {
 		return cspHeaderValue
 	}
-	return buildCSP("'self'", "'wasm-unsafe-eval'")
+	return buildCSP(extraConnectSrc, "'self'", "'wasm-unsafe-eval'")
 }
 
 func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, filePath string) {
@@ -190,7 +190,7 @@ func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 	s.serveStaticAsset(w, r, fullPath)
 }
 
-func initCSP(publicDir string) {
+func initCSP(publicDir string, extraConnectSrc ...string) {
 	reScript := regexp.MustCompile(`(?s)<script(?:\s+[^>]*)?>(.*?)</script>`)
 	hashes := make(map[string]bool)
 
@@ -241,10 +241,10 @@ func initCSP(publicDir string) {
 		scriptSrcParts = append(scriptSrcParts, fmt.Sprintf("'sha256-%s'", h))
 	}
 
-	cspHeaderValue = buildCSP(scriptSrcParts...)
+	cspHeaderValue = buildCSP(extraConnectSrc, scriptSrcParts...)
 }
 
-func buildCSP(scriptSources ...string) string {
+func buildCSP(extraConnectSrc []string, scriptSources ...string) string {
 	scriptSrc := "'self' 'wasm-unsafe-eval'"
 	if len(scriptSources) > 0 {
 		scriptSrc = strings.Join(scriptSources, " ")
@@ -268,6 +268,11 @@ func buildCSP(scriptSources ...string) string {
 
 	if apiURL := common.Config().GetConfigString("API_URL"); apiURL != "" {
 		connectSrc += " " + apiURL
+	}
+	for _, origin := range extraConnectSrc {
+		if trimmed := strings.TrimSpace(origin); trimmed != "" {
+			connectSrc += " " + trimmed
+		}
 	}
 
 	directives := []string{

@@ -1,6 +1,6 @@
 //go:build !exclude_static && !no_static
 
-package main
+package app
 
 import (
 	"net/http"

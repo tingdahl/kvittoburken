@@ -1,12 +1,12 @@
 //go:build exclude_static || no_static
 
-package main
+package app
 
 import (
 	"net/http"
 )
 
-func initStatic(srv *webServer) {
+func initStatic(srv *webServer, extraConnectSrc ...string) {
 	// No static asset directory required in pure API mode
 }
 
@@ -16,6 +16,6 @@ func registerStaticRoutes(mainMux *http.ServeMux, srv *webServer) {
 	})
 }
 
-func getCSPHeader() string {
+func getCSPHeader(extraConnectSrc ...string) string {
 	return "default-src 'none'; frame-ancestors 'none'"
 }

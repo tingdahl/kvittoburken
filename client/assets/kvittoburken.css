@@ -1583,6 +1583,14 @@ tr:hover td {
     display: none;
 }
 
+.extension-slot:empty {
+    display: none;
+}
+
+body.read-only .write-only-action {
+    display: none !important;
+}
+
 .sign-in-buttons-container {
     display: flex;
     flex-direction: column;
@@ -2323,6 +2331,14 @@ tr:hover td {
    ========================================================================== */
 .hidden {
     display: none;
+}
+
+.extension-slot:empty {
+    display: none;
+}
+
+body.read-only .write-only-action {
+    display: none !important;
 }
 
 .text-danger {

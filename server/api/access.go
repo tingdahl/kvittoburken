@@ -39,9 +39,14 @@ func (AllowAllAccessChecker) CanCreateCompany(context.Context, *users.User) (boo
 	return true, nil
 }
 
+// OnCompanyCreatedFunc is an optional lifecycle hook invoked after a company is
+// created or imported and the creating user has been granted RoleAdmin.
+type OnCompanyCreatedFunc func(ctx context.Context, user *users.User, companyID int64) error
+
 var (
-	accessCheckerMu sync.RWMutex
-	accessChecker   AccessChecker = AllowAllAccessChecker{}
+	accessCheckerMu  sync.RWMutex
+	accessChecker    AccessChecker = AllowAllAccessChecker{}
+	onCompanyCreated OnCompanyCreatedFunc
 )
 
 // SetAccessChecker configures the global AccessChecker used by API handlers.
@@ -61,6 +66,19 @@ func GetAccessChecker() AccessChecker {
 	accessCheckerMu.RLock()
 	defer accessCheckerMu.RUnlock()
 	return accessChecker
+}
+
+// SetOnCompanyCreated configures the optional hook invoked after company creation/import.
+func SetOnCompanyCreated(fn OnCompanyCreatedFunc) {
+	accessCheckerMu.Lock()
+	defer accessCheckerMu.Unlock()
+	onCompanyCreated = fn
+}
+
+func getOnCompanyCreated() OnCompanyCreatedFunc {
+	accessCheckerMu.RLock()
+	defer accessCheckerMu.RUnlock()
+	return onCompanyCreated
 }
 
 func writeSubscriptionRequiredError(w http.ResponseWriter) {

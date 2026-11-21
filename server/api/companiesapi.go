@@ -117,6 +117,12 @@ func (h *Handler) executeCompanyCreation(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
+	if onCreated := getOnCompanyCreated(); onCreated != nil {
+		if err := onCreated(ctx, user, compID); err != nil {
+			slog.ErrorContext(ctx, "OnCompanyCreated hook failed", "user_id", user.ID, "company_id", compID, "error", err)
+		}
+	}
+
 	if h.auditLog != nil {
 		h.auditLog.InfoContext(ctx, auditMsg, append(auditAttrs, "userId", user.ID)...)
 	}

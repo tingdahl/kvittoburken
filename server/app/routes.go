@@ -26,6 +26,7 @@ type webServer struct {
 // setupRoutes initializes all HTTP handlers and routing for the application
 func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, sessionTokenManager *auth.SessionTokenManager, opts Options) {
 	api.SetAccessChecker(opts.AccessChecker)
+	api.SetOnCompanyCreated(opts.OnCompanyCreated)
 
 	// Wrap authenticated routes with application session token validation
 	jwtAuth := users.SessionAuthMiddleware(auditLogger, sessionTokenManager)

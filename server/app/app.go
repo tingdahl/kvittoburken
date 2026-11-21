@@ -29,6 +29,10 @@ type Options struct {
 	// Defaults to api.AllowAllAccessChecker{} when nil.
 	AccessChecker api.AccessChecker
 
+	// OnCompanyCreated is an optional lifecycle hook invoked after a new company
+	// is created or imported (e.g. to grant an automatic trial entitlement).
+	OnCompanyCreated api.OnCompanyCreatedFunc
+
 	// RegisterRoutes allows registering additional HTTP routes (e.g. billing APIs
 	// and webhooks) on the main mux with access to the session auth middleware.
 	RegisterRoutes func(mux *http.ServeMux, authMW func(http.Handler) http.Handler, auditLogger *slog.Logger)

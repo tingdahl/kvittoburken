@@ -14,10 +14,13 @@ import (
 	"bokforing/common"
 	"bokforing/companies"
 	"bokforing/files"
+	"bokforing/invitations"
+	"bokforing/notifications"
 	"bokforing/siteadmin"
 	"bokforing/users"
 
 	"github.com/tingdahl/goutils/auth"
+	"github.com/tingdahl/goutils/email"
 	"github.com/tingdahl/goutils/storage"
 	"github.com/tingdahl/goutils/telemetry"
 )
@@ -122,6 +125,15 @@ func Run(opts Options) {
 	files.Init()
 	banking.Init()
 	siteadmin.Init()
+	if sc, scErr := storage.NewStorageClient(); scErr == nil && sc != nil {
+		if invErr := invitations.Init(sc, "companies"); invErr != nil {
+			slog.Warn("Failed to initialize invitations package", "error", invErr)
+		}
+		if emailErr := email.Init(sc, "companies"); emailErr != nil {
+			slog.Warn("Failed to initialize email package", "error", emailErr)
+		}
+	}
+	notifications.RegisterGeneratedTemplates()
 
 	ctx := context.Background()
 	if opts.OnStartup != nil {

@@ -1,9 +1,11 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"bokforing/accounting"
 	"bokforing/common"
@@ -12,6 +14,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 )
+
+const maxAccountingImportBodySize = 10 << 20 // 10 MB
 
 func HandleAccountingRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Handler) {
 	// Create transactions (batch)
@@ -24,6 +28,7 @@ func HandleAccountingRoutes(mux *http.ServeMux, middleware func(http.Handler) ht
 
 	// accounting.pb (combined accounts, transactions, initial balance, and settings)
 	mux.Handle("GET /api/v1/companies/{compid}/accounting", middleware(http.HandlerFunc(handleGetAccountingFile)))
+	mux.Handle("POST /api/v1/companies/{compid}/accounting/import", middleware(http.HandlerFunc(handleImportAccounting)))
 
 	// Accounting settings
 	mux.Handle("PUT /api/v1/companies/{compid}/accounting/settings", middleware(http.HandlerFunc(handleUpdateAccountingSettings)))
@@ -350,4 +355,75 @@ func handleSetAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Write(data)
+}
+
+func handleImportAccounting(w http.ResponseWriter, r *http.Request) {
+	permitted, compid, userid := hasCompanyWritePermission(w, r)
+	if !permitted {
+		return
+	}
+
+	mode, err := accounting.ParseImportMode(r.URL.Query().Get("mode"))
+	if err != nil {
+		if WriteDomainValidationError(w, err) {
+			return
+		}
+		http.Error(w, "Invalid import mode", http.StatusBadRequest)
+		return
+	}
+
+	var startDate, endDate int32
+	if s := r.URL.Query().Get("start_date"); s != "" {
+		v, err := strconv.Atoi(s)
+		if err != nil {
+			http.Error(w, "Invalid start_date", http.StatusBadRequest)
+			return
+		}
+		startDate = int32(v)
+	}
+	if s := r.URL.Query().Get("end_date"); s != "" {
+		v, err := strconv.Atoi(s)
+		if err != nil {
+			http.Error(w, "Invalid end_date", http.StatusBadRequest)
+			return
+		}
+		endDate = int32(v)
+	}
+
+	body, err := httputil.ReadLimitedBody(w, r, maxAccountingImportBodySize)
+	if err != nil {
+		return
+	}
+
+	var req accounting.AccountingProto
+	if err := proto.Unmarshal(body, &req); err != nil {
+		http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
+		return
+	}
+
+	ctx := r.Context()
+	accountingDoc, err := accounting.CreateAccountingClient(ctx, compid)
+	if err != nil {
+		slog.Error("Failed to create accounting client", "company_id", compid, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
+		return
+	}
+
+	result, err := accountingDoc.ImportAccounting(ctx, &req, accounting.ImportOptions{
+		Mode:      mode,
+		StartDate: startDate,
+		EndDate:   endDate,
+	}, userid)
+	if err != nil {
+		if WriteDomainValidationError(w, err) {
+			return
+		}
+		slog.Error("Failed to import accounting data", "company_id", compid, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(result)
 }

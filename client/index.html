@@ -13,7 +13,8 @@
 <body class="site-wrapper">
     <header class="main-header">
         <div class="header-brand-group">
-            <button type="button" id="mobile-menu-toggle" class="mobile-menu-toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="sidebar-container">
+            <button type="button" id="mobile-menu-toggle" class="mobile-menu-toggle" aria-label="Toggle navigation"
+                aria-expanded="false" aria-controls="sidebar-container">
                 <span class="hamburger-line"></span>
                 <span class="hamburger-line"></span>
                 <span class="hamburger-line"></span>
@@ -22,7 +23,6 @@
                     page="company_settings"><img src="settings.svg" alt="Settings"></a></h1>
         </div>
         <div class="header-metadata-group">
-            <p><span data-i18n="LEGAL_ID"></span> <span id="legal-id"></span></p>
             <p><span data-i18n="USER"></span> <span id="user"></span></p>
             <p><span data-i18n="ROLE"></span> <span id="current-role"></span></p>
             <div id="header-extension-slot" class="extension-slot"></div>
@@ -32,7 +32,8 @@
     <div class="content-container" id="sidebar-container">
         <div class="sidebar-mobile-header">
             <span class="sidebar-mobile-title" data-i18n="NAVIGATION"></span>
-            <button type="button" id="mobile-menu-close" class="mobile-menu-close" aria-label="Close navigation">&times;</button>
+            <button type="button" id="mobile-menu-close" class="mobile-menu-close"
+                aria-label="Close navigation">&times;</button>
         </div>
         <nav class="sidebar">
             <ul>
@@ -122,9 +123,6 @@
                     <button type="button" id="export-documents-button" class="btn btn-secondary">
                         <span class="btn-icon">📦</span> <span data-i18n="EXPORT_DOCUMENTS"></span>
                     </button>
-                    <button type="button" id="export-sie-button" class="btn btn-secondary">
-                        <span class="btn-icon">⬇</span> <span data-i18n="EXPORT_SIE"></span>
-                    </button>
                     <button type="button" id="create-transaction-button" class="btn btn-primary">
                         <span class="btn-icon">+</span> <span data-i18n="ADD_TRANSACTION"></span>
                     </button>
@@ -157,13 +155,14 @@
             </div>
         </div>
         <div id="select-company-panel" class="hidden">
+            <h1 data-i18n="LOAD_OR_CREATE_COMPANY"></h1>
             <div id="load-company-section">
-                <h1 data-i18n="LOAD_COMPANY"></h1>
+                <h2 data-i18n="LOAD_COMPANY"></h2>
                 <select id="company-select-dropdown"></select>
                 <button id="load-company-button" data-i18n="LOAD_COMPANY"></button>
             </div>
             <div id="create-company-section">
-                <h1 data-i18n="CREATE_COMPANY"></h1>
+                <h2 data-i18n="CREATE_COMPANY"></h2>
                 <label for="new-company-name-input" data-i18n="COMPANY_NAME"></label>
                 <input type="text" value="" id="new-company-name-input">
                 <div class="radio-group">
@@ -176,10 +175,16 @@
                 <button id="create-company-button" data-i18n="CREATE_COMPANY"></button>
             </div>
             <div id="import-company-section">
-                <h1 data-i18n="IMPORT_COMPANY"></h1>
+                <h2 data-i18n="IMPORT_COMPANY"></h2>
                 <p data-i18n="IMPORT_COMPANY_DESC"></p>
                 <input type="file" id="import-company-file-input" accept=".zip,application/zip" class="hidden">
                 <button id="import-company-button" data-i18n="IMPORT_COMPANY_BUTTON"></button>
+            </div>
+            <div id="export-company-section" class="hidden">
+                <h2 data-i18n="EXPORT_COMPANY_HEADER"></h2>
+                <p data-i18n="EXPORT_COMPANY_HELP"></p>
+                <button id="export-company-button" class="btn btn-secondary" data-i18n="EXPORT_COMPANY"></button>
+                <p id="export-company-status" class="settings-status"></p>
             </div>
         </div>
         <div id="company-settings-panel" class="hidden">
@@ -195,288 +200,380 @@
                 <span data-i18n="PAID_UNTIL"></span>
                 <input type="text" value="" id="paid-until-input" readonly disabled>
             </div>
-            <button id="save-company-button" data-i18n="SAVE"></button>
-            <button id="delete-company-button" data-i18n="DELETE_COMPANY"></button>
+            <div>
+                <button id="save-company-button" data-i18n="SAVE"></button>
+                <button id="delete-company-button" data-i18n="DELETE_COMPANY"></button>
+            </div>
             <p id="company-settings-status" class="settings-status"></p>
             <div id="company-settings-extension-slot" class="extension-slot"></div>
             <h2 data-i18n="USERS"></h2>
             <div class="table-responsive">
                 <table id="company-users-table">
-                    <tr>
-                        <th>Email</th>
-                        <th>Role</th>
-                    </tr>
-                </table>
-            </div>
-            <input type="text" value="" id="new-user-email-input">
-            <select id="new-user-role-input">
-                <option value="admin">Admin</option>
-                <option value="user">User</option>
-            </select>
-            <button id="add-user-button" data-i18n="ADD_USER"></button>
-            <h2 data-i18n="EXPORT_COMPANY_HEADER"></h2>
-            <p data-i18n="EXPORT_COMPANY_HELP"></p>
-            <button id="export-company-button" class="btn btn-secondary" data-i18n="EXPORT_COMPANY"></button>
-        </div>
-        <div id="accounting-settings-panel" class="hidden">
-            <h1 data-i18n="ACCOUNTING_SETTINGS"></h1>
-            <h2 data-i18n="PERIOD_LOCKING"></h2>
-            <p data-i18n="LOCKED_UNTIL_HELP"></p>
-            <label for="locked-until-date-input" data-i18n="LOCKED_UNTIL_DATE"></label>
-            <input type="date" id="locked-until-date-input">
-            <h2 data-i18n="ACCOUNTING_METHOD"></h2>
-            <p data-i18n="ACCOUNTING_METHOD_HELP"></p>
-            <div class="radio-group mb-6">
-                <input type="radio" id="accounting-method-accrual" name="accounting-method" value="accrual" checked>
-                <label for="accounting-method-accrual" data-i18n="ACCRUAL_ACCOUNTING"></label>
-                <input type="radio" id="accounting-method-cash" name="accounting-method" value="cash">
-                <label for="accounting-method-cash" data-i18n="CASH_BASIS_ACCOUNTING"></label>
-            </div>
-            <div>
-                <button id="clear-locked-until-button" data-i18n="CLEAR"></button>
-                <button id="save-accounting-settings-button" data-i18n="SAVE"></button>
-            </div>
-            <p id="accounting-settings-status" class="settings-status"></p>
-        </div>
-        <div id="chart-of-accounts-panel" class="hidden">
-            <div class="panel-header-row">
-                <h1 data-i18n="CHART_OF_ACCOUNTS"></h1>
-                <button type="button" id="add-account-button" class="btn btn-primary">
-                    <span class="btn-icon">+</span> <span data-i18n="ADD_ACCOUNT"></span>
-                </button>
-            </div>
-            <div class="accounts-controls">
-                <input id="accounts-filter-input" type="text" data-i18n="SEARCH_ACCOUNTS">
-            </div>
-            <div class="table-responsive">
-                <table id="chart-of-accounts-table">
                     <thead>
                         <tr>
-                            <th data-i18n="ACCOUNT_NUMBER"></th>
-                            <th data-i18n="ACCOUNT_NAME"></th>
-                            <th data-i18n="ACCOUNT_DESCRIPTION"></th>
-                            <th data-i18n="ACCOUNT_TYPE"></th>
+                            <th data-i18n="EMAIL"></th>
+                            <th data-i18n="ROLE_HEADER"></th>
                             <th data-i18n="ACTIONS"></th>
                         </tr>
                     </thead>
-                    <tbody id="chart-of-accounts-body">
-                    </tbody>
-                </table>
-            </div>
-        </div>
-        <div id="account-modal" class="modal-overlay hidden">
-            <div class="modal-card">
-                <div class="modal-header">
-                    <h2 id="account-modal-title" data-i18n="ADD_ACCOUNT"></h2>
-                    <button type="button" id="account-modal-close-button" class="modal-close-btn">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <label for="account-modal-number-input" data-i18n="ACCOUNT_NUMBER"></label>
-                    <input type="number" id="account-modal-number-input" placeholder="e.g. 1930" min="1000" max="9999">
-
-                    <label for="account-modal-name-input" data-i18n="ACCOUNT_NAME"></label>
-                    <input type="text" id="account-modal-name-input">
-
-                    <label for="account-modal-description-input" data-i18n="ACCOUNT_DESCRIPTION"></label>
-                    <input type="text" id="account-modal-description-input">
-
-                    <p id="account-modal-status" class="settings-status"></p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" id="account-modal-cancel-button" class="btn btn-secondary"
-                        data-i18n="CANCEL"></button>
-                    <button type="button" id="account-modal-save-button" class="btn btn-primary"
-                        data-i18n="SAVE"></button>
-                </div>
-            </div>
-        </div>
-        <div id="bank-accounts-panel" class="hidden">
-            <div class="panel-header-row">
-                <h1 data-i18n="BANK_ACCOUNTS"></h1>
-                <button type="button" id="add-bank-account-button" class="btn btn-primary">
-                    <span class="btn-icon">+</span> <span data-i18n="ADD_BANK_ACCOUNT"></span>
-                </button>
-            </div>
-            <div class="table-responsive">
-                <table id="bank-accounts-table">
-                    <thead>
-                        <tr>
-                            <th data-i18n="BANK_ACCOUNT_NAME"></th>
-                            <th data-i18n="LINKED_ACCOUNTING_ACCOUNT"></th>
-                            <th data-i18n="ACTIONS"></th>
+                    <tbody id="company-users-tbody"></tbody>
+                    <tfoot id="company-users-add-row">
+                        <tr class="company-users-input-row">
+                            <td>
+                                <input type="email" value="" id="new-user-email-input"
+                                    data-i18n="INVITE_EMAIL_PLACEHOLDER">
+                            </td>
+                            <td>
+                                <select id="new-user-role-input">
+                                    <option value="0" data-i18n="ROLE_ADMIN"></option>
+                                    <option value="1" data-i18n="ROLE_CONTRIBUTOR"></option>
+                                    <option value="2" data-i18n="ROLE_READER"></option>
+                                    <option value="3" data-i18n="ROLE_EMPLOYEE"></option>
+                                </select>
+                            </td>
+                            <td>
+                                <button type="button" id="add-user-button" class="btn btn-primary btn-sm"
+                                    data-i18n="INVITE_USER"></button>
+                            </td>
                         </tr>
-                    </thead>
-                    <tbody id="bank-accounts-table-body">
-                    </tbody>
+                    </tfoot>
                 </table>
             </div>
-        </div>
-        <div id="bank-account-modal" class="modal-overlay hidden">
-            <div class="modal-card">
-                <div class="modal-header">
-                    <h2 id="bank-account-modal-title" data-i18n="ADD_BANK_ACCOUNT"></h2>
-                    <button type="button" id="bank-account-modal-close-button" class="modal-close-btn">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <label for="bank-account-modal-bank-input"><span data-i18n="BANK_NAME"></span> <span
-                            class="label-optional" data-i18n="OPTIONAL"></span></label>
-                    <input type="text" id="bank-account-modal-bank-input">
-
-                    <label for="bank-account-modal-name-input" data-i18n="BANK_ACCOUNT_NAME"></label>
-                    <input type="text" id="bank-account-modal-name-input">
-
-                    <label for="bank-account-modal-clearing-input"><span data-i18n="CLEARING_NUMBER"></span> <span class="label-optional" data-i18n="OPTIONAL"></span></label>
-                    <input type="text" id="bank-account-modal-clearing-input">
-
-                    <label for="bank-account-modal-number-input"><span data-i18n="ACCOUNT_NUMBER"></span>
-                        <span class="label-optional" data-i18n="OPTIONAL"></span></label>
-                    <input type="text" id="bank-account-modal-number-input">
-
-                    <label for="bank-account-modal-iban-input"><span data-i18n="IBAN"></span> <span
-                            class="label-optional" data-i18n="OPTIONAL"></span></label>
-                    <input type="text" id="bank-account-modal-iban-input">
-
-                    <label for="bank-account-modal-bic-input"><span data-i18n="BIC"></span> <span
-                            class="label-optional" data-i18n="OPTIONAL"></span></label>
-                    <input type="text" id="bank-account-modal-bic-input">
-
-                    <label for="bank-account-modal-accounting-select" data-i18n="LINKED_ACCOUNTING_ACCOUNT"></label>
-                    <select id="bank-account-modal-accounting-select"></select>
-
-                    <p id="bank-account-modal-status" class="settings-status"></p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" id="bank-account-modal-cancel-button" class="btn btn-secondary"
-                        data-i18n="CANCEL"></button>
-                    <button type="button" id="bank-account-modal-save-button" class="btn btn-primary"
-                        data-i18n="SAVE"></button>
-                </div>
-            </div>
-        </div>
-        <div id="unassigned-files-modal" class="modal-overlay hidden">
-            <div class="modal-card modal-card-lg">
-                <div class="modal-header">
-                    <h2 data-i18n="SELECT_FROM_INBOX"></h2>
-                    <button type="button" id="unassigned-files-modal-close" class="modal-close-btn">&times;</button>
-                </div>
-                <div class="modal-body" id="unassigned-files-modal-body">
-                    <!-- Dynamic unassigned receipts grid -->
-                </div>
-                <div class="modal-footer">
-                    <button type="button" id="unassigned-files-modal-cancel" class="btn btn-secondary"
-                        data-i18n="CANCEL"></button>
-                </div>
-            </div>
-        </div>
-
-        <div id="attach-bank-transactions-modal" class="modal-overlay hidden">
-            <div class="modal-card modal-card-lg">
-                <div class="modal-header">
-                    <h2 id="attach-bank-tx-modal-title" data-i18n="COUPLE_BANK_TRANSACTIONS"></h2>
-                    <button type="button" id="attach-bank-tx-modal-close" class="modal-close-btn">&times;</button>
-                </div>
-                <div class="modal-body" id="attach-bank-tx-modal-body">
-                    <!-- Dynamic bank transactions table & matcher -->
-                </div>
-                <div class="modal-footer flex-between" id="attach-bank-tx-modal-footer">
-                    <div class="attach-bank-tx-summary" id="attach-bank-tx-summary">
-                        <!-- Target amount, selected amount, diff badge -->
-                    </div>
-                    <div class="modal-footer-actions">
-                        <button type="button" id="attach-bank-tx-modal-cancel" class="btn btn-secondary"
-                            data-i18n="CANCEL"></button>
-                        <button type="button" id="attach-bank-tx-modal-confirm" class="btn btn-primary" disabled
-                            data-i18n="ATTACH_SELECTED"></button>
+                    <p id="company-users-status" class="settings-status"></p>
+                    <div id="invite-result-banner" class="invite-result-banner hidden">
+                        <p id="invite-result-text"></p>
+                        <div class="invite-link-row">
+                            <input type="text" id="invite-link-output" readonly>
+                            <button type="button" id="invite-copy-link-btn" class="btn btn-secondary btn-sm"
+                                data-i18n="INVITE_COPY_LINK"></button>
+                            <a id="invite-mailto-link" href="#" class="btn btn-secondary btn-sm" target="_blank"
+                                rel="noopener noreferrer" data-i18n="INVITE_OPEN_EMAIL"></a>
+                        </div>
                     </div>
                 </div>
-            </div>
-        </div>
-
-        <div id="initial-balance-panel" class="hidden">
-        </div>
-        <div id="audit-panel" class="hidden">
-            <div class="panel-header-row audit-header-row">
-                <div>
-                    <h1 data-i18n="AUDIT_LOG"></h1>
-                    <p class="panel-subtitle" data-i18n="AUDIT_LOG_DESC"></p>
-                </div>
-                <div class="audit-header-actions">
-                    <button type="button" id="audit-download-btn" class="btn btn-secondary btn-sm">
-                        <span class="btn-icon">⬇</span> <span data-i18n="DOWNLOAD"></span>
-                    </button>
-                    <button type="button" id="audit-refresh-btn" class="btn btn-secondary btn-sm">
-                        <span class="btn-icon">↻</span> <span data-i18n="REFRESH"></span>
-                    </button>
-                </div>
-            </div>
-
-            <div class="audit-controls-bar">
-                <div class="audit-controls-left">
-                    <div class="control-group">
-                        <label for="audit-year-select" class="control-label" data-i18n="YEAR"></label>
-                        <select id="audit-year-select" class="report-year-select audit-year-select"></select>
+                <div id="accounting-settings-panel" class="hidden">
+                    <h1 data-i18n="ACCOUNTING_SETTINGS"></h1>
+                    <h2 data-i18n="PERIOD_LOCKING"></h2>
+                    <p data-i18n="LOCKED_UNTIL_HELP"></p>
+                    <label for="locked-until-date-input" data-i18n="LOCKED_UNTIL_DATE"></label>
+                    <input type="date" id="locked-until-date-input">
+                    <h2 data-i18n="ACCOUNTING_METHOD"></h2>
+                    <p data-i18n="ACCOUNTING_METHOD_HELP"></p>
+                    <div class="radio-group mb-6">
+                        <input type="radio" id="accounting-method-accrual" name="accounting-method" value="accrual"
+                            checked>
+                        <label for="accounting-method-accrual" data-i18n="ACCRUAL_ACCOUNTING"></label>
+                        <input type="radio" id="accounting-method-cash" name="accounting-method" value="cash">
+                        <label for="accounting-method-cash" data-i18n="CASH_BASIS_ACCOUNTING"></label>
                     </div>
-
-                    <div class="audit-search-wrapper">
-                        <input type="text" id="audit-search-input" class="search-input"
-                            data-i18n="AUDIT_FILTER_PLACEHOLDER">
+                    <div>
+                        <button id="clear-locked-until-button" data-i18n="CLEAR"></button>
+                        <button id="save-accounting-settings-button" data-i18n="SAVE"></button>
                     </div>
-                </div>
+                    <p id="accounting-settings-status" class="settings-status"></p>
 
-                <div class="audit-controls-right">
-                    <div class="audit-mode-slider-container">
-                        <span class="mode-label active" id="mode-functional-label" data-i18n="AUDIT_FUNCTIONAL_MODE">
-                        </span>
-                        <label class="switch audit-switch" title="Växla mellan funktionellt och tekniskt läge">
-                            <input type="checkbox" id="audit-mode-slider">
-                            <span class="slider round"></span>
-                        </label>
-                        <span class="mode-label" id="mode-technical-label" data-i18n="AUDIT_TECHNICAL_MODE">
-                        </span>
+                    <h2 data-i18n="SIE_SECTION_HEADER"></h2>
+                    <p data-i18n="SIE_SECTION_HELP"></p>
+                    <div class="sie-settings-actions">
+                        <div class="sie-export-controls">
+                            <select id="accounting-settings-sie-year-select"></select>
+                            <button type="button" id="export-sie-button" class="btn btn-secondary">
+                                <span class="btn-icon">⬇</span> <span data-i18n="EXPORT_SIE"></span>
+                            </button>
+                        </div>
+                        <button type="button" id="import-sie-button" class="btn btn-secondary">
+                            <span class="btn-icon">⬆</span> <span data-i18n="IMPORT_SIE"></span>
+                        </button>
                     </div>
                 </div>
-            </div>
-
-            <div class="audit-module-pills" id="audit-module-pills">
-                <button type="button" class="audit-pill active" data-module="ALL" data-i18n="ALL_MODULES">
-                </button>
-                <button type="button" class="audit-pill" data-module="ACCOUNTING">
-                    <span class="module-dot module-dot-accounting"></span> Bokföring
-                </button>
-                <button type="button" class="audit-pill" data-module="BANKING">
-                    <span class="module-dot module-dot-banking"></span> Bank
-                </button>
-                <button type="button" class="audit-pill" data-module="FILES">
-                    <span class="module-dot module-dot-files"></span> Filer
-                </button>
-                <button type="button" class="audit-pill" data-module="COMPANY">
-                    <span class="module-dot module-dot-company"></span> Företag
-                </button>
-                <button type="button" class="audit-pill" data-module="USERS">
-                    <span class="module-dot module-dot-users"></span> Användare
-                </button>
-            </div>
-
-            <div id="audit-stream-container" class="audit-stream-container">
-                <div class="inbox-loading-state">
-                    <div class="spinner"></div>
-                    <p data-i18n="INITIALIZING"></p>
+                <div id="chart-of-accounts-panel" class="hidden">
+                    <div class="panel-header-row">
+                        <h1 data-i18n="CHART_OF_ACCOUNTS"></h1>
+                        <button type="button" id="add-account-button" class="btn btn-primary">
+                            <span class="btn-icon">+</span> <span data-i18n="ADD_ACCOUNT"></span>
+                        </button>
+                    </div>
+                    <div class="accounts-controls">
+                        <input id="accounts-filter-input" type="text" data-i18n="SEARCH_ACCOUNTS">
+                    </div>
+                    <div class="table-responsive">
+                        <table id="chart-of-accounts-table">
+                            <thead>
+                                <tr>
+                                    <th data-i18n="ACCOUNT_NUMBER"></th>
+                                    <th data-i18n="ACCOUNT_NAME"></th>
+                                    <th data-i18n="ACCOUNT_DESCRIPTION"></th>
+                                    <th data-i18n="ACCOUNT_TYPE"></th>
+                                    <th data-i18n="ACTIONS"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="chart-of-accounts-body">
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
-            </div>
-        </div>
-        <div id="export-panel" class="hidden">
+                <div id="account-modal" class="modal-overlay hidden">
+                    <div class="modal-card">
+                        <div class="modal-header">
+                            <h2 id="account-modal-title" data-i18n="ADD_ACCOUNT"></h2>
+                            <button type="button" id="account-modal-close-button"
+                                class="modal-close-btn">&times;</button>
+                        </div>
+                        <div class="modal-body">
+                            <label for="account-modal-number-input" data-i18n="ACCOUNT_NUMBER"></label>
+                            <input type="number" id="account-modal-number-input" placeholder="e.g. 1930" min="1000"
+                                max="9999">
 
-            <h1 data-i18n="EXPORT"></h1>
-            <a id="export-link" href="#">
-                <span data-i18n="EXPORT"></span>
-            </a>
-        </div>
-        <div id="import-panel" class="hidden">
-            <h1 data-i18n="IMPORT"></h1>
-            <a id="import-link" href="#">
-                <span data-i18n="IMPORT"></span>
-            </a>
-        </div>
+                            <label for="account-modal-name-input" data-i18n="ACCOUNT_NAME"></label>
+                            <input type="text" id="account-modal-name-input">
+
+                            <label for="account-modal-description-input" data-i18n="ACCOUNT_DESCRIPTION"></label>
+                            <input type="text" id="account-modal-description-input">
+
+                            <p id="account-modal-status" class="settings-status"></p>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" id="account-modal-cancel-button" class="btn btn-secondary"
+                                data-i18n="CANCEL"></button>
+                            <button type="button" id="account-modal-save-button" class="btn btn-primary"
+                                data-i18n="SAVE"></button>
+                        </div>
+                    </div>
+                </div>
+                <div id="bank-accounts-panel" class="hidden">
+                    <div class="panel-header-row">
+                        <h1 data-i18n="BANK_ACCOUNTS"></h1>
+                        <button type="button" id="add-bank-account-button" class="btn btn-primary">
+                            <span class="btn-icon">+</span> <span data-i18n="ADD_BANK_ACCOUNT"></span>
+                        </button>
+                    </div>
+                    <div class="table-responsive">
+                        <table id="bank-accounts-table">
+                            <thead>
+                                <tr>
+                                    <th data-i18n="BANK_ACCOUNT_NAME"></th>
+                                    <th data-i18n="LINKED_ACCOUNTING_ACCOUNT"></th>
+                                    <th data-i18n="ACTIONS"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="bank-accounts-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div id="bank-account-modal" class="modal-overlay hidden">
+                    <div class="modal-card">
+                        <div class="modal-header">
+                            <h2 id="bank-account-modal-title" data-i18n="ADD_BANK_ACCOUNT"></h2>
+                            <button type="button" id="bank-account-modal-close-button"
+                                class="modal-close-btn">&times;</button>
+                        </div>
+                        <div class="modal-body">
+                            <label for="bank-account-modal-bank-input"><span data-i18n="BANK_NAME"></span> <span
+                                    class="label-optional" data-i18n="OPTIONAL"></span></label>
+                            <input type="text" id="bank-account-modal-bank-input">
+
+                            <label for="bank-account-modal-name-input" data-i18n="BANK_ACCOUNT_NAME"></label>
+                            <input type="text" id="bank-account-modal-name-input">
+
+                            <label for="bank-account-modal-clearing-input"><span data-i18n="CLEARING_NUMBER"></span>
+                                <span class="label-optional" data-i18n="OPTIONAL"></span></label>
+                            <input type="text" id="bank-account-modal-clearing-input">
+
+                            <label for="bank-account-modal-number-input"><span data-i18n="ACCOUNT_NUMBER"></span>
+                                <span class="label-optional" data-i18n="OPTIONAL"></span></label>
+                            <input type="text" id="bank-account-modal-number-input">
+
+                            <label for="bank-account-modal-iban-input"><span data-i18n="IBAN"></span> <span
+                                    class="label-optional" data-i18n="OPTIONAL"></span></label>
+                            <input type="text" id="bank-account-modal-iban-input">
+
+                            <label for="bank-account-modal-bic-input"><span data-i18n="BIC"></span> <span
+                                    class="label-optional" data-i18n="OPTIONAL"></span></label>
+                            <input type="text" id="bank-account-modal-bic-input">
+
+                            <label for="bank-account-modal-accounting-select"
+                                data-i18n="LINKED_ACCOUNTING_ACCOUNT"></label>
+                            <select id="bank-account-modal-accounting-select"></select>
+
+                            <p id="bank-account-modal-status" class="settings-status"></p>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" id="bank-account-modal-cancel-button" class="btn btn-secondary"
+                                data-i18n="CANCEL"></button>
+                            <button type="button" id="bank-account-modal-save-button" class="btn btn-primary"
+                                data-i18n="SAVE"></button>
+                        </div>
+                    </div>
+                </div>
+                <div id="unassigned-files-modal" class="modal-overlay hidden">
+                    <div class="modal-card modal-card-lg">
+                        <div class="modal-header">
+                            <h2 data-i18n="SELECT_FROM_INBOX"></h2>
+                            <button type="button" id="unassigned-files-modal-close"
+                                class="modal-close-btn">&times;</button>
+                        </div>
+                        <div class="modal-body" id="unassigned-files-modal-body">
+                            <!-- Dynamic unassigned receipts grid -->
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" id="unassigned-files-modal-cancel" class="btn btn-secondary"
+                                data-i18n="CANCEL"></button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="attach-bank-transactions-modal" class="modal-overlay hidden">
+                    <div class="modal-card modal-card-lg">
+                        <div class="modal-header">
+                            <h2 id="attach-bank-tx-modal-title" data-i18n="COUPLE_BANK_TRANSACTIONS"></h2>
+                            <button type="button" id="attach-bank-tx-modal-close"
+                                class="modal-close-btn">&times;</button>
+                        </div>
+                        <div class="modal-body" id="attach-bank-tx-modal-body">
+                            <!-- Dynamic bank transactions table & matcher -->
+                        </div>
+                        <div class="modal-footer flex-between" id="attach-bank-tx-modal-footer">
+                            <div class="attach-bank-tx-summary" id="attach-bank-tx-summary">
+                                <!-- Target amount, selected amount, diff badge -->
+                            </div>
+                            <div class="modal-footer-actions">
+                                <button type="button" id="attach-bank-tx-modal-cancel" class="btn btn-secondary"
+                                    data-i18n="CANCEL"></button>
+                                <button type="button" id="attach-bank-tx-modal-confirm" class="btn btn-primary" disabled
+                                    data-i18n="ATTACH_SELECTED"></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="import-sie-modal" class="modal-overlay hidden">
+                    <div class="modal-card modal-card-lg">
+                        <div class="modal-header">
+                            <h2 data-i18n="IMPORT_SIE_TITLE"></h2>
+                            <button type="button" id="import-sie-modal-close" class="modal-close-btn">&times;</button>
+                        </div>
+                        <div class="modal-body import-sie-modal-body">
+                            <p class="import-sie-help" data-i18n="IMPORT_SIE_HELP"></p>
+                            <div class="import-sie-controls">
+                                <div class="import-sie-field">
+                                    <label for="import-sie-file-input" data-i18n="IMPORT_SIE_SELECT_FILES"></label>
+                                    <input type="file" id="import-sie-file-input" accept=".se,.si,.sie,.txt" multiple>
+                                </div>
+                                <div class="import-sie-field">
+                                    <label for="import-sie-mode-select" data-i18n="IMPORT_SIE_MODE_LABEL"></label>
+                                    <select id="import-sie-mode-select">
+                                        <option value="replace_period" data-i18n="IMPORT_SIE_MODE_REPLACE_PERIOD">
+                                        </option>
+                                        <option value="append" data-i18n="IMPORT_SIE_MODE_APPEND"></option>
+                                        <option value="replace_all" data-i18n="IMPORT_SIE_MODE_REPLACE_ALL"></option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div id="import-sie-error" class="import-sie-alert import-sie-alert-error hidden"></div>
+                            <div id="import-sie-preview-list" class="import-sie-preview-list"></div>
+                            <div id="import-sie-progress" class="import-sie-progress hidden">
+                                <div id="import-sie-progress-text" class="import-sie-progress-text"></div>
+                                <div class="export-doc-progress-bar-bg">
+                                    <div id="import-sie-progress-bar-fill" class="export-doc-progress-bar-fill"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" id="import-sie-modal-cancel" class="btn btn-secondary"
+                                data-i18n="CANCEL"></button>
+                            <button type="button" id="import-sie-modal-confirm" class="btn btn-primary" disabled
+                                data-i18n="IMPORT_SIE_CONFIRM"></button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="initial-balance-panel" class="hidden">
+                </div>
+                <div id="audit-panel" class="hidden">
+                    <div class="panel-header-row audit-header-row">
+                        <div>
+                            <h1 data-i18n="AUDIT_LOG"></h1>
+                            <p class="panel-subtitle" data-i18n="AUDIT_LOG_DESC"></p>
+                        </div>
+                        <div class="audit-header-actions">
+                            <button type="button" id="audit-download-btn" class="btn btn-secondary btn-sm">
+                                <span class="btn-icon">⬇</span> <span data-i18n="DOWNLOAD"></span>
+                            </button>
+                            <button type="button" id="audit-refresh-btn" class="btn btn-secondary btn-sm">
+                                <span class="btn-icon">↻</span> <span data-i18n="REFRESH"></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="audit-controls-bar">
+                        <div class="audit-controls-left">
+                            <div class="control-group">
+                                <label for="audit-year-select" class="control-label" data-i18n="YEAR"></label>
+                                <select id="audit-year-select" class="report-year-select audit-year-select"></select>
+                            </div>
+
+                            <div class="audit-search-wrapper">
+                                <input type="text" id="audit-search-input" class="search-input"
+                                    data-i18n="AUDIT_FILTER_PLACEHOLDER">
+                            </div>
+                        </div>
+
+                        <div class="audit-controls-right">
+                            <div class="audit-mode-slider-container">
+                                <span class="mode-label active" id="mode-functional-label"
+                                    data-i18n="AUDIT_FUNCTIONAL_MODE">
+                                </span>
+                                <label class="switch audit-switch" title="Växla mellan funktionellt och tekniskt läge">
+                                    <input type="checkbox" id="audit-mode-slider">
+                                    <span class="slider round"></span>
+                                </label>
+                                <span class="mode-label" id="mode-technical-label" data-i18n="AUDIT_TECHNICAL_MODE">
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="audit-module-pills" id="audit-module-pills">
+                        <button type="button" class="audit-pill active" data-module="ALL" data-i18n="ALL_MODULES">
+                        </button>
+                        <button type="button" class="audit-pill" data-module="ACCOUNTING">
+                            <span class="module-dot module-dot-accounting"></span> Bokföring
+                        </button>
+                        <button type="button" class="audit-pill" data-module="BANKING">
+                            <span class="module-dot module-dot-banking"></span> Bank
+                        </button>
+                        <button type="button" class="audit-pill" data-module="FILES">
+                            <span class="module-dot module-dot-files"></span> Filer
+                        </button>
+                        <button type="button" class="audit-pill" data-module="COMPANY">
+                            <span class="module-dot module-dot-company"></span> Företag
+                        </button>
+                        <button type="button" class="audit-pill" data-module="USERS">
+                            <span class="module-dot module-dot-users"></span> Användare
+                        </button>
+                    </div>
+
+                    <div id="audit-stream-container" class="audit-stream-container">
+                        <div class="inbox-loading-state">
+                            <div class="spinner"></div>
+                            <p data-i18n="INITIALIZING"></p>
+                        </div>
+                    </div>
+                </div>
+                <div id="export-panel" class="hidden">
+
+                    <h1 data-i18n="EXPORT"></h1>
+                    <a id="export-link" href="#">
+                        <span data-i18n="EXPORT"></span>
+                    </a>
+                </div>
+                <div id="import-panel" class="hidden">
+                    <h1 data-i18n="IMPORT"></h1>
+                    <a id="import-link" href="#">
+                        <span data-i18n="IMPORT"></span>
+                    </a>
+                </div>
     </main>
     <footer class="main-footer">
         <div class="footer-content">

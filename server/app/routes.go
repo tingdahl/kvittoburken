@@ -5,10 +5,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"bokforing/api"
 	"bokforing/common"
+	"bokforing/invitations"
 	"bokforing/users"
 
 	"github.com/gorilla/mux"
@@ -27,6 +30,13 @@ type webServer struct {
 func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, sessionTokenManager *auth.SessionTokenManager, opts Options) {
 	api.SetAccessChecker(opts.AccessChecker)
 	api.SetOnCompanyCreated(opts.OnCompanyCreated)
+
+	var invSvc *invitations.Service
+	if sessionTokenManager != nil {
+		invTM := auth.NewInvitationTokenManager(sessionTokenManager.Secret)
+		invSvc = invitations.NewService(invTM, users.GetUsersClient())
+		api.SetInvitationService(invSvc)
+	}
 
 	// Wrap authenticated routes with application session token validation
 	jwtAuth := users.SessionAuthMiddleware(auditLogger, sessionTokenManager)
@@ -99,6 +109,28 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 					return
 				}
 				slog.Info("Successfully issued user application session token", "user_id", user.ID, "email", user.Email, "provider", identity.ProviderID)
+
+				if invSvc != nil {
+					if u, parseErr := url.Parse(target); parseErr == nil {
+						if inviteToken := u.Query().Get(invitations.ParamInvite); inviteToken != "" {
+							q := u.Query()
+							q.Del(invitations.ParamInvite)
+							res, acceptErr := invSvc.Accept(req.Context(), inviteToken, user.ID)
+							switch {
+							case acceptErr == nil:
+								q.Set(invitations.ParamInviteResult, invitations.InviteResultAccepted)
+								q.Set(invitations.ParamInviteCompany, strconv.FormatInt(res.TargetID, 10))
+							case strings.Contains(acceptErr.Error(), invitations.ErrInvalidLink.Error()):
+								q.Set(invitations.ParamInviteResult, invitations.InviteResultInvalid)
+							default:
+								q.Set(invitations.ParamInviteResult, invitations.InviteResultUsed)
+							}
+							u.RawQuery = q.Encode()
+							target = u.String()
+						}
+					}
+				}
+
 				http.Redirect(w, req, auth.BuildSessionRedirect(target, sessionToken), http.StatusFound)
 			},
 		}

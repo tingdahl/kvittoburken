@@ -2,7 +2,7 @@ import { PanelHandler, PageManager } from "@tingdahl/tsutils/ui";
 import { companies } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
 import { CompanyManager, isCompanyDeleted } from "./company_manager.js";
-import { HTTP_EVENT_CLICK } from "../../core/common.js";
+import { HTTP_EVENT_CLICK, HEADER_AUTHORIZATION, CLASS_HIDDEN, getAuthBearerString, getCompanyApiPath } from "../../core/common.js";
 import { showConfirmationDialog, runWithBusy } from "../../core/utils.js";
 
 export class CompanySelectionPage extends PanelHandler {
@@ -10,11 +10,14 @@ export class CompanySelectionPage extends PanelHandler {
     private pageManager?: PageManager;
     private loadCompanySectionKey = 'load-company-section';
     private createCompanySectionKey = 'create-company-section';
+    private exportCompanySectionKey = 'export-company-section';
     private companySelectDropdownId = 'company-select-dropdown';
     private loadCompanyButtonId = 'load-company-button';
     private createCompanyButtonId = 'create-company-button';
     private importCompanyButtonId = 'import-company-button';
     private importCompanyFileInputId = 'import-company-file-input';
+    private exportCompanyButtonId = 'export-company-button';
+    private exportCompanyStatusId = 'export-company-status';
     private newCompanyNameInputId = 'new-company-name-input';
 
     constructor(companyManager: CompanyManager, pageManager?: PageManager) {
@@ -47,15 +50,32 @@ export class CompanySelectionPage extends PanelHandler {
                 }
             });
         }
+        const exportBtn = document.getElementById(this.exportCompanyButtonId);
+        if (exportBtn) {
+            exportBtn.addEventListener(HTTP_EVENT_CLICK, () => this.exportCompanyClicked());
+        }
     }
 
     async refresh(): Promise<void> {
         const loadSection = document.getElementById(this.loadCompanySectionKey);
         const createSection = document.getElementById(this.createCompanySectionKey);
+        const exportSection = document.getElementById(this.exportCompanySectionKey);
+        const exportStatus = document.getElementById(this.exportCompanyStatusId) as HTMLParagraphElement | null;
         const dropdown = document.getElementById(this.companySelectDropdownId) as HTMLSelectElement | null;
 
         if (createSection) {
             createSection.style.display = 'block';
+        }
+        if (exportStatus) {
+            exportStatus.textContent = '';
+            exportStatus.className = 'settings-status';
+        }
+        if (exportSection) {
+            if (this.companyManager.getCompanyId()) {
+                exportSection.classList.remove(CLASS_HIDDEN);
+            } else {
+                exportSection.classList.add(CLASS_HIDDEN);
+            }
         }
 
         try {
@@ -201,6 +221,58 @@ export class CompanySelectionPage extends PanelHandler {
         } catch (error: any) {
             console.error("Error importing company:", error);
             alert(error?.message || I18n.t('ERROR_IMPORT_FAILED', undefined, 'Kunde inte importera företaget'));
+        }
+    }
+
+    async exportCompanyClicked(): Promise<void> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) return;
+
+        const statusEl = document.getElementById(this.exportCompanyStatusId) as HTMLParagraphElement | null;
+        const exportBtn = document.getElementById(this.exportCompanyButtonId) as HTMLButtonElement | null;
+
+        if (statusEl) {
+            statusEl.textContent = I18n.t('EXPORT_COMPANY_DOWNLOADING') || 'Exporting company data...';
+            statusEl.className = 'settings-status';
+        }
+
+        try {
+            await runWithBusy(async () => {
+                const token = await this.companyManager.getToken();
+                const headers: Record<string, string> = {};
+                if (token) {
+                    headers[HEADER_AUTHORIZATION] = getAuthBearerString(token);
+                }
+
+                const response = await fetch(getCompanyApiPath(companyId, 'export'), { headers });
+                if (!response.ok) {
+                    throw new Error(`Export failed: ${response.statusText}`);
+                }
+
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `company-${companyId}-export.zip`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }, {
+                button: exportBtn,
+                message: I18n.t('EXPORT_COMPANY_DOWNLOADING') || 'Exporting company data...',
+            });
+
+            if (statusEl) {
+                statusEl.textContent = I18n.t('EXPORT_COMPANY_SUCCESS') || 'Export completed successfully.';
+                statusEl.className = 'settings-status status-success';
+            }
+        } catch (error: any) {
+            console.error("Error exporting company:", error);
+            if (statusEl) {
+                statusEl.textContent = error.message || I18n.t('ERROR_SAVE_FAILED');
+                statusEl.className = 'settings-status status-error';
+            }
         }
     }
 }

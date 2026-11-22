@@ -56,6 +56,16 @@ func HandleCompanyRoutes(mux *http.ServeMux, middleware func(http.Handler) http.
 
 	// Import company data from backup
 	mux.Handle("POST /api/v1/companies/import", middleware(http.HandlerFunc(h.handleImportCompany)))
+
+	// Company users & invitations
+	mux.Handle("GET /api/v1/companies/{compid}/users", middleware(http.HandlerFunc(h.handleListCompanyUsers)))
+	mux.Handle("PUT /api/v1/companies/{compid}/users/{userid}", middleware(http.HandlerFunc(h.handleUpdateCompanyUserRole)))
+	mux.Handle("DELETE /api/v1/companies/{compid}/users/{userid}", middleware(http.HandlerFunc(h.handleRemoveCompanyUser)))
+	mux.Handle("GET /api/v1/companies/{compid}/invitations", middleware(http.HandlerFunc(h.handleListCompanyInvitations)))
+	mux.Handle("POST /api/v1/companies/{compid}/invitations", middleware(http.HandlerFunc(h.handleCreateCompanyInvitation)))
+	mux.Handle("DELETE /api/v1/companies/{compid}/invitations/{inviteid}", middleware(http.HandlerFunc(h.handleRevokeCompanyInvitation)))
+	mux.Handle("GET /api/v1/invitations/info", http.HandlerFunc(h.handleGetInvitationInfo))
+	mux.Handle("POST /api/v1/invitations/accept", middleware(http.HandlerFunc(h.handleAcceptInvitation)))
 }
 
 // getCompanyIDFromRequest extracts the company ID from the route path parameter.

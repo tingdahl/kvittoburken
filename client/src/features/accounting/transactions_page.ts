@@ -9,7 +9,6 @@ import { thumbnailToDataUrl } from "../files/thumbnail_utils.js";
 import { showUnassignedFilesModal } from "../files/unassigned_files_modal.js";
 import { showAttachBankTransactionsModal } from "../banking/attach_bank_transactions_modal.js";
 import { HTTP_EVENT_CLICK, CLASS_EXPANDED, CLASS_DRAGOVER } from "../../core/common.js";
-import { SieHandler } from "./sie.js";
 import { ExportDocumentsModal } from "./export_documents_modal.js";
 
 export class TransactionPage extends PanelHandler {
@@ -50,25 +49,9 @@ export class TransactionPage extends PanelHandler {
             });
         }
 
-        const exportSieBtn = document.getElementById('export-sie-button');
-        if (exportSieBtn) {
-            exportSieBtn.addEventListener(HTTP_EVENT_CLICK, () => this.exportSie());
-        }
-
         const exportDocsBtn = document.getElementById('export-documents-button');
         if (exportDocsBtn) {
             exportDocsBtn.addEventListener(HTTP_EVENT_CLICK, () => this.exportDocuments());
-        }
-    }
-
-    async exportSie(): Promise<void> {
-        try {
-            const accountingData = await this.accountingManager.getAccounting(false);
-            const companyDetails = this.accountingManager.companyManager.getCompanyDetails();
-            const selectedYear = Number.parseInt(this.yearSelect?.value || '0', 10);
-            SieHandler.exportAndDownload(accountingData, companyDetails, isNaN(selectedYear) ? 0 : selectedYear);
-        } catch (err) {
-            console.error("Failed to export SIE4:", err);
         }
     }
 

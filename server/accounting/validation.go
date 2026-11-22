@@ -31,6 +31,7 @@ var (
 	ErrAccountNotFound             = &ValidationError{Key: "ERROR_ACCOUNT_NOT_FOUND", Message: "Account not found"}
 	ErrCannotDeleteStandardAccount = &ValidationError{Key: "ERROR_CANNOT_DELETE_STANDARD_ACCOUNT", Message: "Standard BAS accounts cannot be deleted"}
 	ErrAccountHasTransactions      = &ValidationError{Key: "ERROR_ACCOUNT_HAS_TRANSACTIONS", Message: "Account cannot be deleted because it is referenced in transactions"}
+	ErrInvalidImportOptions        = &ValidationError{Key: "ERROR_INVALID_IMPORT_OPTIONS", Message: "Invalid accounting import options"}
 )
 
 // ValidateTransaction validates a transaction row against domain accounting rules.

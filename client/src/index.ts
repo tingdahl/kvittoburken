@@ -3,6 +3,7 @@ import { MenuManager } from "./core/menu.js";
 import { PageManager, PanelHandler } from "@tingdahl/tsutils/ui";
 import { HeaderHandler } from "./core/header.js";
 import { AuthManager } from "./core/auth.js";
+import { API_BASE_PATH } from "./core/common.js";
 import { CompanyManager } from "./features/company/company_manager.js";
 import { CacheSync, CACHE_DOMAIN_COMPANIES, CACHE_DOMAIN_USERS } from "./core/cache_sync.js";
 import * as proto from "./proto/compiled_proto.js";
@@ -43,7 +44,7 @@ pageManager.registerPage('inbox-panel', async () => {
 
 pageManager.registerPage('company-settings-panel', async () => {
     const { CompanySettingsPage } = await import('./features/company/company_settings_page.js');
-    return new CompanySettingsPage(companyManager);
+    return new CompanySettingsPage(companyManager, authManager);
 });
 
 pageManager.registerPage('accounting-settings-panel', async () => {
@@ -157,6 +158,41 @@ async function init(): Promise<void> {
         const isAuthenticated = await authManager.establishSession();
 
         if (isAuthenticated) {
+            // Accept pending ?invite=<token> if user was already logged in
+            const urlParams = new URLSearchParams(window.location.search);
+            const pendingInvite = urlParams.get('invite');
+            let invitedCompanyId: string | null = null;
+            if (pendingInvite) {
+                try {
+                    const token = await getToken();
+                    const resp = await fetch(`${API_BASE_PATH}/invitations/accept`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                        },
+                        body: JSON.stringify({ token: pendingInvite }),
+                    });
+                    if (resp.ok) {
+                        const res = await resp.json();
+                        if (res?.company_id != null) {
+                            invitedCompanyId = String(res.company_id);
+                        }
+                        await authManager.refreshCurrentUser();
+                    }
+                } catch (e) {
+                    console.warn('Failed to accept pending invite:', e);
+                }
+                urlParams.delete('invite');
+                const cleanSearch = urlParams.toString();
+                window.history.replaceState({}, '', `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}`);
+            }
+
+            const inviteResult = authManager.consumeInviteResult();
+            if (inviteResult?.targetId) {
+                invitedCompanyId = inviteResult.targetId;
+            }
+
             await appExtension.init({
                 authManager,
                 companyManager,
@@ -166,7 +202,10 @@ async function init(): Promise<void> {
             });
             try {
                 const companiesList = await companyManager.getCompanies(true);
-                const hasSelected = companyManager.initSavedCompany();
+                if (invitedCompanyId) {
+                    companyManager.selectCompany(invitedCompanyId);
+                }
+                const hasSelected = invitedCompanyId ? true : companyManager.initSavedCompany();
 
                 if (!companiesList || companiesList.length === 0 || !hasSelected || !companyManager.getCompanyDetails()) {
                     menuManager.disableMenus(true);
@@ -197,6 +236,10 @@ async function companySelectionChanged(companyId: string, targetPanelId?: string
         applyExtensionState(null);
         pageManager.showPanel(companyManager.selectCompanyPanelId);
         return;
+    }
+
+    if (authManager.getRole(companyId) === null) {
+        await authManager.refreshCurrentUser();
     }
 
     await appExtension.onCompanyChanged(companyId);

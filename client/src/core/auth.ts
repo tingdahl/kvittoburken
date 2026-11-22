@@ -77,7 +77,8 @@ export class AuthManager extends BaseAuthManager<users.IUserProtoRow> {
                     return null;
                 }
                 const buffer = await response.arrayBuffer();
-                return users.UserProtoRow.decode(new Uint8Array(buffer));
+                const decoded = users.UserProtoRow.decode(new Uint8Array(buffer));
+                return users.UserProtoRow.toObject(decoded, { longs: String, objects: true }) as users.IUserProtoRow;
             },
             onError: (err) => {
                 if (onError) onError(err);

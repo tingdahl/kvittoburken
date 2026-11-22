@@ -370,6 +370,46 @@ export class AccountingManager {
         CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId);
     }
 
+    async importAccounting(
+        payload: accounting.IAccountingProto,
+        options: { mode: 'replace_period' | 'append' | 'replace_all'; startDate?: number; endDate?: number }
+    ): Promise<{ created_count: number; replaced_count: number; accounts_added: number }> {
+        const companyId = this.companyManager.getCompanyId();
+        if (!companyId) {
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
+        }
+
+        const headers = await this.companyManager.setAuthorizationHeaders({});
+        headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
+
+        const msg = accounting.AccountingProto.create(payload);
+        const encoded = accounting.AccountingProto.encode(msg).finish();
+
+        const params = new URLSearchParams({ mode: options.mode });
+        if (options.startDate && options.startDate > 0) {
+            params.set('start_date', String(options.startDate));
+        }
+        if (options.endDate && options.endDate > 0) {
+            params.set('end_date', String(options.endDate));
+        }
+
+        const response = await fetch(`${getCompanyApiPath(companyId, 'accounting/import')}?${params.toString()}`, {
+            method: HTTP_METHOD_POST,
+            headers,
+            body: encoded.slice().buffer as ArrayBuffer,
+        });
+
+        if (!response.ok) {
+            const errorMsg = await parseResponseError(response);
+            throw new Error(errorMsg);
+        }
+
+        const result = await response.json();
+        await this.fetchAccounting();
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, companyId);
+        return result;
+    }
+
     async fetchAccounting(): Promise<accounting.IAccountingProto> {
         const companyId = this.companyManager.getCompanyId();
         if (!companyId) {

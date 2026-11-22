@@ -6,7 +6,6 @@ import { HTTP_EVENT_CLICK } from "./common.js";
 export class HeaderHandler extends PanelHandler {
     private readonly companyNameKey = 'company-name';
     private readonly companySettingsKey = 'company-settings';
-    private readonly legalIdKey = 'legal-id';
     private readonly roleKey = 'current-role';
     private readonly userKey = 'user';
 
@@ -38,7 +37,6 @@ export class HeaderHandler extends PanelHandler {
 
         const companyNameEl = document.getElementById(this.companyNameKey);
         const companySettingsEl = document.getElementById(this.companySettingsKey);
-        const legalIdEl = document.getElementById(this.legalIdKey);
         const roleEl = document.getElementById(this.roleKey);
         const userEl = document.getElementById(this.userKey);
 
@@ -54,8 +52,6 @@ export class HeaderHandler extends PanelHandler {
             if (company && companyId) {
                 companyNameEl!.innerText = company.name || '';
                 companySettingsEl!.style.display = 'inline';
-                legalIdEl!.style.display = 'block';
-                legalIdEl!.innerText = company.legalId || '';
                 const role = this.authManager.getRole(companyId);
                 if (role !== null && role !== undefined) {
                     roleEl!.style.display = 'block';
@@ -66,7 +62,6 @@ export class HeaderHandler extends PanelHandler {
             } else {
                 companyNameEl!.innerText = '';
                 companySettingsEl!.style.display = 'none';
-                legalIdEl!.style.display = 'none';
                 roleEl!.style.display = 'none';
             }
         } else {

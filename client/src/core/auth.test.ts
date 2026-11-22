@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AuthManager, Role, roleToString, SignInPanelHandler, AUTH_ERROR_LOGIN_NOT_REQUESTED } from './auth.js';
 import { I18n } from './i18n.js';
+import { users } from '../proto/compiled_proto.js';
 
 describe('auth roleToString', () => {
     it('formats roles correctly', () => {
@@ -116,5 +117,36 @@ describe('Login nonce and callback security', () => {
         expect(ok).toBe(true);
         expect(auth.getLastAuthError()).toBeNull();
         expect(auth.getAuthToken()).toBe('valid.jwt.token');
+    });
+
+    it('decodes int64 tenantRoles map keys so getRole resolves company roles', async () => {
+        const msg = users.UserProtoRow.fromObject({
+            id: 'user-1',
+            email: 'test@example.com',
+            name: 'Test User',
+            tenantRoles: {
+                '100001': Role.ADMIN,
+                '100002': Role.READER,
+            },
+        });
+        const encoded = users.UserProtoRow.encode(msg).finish();
+
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+            ok: true,
+            arrayBuffer: async () => new Uint8Array(encoded).buffer,
+        } as Response);
+
+        try {
+            const jwtPayload = btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }));
+            localStorage.setItem('auth_token', `hdr.${jwtPayload}.sig`);
+            const auth = new AuthManager();
+            await auth.refreshCurrentUser();
+
+            expect(auth.getRole('100001')).toBe(Role.ADMIN);
+            expect(auth.getRole(100002)).toBe(Role.READER);
+            expect(auth.getRole('999999')).toBeNull();
+        } finally {
+            fetchSpy.mockRestore();
+        }
     });
 });

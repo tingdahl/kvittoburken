@@ -192,6 +192,15 @@ func (u *User) MayWriteCompany(companyID int64) bool {
 	return false
 }
 
+func (u *User) MayAddUsers(companyID int64) bool {
+	for _, right := range u.CompanyRights {
+		if right.CompanyID == companyID && right.Role.MayAddUsers() {
+			return true
+		}
+	}
+	return false
+}
+
 func (u *User) MayDeleteCompany(companyID int64) bool {
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayDelete() {
@@ -231,6 +240,65 @@ func (u *UsersClient) GetUserProtoRowByID(id string) *UserProtoRow {
 			return proto.Clone(user).(*UserProtoRow)
 		}
 	}
+	return nil
+}
+
+// ListUsersForCompany returns copies of all UserProtoRow records that have a role in companyID.
+func (u *UsersClient) ListUsersForCompany(companyID int64) []*UserProtoRow {
+	u.Rwlock.RLock()
+	defer u.Rwlock.RUnlock()
+
+	var result []*UserProtoRow
+	for _, user := range u.users.Users {
+		if user.TenantRoles == nil {
+			continue
+		}
+		if _, ok := user.TenantRoles[companyID]; ok {
+			result = append(result, proto.Clone(user).(*UserProtoRow))
+		}
+	}
+	return result
+}
+
+// RemoveCompanyRole removes a user's role for the given company.
+func (u *UsersClient) RemoveCompanyRole(ctx context.Context, userID string, companyID int64) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var targetUserEmail string
+	err := u.Update(ctx, func(msg proto.Message) error {
+		usersProto := msg.(*UsersProto)
+		for _, user := range usersProto.Users {
+			if user.Id == userID {
+				if user.TenantRoles != nil {
+					delete(user.TenantRoles, companyID)
+				}
+				user.UpdatedAtUnixMs = time.Now().UnixMilli()
+				targetUserEmail = user.Email
+				return nil
+			}
+		}
+		return errors.New("user not found")
+	})
+	if err != nil {
+		return err
+	}
+
+	userDisplay := targetUserEmail
+	if userDisplay == "" {
+		userDisplay = userID
+	}
+
+	_ = audit.Log(ctx, strconv.FormatInt(companyID, 10), audit.AuditEntry{
+		Module:       audit.ModuleCompany,
+		Action:       "USER_ROLE_REMOVED",
+		HumanSummary: i18n.T(i18n.MsgAuditUserRoleRemoved, userDisplay),
+		TechnicalDetails: map[string]string{
+			"target_user_id":    userID,
+			"target_user_email": targetUserEmail,
+		},
+	})
+
 	return nil
 }
 

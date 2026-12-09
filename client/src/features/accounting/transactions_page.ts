@@ -1,6 +1,6 @@
 import { accounting, files } from "../../proto/compiled_proto.js";
 import { PanelHandler, PageManager } from "@tingdahl/tsutils/ui";
-import { dateStringFromDateNumber, getYearFromDateNumber, getCurrencyString, showConfirmationDialog, escapeHtml } from "../../core/utils.js";
+import { dateStringFromDateNumber, getYearFromDateNumber, getCurrencyString, formatTransactionId, showConfirmationDialog, escapeHtml } from "../../core/utils.js";
 import { AccountingManager } from "./accounting_manager.js";
 import { I18n } from "../../core/i18n.js";
 import { TransactionDraft } from "./add_transaction/transaction_draft.js";
@@ -113,11 +113,18 @@ export class TransactionPage extends PanelHandler {
             }
         }
 
-        //Clear table
+        // Clear table
         this.transactionsTableBody.innerHTML = '';
 
-        //Add transactions
-        for (const transaction of transactions) {
+        // Sort transactions by date descending (tie-break by transactionId descending)
+        const sortedTransactions = [...transactions].sort((a, b) => {
+            const dateDiff = (b.dateId ?? 0) - (a.dateId ?? 0);
+            if (dateDiff !== 0) return dateDiff;
+            return (b.transactionId ?? 0) - (a.transactionId ?? 0);
+        });
+
+        // Add transactions
+        for (const transaction of sortedTransactions) {
             const cancelsId = transaction.cancelsTransactionId ?? 0;
             const isCancelling = cancelsId > 0;
             const isCancelled = transaction.transactionId != null && cancelledTransactionIds.has(transaction.transactionId);
@@ -144,9 +151,10 @@ export class TransactionPage extends PanelHandler {
 
             const idCell = row.insertCell();
             idCell.classList.add('table-cell-id');
-            idCell.textContent = transaction.transactionId ? String(transaction.transactionId) : '-';
+            idCell.textContent = formatTransactionId(transaction.transactionId);
 
             const dateCell = row.insertCell();
+            dateCell.classList.add('table-cell-date');
             dateCell.textContent = dateStringFromDateNumber(transaction.dateId ?? 0);
             const descriptionCell = row.insertCell();
             descriptionCell.classList.add('description-cell');
@@ -178,12 +186,15 @@ export class TransactionPage extends PanelHandler {
 
             let amount: number = 0;
             const columns = transaction.columns || {};
-            const accountNums: number[] = [];
+            const accountEntries: { accountNum: number; absAmount: number }[] = [];
 
             for (const [accountNumStr, value] of Object.entries(columns)) {
                 const valNum = typeof value === 'number' ? value : (value as any).toNumber();
                 if (valNum !== 0) {
-                    accountNums.push(Number.parseInt(accountNumStr));
+                    accountEntries.push({
+                        accountNum: Number.parseInt(accountNumStr, 10),
+                        absAmount: Math.abs(valNum),
+                    });
                 }
                 if (valNum > 0) {
                     amount += valNum;
@@ -191,18 +202,24 @@ export class TransactionPage extends PanelHandler {
             }
 
             const amountCell = row.insertCell();
+            amountCell.classList.add('table-cell-amount');
             amountCell.textContent = getCurrencyString(amount);
 
-            // Display account numbers: <Account 1>, <Account 2> or <Account 1>, <Account 2>... if more than 2
-            accountNums.sort((a, b) => a - b);
+            // Display up to 2 accounts sorted by highest absolute amount; append ", ..." if more than 2
+            accountEntries.sort((a, b) => {
+                const diff = b.absAmount - a.absAmount;
+                if (diff !== 0) return diff;
+                return a.accountNum - b.accountNum;
+            });
             let accountsSummary = '';
-            if (accountNums.length <= 2) {
-                accountsSummary = accountNums.join(', ');
+            if (accountEntries.length <= 2) {
+                accountsSummary = accountEntries.map(e => e.accountNum).join(', ');
             } else {
-                accountsSummary = `${accountNums.slice(0, 2).join(', ')}...`;
+                accountsSummary = `${accountEntries.slice(0, 2).map(e => e.accountNum).join(', ')}, ...`;
             }
 
             const accountCell = row.insertCell();
+            accountCell.classList.add('table-cell-accounts');
             accountCell.textContent = accountsSummary;
 
             // Add click listener to toggle detail foldout
@@ -394,8 +411,8 @@ export class TransactionPage extends PanelHandler {
             detailCell.innerHTML = `
                 <div class="transaction-detail-container">
                     <div class="transaction-detail-meta">
-                        <div><strong>ID:</strong> ${transaction.transactionId ?? 'Okänt'}</div>
-                        ${transaction.cancelsTransactionId && transaction.cancelsTransactionId > 0 ? `<div><strong>${I18n.t('CANCELS_TRANSACTION')}</strong> #${transaction.cancelsTransactionId}</div>` : ''}
+                        <div><strong>ID:</strong> ${transaction.transactionId ? formatTransactionId(transaction.transactionId) : 'Okänt'}</div>
+                        ${transaction.cancelsTransactionId && transaction.cancelsTransactionId > 0 ? `<div><strong>${I18n.t('CANCELS_TRANSACTION')}</strong> ${formatTransactionId(transaction.cancelsTransactionId)}</div>` : ''}
                         <div><strong>Skapad:</strong> ${createdAtStr}</div>
                         <div><strong>Senast uppdaterad:</strong> ${updatedAtStr}</div>
                     </div>
@@ -892,7 +909,7 @@ export class TransactionPage extends PanelHandler {
         if (previousSelectedValue && (previousSelectedValue === '0' || sortedYears.includes(Number.parseInt(previousSelectedValue)))) {
             this.yearSelect.value = previousSelectedValue;
         } else {
-            this.yearSelect.value = '0';
+            this.yearSelect.value = sortedYears.length > 0 ? sortedYears[0].toString() : '0';
         }
     }
 

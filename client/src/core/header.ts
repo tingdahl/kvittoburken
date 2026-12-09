@@ -2,16 +2,19 @@ import { CompanyManager } from "../features/company/company_manager.js";
 import { PanelHandler, PageManager } from "@tingdahl/tsutils/ui";
 import { AuthManager, roleToString, Role } from "./auth.js";
 import { HTTP_EVENT_CLICK } from "./common.js";
+import { setupThemeToggle } from "./theme_manager.js";
 
 export class HeaderHandler extends PanelHandler {
     private readonly companyNameKey = 'company-name';
     private readonly companySettingsKey = 'company-settings';
     private readonly roleKey = 'current-role';
     private readonly userKey = 'user';
+    private readonly themeToggleBtnKey = 'theme-toggle-btn';
 
     private companyManager: CompanyManager;
     private authManager: AuthManager;
     private pageManager: PageManager;
+    private themeToggleCleanup: (() => void) | null = null;
 
     constructor(authManager: AuthManager, companyManager: CompanyManager, pageManager: PageManager) {
         super('main-header');
@@ -29,6 +32,15 @@ export class HeaderHandler extends PanelHandler {
                 e.preventDefault();
                 this.pageManager.showPanel(this.companyManager.settingsPanelId);
             });
+        }
+
+        if (this.themeToggleCleanup) {
+            this.themeToggleCleanup();
+            this.themeToggleCleanup = null;
+        }
+        const themeBtn = document.getElementById(this.themeToggleBtnKey);
+        if (themeBtn) {
+            this.themeToggleCleanup = setupThemeToggle(themeBtn);
         }
     }
 

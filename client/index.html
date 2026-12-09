@@ -26,6 +26,10 @@
             <p><span data-i18n="USER"></span> <span id="user"></span></p>
             <p><span data-i18n="ROLE"></span> <span id="current-role"></span></p>
             <div id="header-extension-slot" class="extension-slot"></div>
+            <button type="button" id="theme-toggle-btn" class="btn btn-secondary btn-sm theme-toggle-btn">
+                <span class="theme-btn-icon" aria-hidden="true">☀️</span>
+                <span class="theme-btn-label" data-i18n="THEME_LIGHT"></span>
+            </button>
         </div>
     </header>
     <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
@@ -145,8 +149,8 @@
                             <th data-i18n="ID"></th>
                             <th data-i18n="DATE"></th>
                             <th data-i18n="DESCRIPTION"></th>
-                            <th data-i18n="AMOUNT"></th>
-                            <th data-i18n="ACCOUNTS"></th>
+                            <th class="table-cell-amount" data-i18n="AMOUNT"></th>
+                            <th class="table-cell-accounts" data-i18n="ACCOUNTS"></th>
                         </tr>
                     </thead>
                     <tbody id="transactions-table">

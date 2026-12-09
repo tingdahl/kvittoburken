@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { uploadToSignedUrl, fetchSignedUrlData, dateStringFromDateNumber, getCurrencyString } from "./utils.js";
+import { uploadToSignedUrl, fetchSignedUrlData, dateStringFromDateNumber, getCurrencyString, getTransactionYear, getTransactionNumber, formatTransactionId } from "./utils.js";
 
 describe("utils - date & currency formatting", () => {
     it("formats date numbers correctly", () => {
@@ -11,6 +11,25 @@ describe("utils - date & currency formatting", () => {
         const str = getCurrencyString(15050);
         expect(str).toContain("150,50");
         expect(str).toContain("kr");
+    });
+
+    it("extracts transaction year and sequence number", () => {
+        expect(getTransactionYear(20260001)).toBe(2026);
+        expect(getTransactionNumber(20260001)).toBe(1);
+        expect(getTransactionYear(20260123)).toBe(2026);
+        expect(getTransactionNumber(20260123)).toBe(123);
+        expect(getTransactionYear(202612345)).toBe(2026);
+        expect(getTransactionNumber(202612345)).toBe(12345);
+    });
+
+    it("formats transaction IDs as YYYY-<number>", () => {
+        expect(formatTransactionId(20260001)).toBe("2026-1");
+        expect(formatTransactionId(20260123)).toBe("2026-123");
+        expect(formatTransactionId(202612345)).toBe("2026-12345");
+        expect(formatTransactionId(42)).toBe("42");
+        expect(formatTransactionId(0)).toBe("-");
+        expect(formatTransactionId(null)).toBe("-");
+        expect(formatTransactionId(undefined)).toBe("-");
     });
 });
 

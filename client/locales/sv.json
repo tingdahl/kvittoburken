@@ -442,5 +442,8 @@
     "ERROR_IMPORT_FAILED": "Kunde inte importera företaget.",
     "ERROR_INVALID_ZIP_ARCHIVE": "Ogiltigt eller tomt ZIP-arkiv.",
     "ERROR_MISSING_COMPANY_DATA": "Säkerhetskopian saknar företagsdata (company.v1.pb.zst).",
-    "ERROR_IMPORT_NETWORK": "Nätverksfel vid import av företag."
+    "ERROR_IMPORT_NETWORK": "Nätverksfel vid import av företag.",
+    "THEME_LIGHT": "Ljust",
+    "THEME_DARK": "Mörkt",
+    "THEME_TOGGLE_TITLE": "Växla mellan ljust och mörkt tema"
 }

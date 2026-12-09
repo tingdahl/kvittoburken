@@ -3,6 +3,7 @@ import { MenuManager } from "./core/menu.js";
 import { PageManager, PanelHandler } from "@tingdahl/tsutils/ui";
 import { HeaderHandler } from "./core/header.js";
 import { AuthManager } from "./core/auth.js";
+import { initTheme } from "./core/theme_manager.js";
 import { API_BASE_PATH } from "./core/common.js";
 import { CompanyManager } from "./features/company/company_manager.js";
 import { CacheSync, CACHE_DOMAIN_COMPANIES, CACHE_DOMAIN_USERS } from "./core/cache_sync.js";
@@ -135,6 +136,7 @@ async function init(): Promise<void> {
     };
 
     try {
+        initTheme();
         await authManager.init();
         await I18n.load('sv'); // Default to Swedish as requested
         await headerHandler.init();

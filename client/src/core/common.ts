@@ -42,6 +42,8 @@ export const ID_MOBILE_MENU_CLOSE = 'mobile-menu-close' as const;
 export const ID_SIDEBAR_BACKDROP = 'sidebar-backdrop' as const;
 export const ID_SIDEBAR_CONTAINER = 'sidebar-container' as const;
 
+export const STORAGE_THEME_PREFERENCE = 'kvittoburken_theme' as const;
+
 
 declare const __ASSETS_BASE_URL__: string | undefined;
 declare const __API_BASE_URL__: string | undefined;

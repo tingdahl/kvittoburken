@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  GOWORK: 'off'
+
 jobs:
   test-frontend:
     name: Frontend Unit Tests & Build
@@ -22,6 +25,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: 'go.work'
+          cache-dependency-path: server/go.sum
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -30,14 +34,15 @@ jobs:
           cache: 'npm'
           cache-dependency-path: client/package-lock.json
 
+      - name: Download Go module dependencies
+        run: go -C server mod download
+
       - name: Install client dependencies
         working-directory: ./client
-        run: npm ci
+        run: npm ci && touch node_modules/.install-stamp
 
       - name: Generate JS Protobufs and BAS Kontoplan
-        run: |
-          (cd client && npm run build-proto)
-          go run scripts/export_bas_kontoplan.go
+        run: make build-proto-js generate-bas
 
       - name: Run client unit tests
         working-directory: ./client

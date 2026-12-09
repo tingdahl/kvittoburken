@@ -56,10 +56,16 @@ jobs:
           sudo apt-get update && sudo apt-get install -y protobuf-compiler
           go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
 
+      - name: Download Go module dependencies
+        env:
+          GOWORK: 'off'
+        run: go -C server mod download
+
       - name: Build protobufs, BAS kontoplan, and frontend assets
         env:
           GOWORK: 'off'
         run: |
+          touch client/node_modules/.install-stamp
           make build-proto-js generate-bas
           make build-assets
 

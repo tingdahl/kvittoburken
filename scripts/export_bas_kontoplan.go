@@ -4,12 +4,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"bokforing/accounting/bastemplates"
 )
 
+func resolveRepoRoot() string {
+	if _, err := os.Stat("client"); err == nil {
+		return "."
+	}
+	if _, err := os.Stat(filepath.Join("..", "client")); err == nil {
+		return ".."
+	}
+	return "."
+}
+
 func main() {
-	destPath := "client/src/features/accounting/bas_kontoplan.ts"
+	destPath := filepath.Join(resolveRepoRoot(), "client", "src", "features", "accounting", "bas_kontoplan.ts")
 
 	type TSAccount struct {
 		Number         int32  `json:"number"`

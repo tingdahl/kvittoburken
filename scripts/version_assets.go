@@ -18,9 +18,20 @@ import (
 )
 
 
+func resolveRepoRoot() string {
+	if _, err := os.Stat("client"); err == nil {
+		return "."
+	}
+	if _, err := os.Stat(filepath.Join("..", "client")); err == nil {
+		return ".."
+	}
+	return "."
+}
+
 func main() {
-	sourceDir := "client"
-	publicDir := "client/public"
+	repoRoot := resolveRepoRoot()
+	sourceDir := filepath.Join(repoRoot, "client")
+	publicDir := filepath.Join(repoRoot, "client", "public")
 	importMapPath := filepath.Join(sourceDir, "importmap.json")
 
 	// 0. Cleanup: remove existing hashed and .zst/.br files to avoid accumulation

@@ -55,7 +55,7 @@ check-metadata:
 
 generate-bas:
 	@echo "Generating BAS kontoplan TypeScript definitions..."
-	go run scripts/export_bas_kontoplan.go
+	go -C scripts run export_bas_kontoplan.go
 
 build-assets: sync-metadata build-proto generate-bas $(CLIENT_NODE_MODULES)
 	@echo "Compiling and bundling frontend assets..."
@@ -70,7 +70,7 @@ build-assets: sync-metadata build-proto generate-bas $(CLIENT_NODE_MODULES)
 	mkdir -p client/public/locales
 	cp client/locales/*.json client/public/locales/
 	@echo "Injecting SRI hashes and assets base URL into HTML..."
-	ASSETS_URL="$(ASSETS_URL)" go run scripts/version_assets.go
+	ASSETS_URL="$(ASSETS_URL)" go -C scripts run version_assets.go
 
 lint: lint-go lint-client
 	@echo "✓ Static code analysis passed."

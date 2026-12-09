@@ -85,7 +85,7 @@ func roleDisplayNameSwedish(r users.Role) string {
 	case users.RoleAdmin:
 		return "Administratör"
 	case users.RoleContributor:
-		return "Bidragsgivare"
+		return "Bokförare"
 	case users.RoleReader:
 		return "Läsare"
 	case users.RoleEmployee:

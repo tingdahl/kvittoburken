@@ -75,9 +75,12 @@ func TestCompanyLifecycle(t *testing.T) {
 	}
 
 	// 3. UpdateCompany
-	err = UpdateCompany(ctx, id, "Updated Name Inc.", legalID, vatID)
+	typeChanged, err := UpdateCompany(ctx, id, "Updated Name Inc.", legalID, vatID, CompanyProtoRow_COMPANY_TYPE_PRIVATE)
 	if err != nil {
 		t.Fatalf("UpdateCompany failed: %v", err)
+	}
+	if !typeChanged {
+		t.Errorf("Expected typeChanged=true when switching company type from INCORPORATED to PRIVATE")
 	}
 
 	// Reload & check
@@ -85,8 +88,17 @@ func TestCompanyLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdateFromStorage reload failed: %v", err)
 	}
-	if comp.Data.Name != "Updated Name Inc." || comp.Data.VatId != vatID {
+	if comp.Data.Name != "Updated Name Inc." || comp.Data.VatId != vatID || comp.Data.CompanyType != CompanyProtoRow_COMPANY_TYPE_PRIVATE {
 		t.Errorf("Update fields mismatched: %+v", &comp.Data)
+	}
+
+	// Updating again with the same company type should report typeChanged=false
+	typeChanged, err = UpdateCompany(ctx, id, "Updated Name Inc.", legalID, vatID, CompanyProtoRow_COMPANY_TYPE_PRIVATE)
+	if err != nil {
+		t.Fatalf("Second UpdateCompany failed: %v", err)
+	}
+	if typeChanged {
+		t.Errorf("Expected typeChanged=false when company type did not change")
 	}
 
 	// 4. ListCompanies

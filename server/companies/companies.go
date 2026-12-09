@@ -319,20 +319,23 @@ func ListCompanies(ctx context.Context, includeSoftDeleted bool) ([]*CompanyProt
 	return result, nil
 }
 
-// UpdateCompany updates mutable fields of an existing company.
+// UpdateCompany updates mutable fields of an existing company and reports whether companyType changed.
 // Uses optimistic concurrency: retries on generation mismatch.
-func UpdateCompany(ctx context.Context, id int64, name, legalId, vatId string) error {
+func UpdateCompany(ctx context.Context, id int64, name, legalId, vatId string, companyType CompanyProtoRow_CompanyType) (bool, error) {
 	comp := GetCompanyClient(id)
+	typeChanged := false
 	err := comp.Update(ctx, func(msg proto.Message) error {
 		data := msg.(*CompanyProtoRow)
+		typeChanged = data.CompanyType != companyType
 		data.Name = name
 		data.LegalId = legalId
 		data.VatId = vatId
+		data.CompanyType = companyType
 		data.UpdatedAtUnixMs = time.Now().UnixMilli()
 		return nil
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	_ = audit.Log(ctx, strconv.FormatInt(id, 10), audit.AuditEntry{
@@ -340,13 +343,14 @@ func UpdateCompany(ctx context.Context, id int64, name, legalId, vatId string) e
 		Action:       "COMPANY_UPDATE",
 		HumanSummary: i18n.T(i18n.MsgAuditCompanyUpdate, name, legalId),
 		TechnicalDetails: map[string]string{
-			"name":     name,
-			"legal_id": legalId,
-			"vat_id":   vatId,
+			"name":         name,
+			"legal_id":     legalId,
+			"vat_id":       vatId,
+			"company_type": companyType.String(),
 		},
 	})
 
-	return nil
+	return typeChanged, nil
 }
 
 // GetAccountingClient returns the AccountingClient for this company.

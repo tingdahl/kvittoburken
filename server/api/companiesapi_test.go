@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"bokforing/accounting"
 	"bokforing/companies"
 	"bokforing/users"
 
@@ -192,6 +193,14 @@ func TestHandleUpdateCompany(t *testing.T) {
 	compID, _ := companies.CreateCompany(context.Background(), "Company C", "333", companies.CompanyProtoRow_COMPANY_TYPE_PRIVATE)
 	compIDStr := fmt.Sprintf("%d", compID)
 
+	accClient, err := accounting.CreateAccountingClient(context.Background(), compIDStr)
+	if err != nil {
+		t.Fatalf("CreateAccountingClient failed: %v", err)
+	}
+	if err := accClient.ResetToDefault(context.Background(), false); err != nil {
+		t.Fatalf("ResetToDefault failed: %v", err)
+	}
+
 	ctxUser := &users.User{
 		ID:    "user-123",
 		Email: "user@example.com",
@@ -203,10 +212,11 @@ func TestHandleUpdateCompany(t *testing.T) {
 	_ = users.GetUsersClient().SetCompanyRole(context.Background(), ctxUser.ID, compID, users.RoleContributor)
 
 	updatePayload := &companies.CompanyProtoRow{
-		Name:    "Updated C Inc",
-		LegalId: "333-updated",
-		VatId:   "SE333",
-		Status:  companies.CompanyProtoRow_COMPANY_STATUS_LOCKED, // Should be ignored
+		Name:        "Updated C Inc",
+		LegalId:     "333-updated",
+		VatId:       "SE333",
+		CompanyType: companies.CompanyProtoRow_COMPANY_TYPE_INCORPORATED,
+		Status:      companies.CompanyProtoRow_COMPANY_STATUS_LOCKED, // Should be ignored
 	}
 	marshaled, _ := proto.Marshal(updatePayload)
 
@@ -228,11 +238,39 @@ func TestHandleUpdateCompany(t *testing.T) {
 	if err := proto.Unmarshal(rr.Body.Bytes(), &comp); err != nil {
 		t.Fatalf("Failed to unmarshal response: %v", err)
 	}
-	if comp.Name != "Updated C Inc" || comp.LegalId != "333-updated" {
+	if comp.Name != "Updated C Inc" || comp.LegalId != "333-updated" || comp.CompanyType != companies.CompanyProtoRow_COMPANY_TYPE_INCORPORATED {
 		t.Errorf("Mismatched updated payload: %+v", &comp)
 	}
 	if comp.Status != companies.CompanyProtoRow_COMPANY_STATUS_ACTIVE {
 		t.Errorf("Expected Status to remain ACTIVE, got %v", comp.Status)
+	}
+
+	// Verify accounting accounts were synced to AB (2081 & 2091 enabled)
+	syncedAccClient, err := accounting.GetAccountingClient(context.Background(), compIDStr)
+	if err != nil {
+		t.Fatalf("GetAccountingClient failed: %v", err)
+	}
+	acc2081 := syncedAccClient.GetAccountByNumber(2081)
+	acc2091 := syncedAccClient.GetAccountByNumber(2091)
+	if acc2081 == nil || acc2081.Disabled || acc2081.Name == "" {
+		t.Errorf("Expected account 2081 to be enabled with BAS name after AB switch, got %+v", acc2081)
+	}
+	if acc2091 == nil || acc2091.Disabled || acc2091.Name == "" {
+		t.Errorf("Expected account 2091 to be enabled with BAS name after AB switch, got %+v", acc2091)
+	}
+
+	// Invalid company type should return 422
+	invalidPayload := &companies.CompanyProtoRow{
+		Name:        "Updated C Inc",
+		CompanyType: companies.CompanyProtoRow_CompanyType(99),
+	}
+	invalidMarshaled, _ := proto.Marshal(invalidPayload)
+	invalidReq := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr, bytes.NewReader(invalidMarshaled))
+	invalidReq = invalidReq.WithContext(users.WithUser(invalidReq.Context(), ctxUser))
+	invalidRR := httptest.NewRecorder()
+	mux.ServeHTTP(invalidRR, invalidReq)
+	if invalidRR.Code != http.StatusUnprocessableEntity {
+		t.Errorf("Expected 422 for invalid company type on update, got %d", invalidRR.Code)
 	}
 }
 

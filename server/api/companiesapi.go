@@ -251,8 +251,26 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := companies.UpdateCompany(ctx, id, name, strings.TrimSpace(req.LegalId), strings.TrimSpace(req.VatId)); err != nil {
+	if _, ok := companies.CompanyProtoRow_CompanyType_name[int32(req.CompanyType)]; !ok {
+		WriteValidationError(w, "ERROR_INVALID_COMPANY_TYPE", "Invalid company type")
+		return
+	}
+
+	_, err = companies.UpdateCompany(ctx, id, name, strings.TrimSpace(req.LegalId), strings.TrimSpace(req.VatId), req.CompanyType)
+	if err != nil {
 		slog.Error("Failed to update company", "id", id, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
+		return
+	}
+
+	acc, err := accounting.GetAccountingClient(ctx, strconv.FormatInt(id, 10))
+	if err != nil {
+		slog.Error("Failed to get accounting client after company update", "id", id, "error", err)
+		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
+		return
+	}
+	if err := acc.SyncCompanyType(ctx, req.CompanyType == companies.CompanyProtoRow_COMPANY_TYPE_INCORPORATED); err != nil {
+		slog.Error("Failed to sync accounting accounts for company type", "id", id, "error", err)
 		http.Error(w, common.InternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -263,6 +281,7 @@ func (h *Handler) handleUpdateCompany(w http.ResponseWriter, r *http.Request) {
 			"name", name,
 			"legalId", req.LegalId,
 			"vatId", req.VatId,
+			"companyType", req.CompanyType,
 			"userId", user.ID)
 	}
 

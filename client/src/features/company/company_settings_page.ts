@@ -15,7 +15,7 @@ import {
 } from "../../core/common.js";
 import { Role, roleToString, type AuthManager } from "../../core/auth.js";
 import { CacheSync, CACHE_DOMAIN_USERS } from "../../core/cache_sync.js";
-import { siteadmin } from "../../proto/compiled_proto.js";
+import { companies, siteadmin } from "../../proto/compiled_proto.js";
 
 interface CompanyUserItem {
     id: string;
@@ -37,6 +37,7 @@ export class CompanySettingsPage extends PanelHandler {
     private companyNameInputId = 'company-name-input';
     private companyLegalIdInputId = 'legal-id-input';
     private companyVatIdInputId = 'vat-number-input';
+    private companyTypeSelectId = 'company-type-select';
     private companyPaidUntilContainerId = 'paid-until-container';
     private companyPaidUntilInputId = 'paid-until-input';
     private saveBtnId = 'save-company-button';
@@ -122,11 +123,17 @@ export class CompanySettingsPage extends PanelHandler {
         const companyNameHtmlElement = document.getElementById(this.companyNameInputId) as HTMLInputElement;
         const companyLegalIdHtmlElement = document.getElementById(this.companyLegalIdInputId) as HTMLInputElement;
         const companyVatIdHtmlElement = document.getElementById(this.companyVatIdInputId) as HTMLInputElement;
+        const companyTypeSelect = document.getElementById(this.companyTypeSelectId) as HTMLSelectElement | null;
+        const saveBtn = document.getElementById(this.saveBtnId) as HTMLButtonElement | null;
         const statusEl = document.getElementById(this.statusId) as HTMLParagraphElement;
 
         const companyName = companyNameHtmlElement.value;
         const companyLegalId = companyLegalIdHtmlElement.value;
         const companyVatId = companyVatIdHtmlElement.value;
+        const parsedCompanyType = companyTypeSelect ? Number.parseInt(companyTypeSelect.value, 10) : NaN;
+        const companyType = !isNaN(parsedCompanyType)
+            ? (parsedCompanyType as companies.CompanyProtoRow.CompanyType)
+            : undefined;
 
         if (statusEl) {
             statusEl.textContent = '';
@@ -134,16 +141,22 @@ export class CompanySettingsPage extends PanelHandler {
         }
 
         try {
-            await this.companyManager.updateCompany(
-                companyName,
-                companyLegalId,
-                companyVatId
-            );
+            await runWithBusy(async () => {
+                await this.companyManager.updateCompany(
+                    companyName,
+                    companyLegalId,
+                    companyVatId,
+                    companyType
+                );
 
-            if (statusEl) {
-                statusEl.textContent = I18n.t('SAVE_SUCCESS');
-                statusEl.className = 'settings-status status-success';
-            }
+                if (statusEl) {
+                    statusEl.textContent = I18n.t('SAVE_SUCCESS');
+                    statusEl.className = 'settings-status status-success';
+                }
+            }, {
+                button: saveBtn,
+                busyText: I18n.t('SAVING', undefined, 'Sparar...'),
+            });
         } catch (error: any) {
             console.error("Error updating company:", error);
             if (statusEl) {
@@ -449,6 +462,7 @@ export class CompanySettingsPage extends PanelHandler {
         const companyNameHtmlElement = document.getElementById(this.companyNameInputId) as HTMLInputElement;
         const companyLegalIdHtmlElement = document.getElementById(this.companyLegalIdInputId) as HTMLInputElement;
         const companyVatIdHtmlElement = document.getElementById(this.companyVatIdInputId) as HTMLInputElement;
+        const companyTypeSelect = document.getElementById(this.companyTypeSelectId) as HTMLSelectElement | null;
         const statusEl = document.getElementById(this.statusId) as HTMLParagraphElement;
 
         if (statusEl) {
@@ -464,10 +478,18 @@ export class CompanySettingsPage extends PanelHandler {
             companyNameHtmlElement.value = companyDetails.name || '';
             companyLegalIdHtmlElement.value = companyDetails.legalId || '';
             companyVatIdHtmlElement.value = companyDetails.vatId || '';
+            if (companyTypeSelect) {
+                companyTypeSelect.value = String(
+                    companyDetails.companyType ?? companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_PRIVATE
+                );
+            }
         } else {
             companyNameHtmlElement.value = 'No company selected';
             companyLegalIdHtmlElement.value = '';
             companyVatIdHtmlElement.value = '';
+            if (companyTypeSelect) {
+                companyTypeSelect.value = String(companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_PRIVATE);
+            }
         }
 
         const companyPaidUntilContainer = document.getElementById(this.companyPaidUntilContainerId) as HTMLElement | null;

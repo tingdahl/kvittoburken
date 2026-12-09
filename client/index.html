@@ -200,13 +200,17 @@
             <input type="text" value="" id="legal-id-input">
             <span data-i18n="VAT"></span>
             <input type="text" value="" id="vat-number-input">
+            <span data-i18n="COMPANY_TYPE"></span>
+            <select id="company-type-select">
+                <option value="0" data-i18n="TYPE_PRIVATE"></option>
+                <option value="1" data-i18n="TYPE_INCORPORATED"></option>
+            </select>
             <div id="paid-until-container" class="hidden">
                 <span data-i18n="PAID_UNTIL"></span>
                 <input type="text" value="" id="paid-until-input" readonly disabled>
             </div>
             <div>
                 <button id="save-company-button" data-i18n="SAVE"></button>
-                <button id="delete-company-button" data-i18n="DELETE_COMPANY"></button>
             </div>
             <p id="company-settings-status" class="settings-status"></p>
             <div id="company-settings-extension-slot" class="extension-slot"></div>
@@ -253,6 +257,11 @@
                             <a id="invite-mailto-link" href="#" class="btn btn-secondary btn-sm" target="_blank"
                                 rel="noopener noreferrer" data-i18n="INVITE_OPEN_EMAIL"></a>
                         </div>
+                    </div>
+                    <div class="danger-zone-section">
+                        <h2 data-i18n="DELETE_COMPANY"></h2>
+                        <p class="danger-zone-desc" data-i18n="DELETE_COMPANY_SECTION_DESC"></p>
+                        <button id="delete-company-button" data-i18n="DELETE_COMPANY"></button>
                     </div>
                 </div>
                 <div id="accounting-settings-panel" class="hidden">

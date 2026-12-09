@@ -1,6 +1,6 @@
 import { companies, common } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
-import { CacheSync, CACHE_DOMAIN_COMPANIES, CACHE_DOMAIN_USERS, CACHE_DOMAIN_ALL } from "../../core/cache_sync.js";
+import { CacheSync, CACHE_DOMAIN_COMPANIES, CACHE_DOMAIN_USERS, CACHE_DOMAIN_ACCOUNTING, CACHE_DOMAIN_ALL } from "../../core/cache_sync.js";
 import {
     HEADER_CONTENT_TYPE,
     HEADER_AUTHORIZATION,
@@ -332,16 +332,24 @@ export class CompanyManager {
         return newCompanyId;
     }
 
-    async updateCompany(companyName: string, legalId: string, vatId: string): Promise<void> {
+    async updateCompany(companyName: string, legalId: string, vatId: string, companyType?: companies.CompanyProtoRow.CompanyType): Promise<void> {
         const companyId = this.companyDetails?.id;
         if (companyId == null) {
             throw new Error(I18n.t('ERROR_SAVE_FAILED'));
         }
 
         const compIdStr = String(companyId);
+        const resolvedType = companyType ?? this.companyDetails?.companyType ?? companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_PRIVATE;
+        const typeChanged = this.companyDetails?.companyType !== resolvedType;
         const headers = await this.setAuthorizationHeaders({});
 
-        const msg = companies.CompanyProtoRow.create({ id: companyId, name: companyName, legalId, vatId });
+        const msg = companies.CompanyProtoRow.create({
+            id: companyId,
+            name: companyName,
+            legalId,
+            vatId,
+            companyType: resolvedType,
+        });
         const encoded = companies.CompanyProtoRow.encode(msg).finish();
 
         headers[HEADER_CONTENT_TYPE] = CONTENT_TYPE_PROTOBUF;
@@ -390,6 +398,9 @@ export class CompanyManager {
         }
 
         CacheSync.broadcastInvalidation(CACHE_DOMAIN_COMPANIES);
+        if (typeChanged) {
+            CacheSync.broadcastInvalidation(CACHE_DOMAIN_ACCOUNTING, compIdStr);
+        }
         this.onCompanyChangedCallback(compIdStr);
     }
 

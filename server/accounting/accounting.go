@@ -111,6 +111,73 @@ func (a *AccountingClient) ResetToDefault(ctx context.Context, incorporated bool
 	})
 }
 
+// SyncCompanyType updates the enabled/disabled state of standard BAS accounts
+// when a company switches between Incorporated (AB) and Sole Proprietor (EF),
+// without overwriting custom names/descriptions or disabling accounts already used in transactions.
+func (a *AccountingClient) SyncCompanyType(ctx context.Context, incorporated bool) error {
+	return a.Update(ctx, func(msg proto.Message) error {
+		doc := msg.(*AccountingProto)
+		now := time.Now().UnixMilli()
+
+		usedAccounts := make(map[int32]bool)
+		for _, tx := range doc.Transactions {
+			for accNum, val := range tx.Columns {
+				if val != 0 {
+					usedAccounts[accNum] = true
+				}
+			}
+		}
+		if doc.InitialBalance != nil {
+			for accNum, val := range doc.InitialBalance.Columns {
+				if val != 0 {
+					usedAccounts[accNum] = true
+				}
+			}
+		}
+
+		existingByNum := make(map[int32]*AccountProto, len(doc.Accounts))
+		for _, acc := range doc.Accounts {
+			existingByNum[acc.Number] = acc
+		}
+
+		for _, tpl := range BASKontoplan {
+			shouldBeEnabled := tpl.SoleProprietor
+			if incorporated {
+				shouldBeEnabled = tpl.Incorporated
+			}
+
+			existing, exists := existingByNum[tpl.Number]
+			if shouldBeEnabled {
+				if exists && existing.Disabled && existing.StandardAccount {
+					existing.Disabled = false
+					existing.UpdatedAtUnixMs = now
+				}
+			} else if usedAccounts[tpl.Number] {
+				if exists && existing.Disabled {
+					existing.Disabled = false
+					existing.UpdatedAtUnixMs = now
+				}
+			} else {
+				if exists {
+					if existing.StandardAccount && !existing.Disabled {
+						existing.Disabled = true
+						existing.UpdatedAtUnixMs = now
+					}
+				} else {
+					doc.Accounts = append(doc.Accounts, &AccountProto{
+						Number:          tpl.Number,
+						Disabled:        true,
+						StandardAccount: true,
+						CreatedAtUnixMs: now,
+						UpdatedAtUnixMs: now,
+					})
+				}
+			}
+		}
+		return nil
+	})
+}
+
 // GetSettings returns the current accounting settings.
 func (a *AccountingClient) GetSettings() *AccountingSettingsProto {
 	return a.data.Settings

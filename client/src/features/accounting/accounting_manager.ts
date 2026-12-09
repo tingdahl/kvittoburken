@@ -1,5 +1,5 @@
 import { accounting, common, companies } from "../../proto/compiled_proto.js";
-import { getBASKontoplan } from "./bas_kontoplan.js";
+import { BAS_KONTOPLAN, getBASKontoplan } from "./bas_kontoplan.js";
 import { fetchSignedUrlData } from "../../core/utils.js";
 import { I18n } from "../../core/i18n.js";
 import {
@@ -120,12 +120,18 @@ export class AccountingManager {
             }
         }
 
-        // Include custom accounts (not part of standard BAS kontoplan)
+        // Include custom or cross-type accounts (falling back to full BAS_KONTOPLAN for empty names)
+        const allBasMap = new Map(BAS_KONTOPLAN.map(acc => [acc.number, acc]));
         for (const override of overrides) {
             if (override.number && !seenNumbers.has(override.number)) {
+                const fallbackBas = allBasMap.get(override.number);
+                const name = (override.name && override.name.trim() !== '') ? override.name : (fallbackBas?.name || '');
+                const description = (override.description && override.description.trim() !== '') ? override.description : (fallbackBas?.description || '');
                 merged.push({
                     ...override,
-                    standardAccount: false,
+                    name,
+                    description,
+                    standardAccount: Boolean(fallbackBas),
                 });
             }
         }

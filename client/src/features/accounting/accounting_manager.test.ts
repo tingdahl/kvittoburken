@@ -129,4 +129,23 @@ describe("AccountingManager Sparse Account Merging", () => {
         expect(accounts.some(a => a.number === 2081)).toBe(false); // Aktiekapital does not exist for EF
         expect(accounts.some(a => a.number === 2013)).toBe(true); // Eget kapital 2013 exists for EF
     });
+
+    it("falls back to full BAS_KONTOPLAN names for cross-type account overrides with empty names", async () => {
+        vi.spyOn(accountingManager, "getAccounting").mockResolvedValue({
+            accounts: [
+                { number: 2081, name: "", disabled: false, standardAccount: true },
+                { number: 2091, name: "", disabled: false, standardAccount: true },
+            ],
+        } as any);
+        mockCompanyManager.getCompanyDetails.mockReturnValue({
+            id: 123,
+            companyType: companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_PRIVATE,
+        });
+
+        const accounts = await accountingManager.getAccounts();
+        const acc2081 = accounts.find(a => a.number === 2081);
+        const acc2091 = accounts.find(a => a.number === 2091);
+        expect(acc2081?.name).toBe("Aktiekapital");
+        expect(acc2091?.name).toBe("Balanserad vinst eller förlust");
+    });
 });

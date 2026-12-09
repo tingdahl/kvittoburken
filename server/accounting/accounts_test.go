@@ -162,3 +162,64 @@ func TestDeleteAccount(t *testing.T) {
 		t.Errorf("Expected ErrAccountHasTransactions for initial balance, got %v", err)
 	}
 }
+
+func TestSyncCompanyType(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	ctx := context.Background()
+	compID := "test-sync-company-type"
+
+	acc, err := CreateAccountingClient(ctx, compID)
+	if err != nil {
+		t.Fatalf("CreateAccountingClient failed: %v", err)
+	}
+
+	// Start as Sole Proprietor (Enskild Firma)
+	if err := acc.ResetToDefault(ctx, false); err != nil {
+		t.Fatalf("ResetToDefault(false) failed: %v", err)
+	}
+
+	// Record a transaction using EF-only account 2018
+	_, err = acc.AddTransactionRows(ctx, []*TransactionRowProto{
+		{
+			DateId:      20260110,
+			Description: "Egen insättning",
+			Columns:     map[int32]int64{1930: 100000, 2018: -100000},
+		},
+	}, "user-1")
+	if err != nil {
+		t.Fatalf("AddTransactionRows failed: %v", err)
+	}
+
+	// Switch to Incorporated (AB)
+	if err := acc.SyncCompanyType(ctx, true); err != nil {
+		t.Fatalf("SyncCompanyType(true) failed: %v", err)
+	}
+
+	byNum := make(map[int32]*AccountProto)
+	for _, a := range acc.GetAccounts() {
+		byNum[a.Number] = a
+	}
+
+	// AB-only accounts should now be enabled with BAS names
+	for _, num := range []int32{2081, 2091} {
+		a := byNum[num]
+		if a == nil || a.Disabled {
+			t.Errorf("Expected AB account %d to be enabled after switch, got %+v", num, a)
+		}
+		if a != nil && a.Name == "" {
+			t.Errorf("Expected AB account %d to have a non-empty BAS name", num)
+		}
+	}
+
+	// Unused EF-only accounts (e.g. 2010) should be disabled
+	if a := byNum[2010]; a == nil || !a.Disabled {
+		t.Errorf("Expected unused EF account 2010 to be disabled after switch, got %+v", a)
+	}
+
+	// Used EF-only account (2018) must remain enabled
+	if a := byNum[2018]; a == nil || a.Disabled {
+		t.Errorf("Expected used EF account 2018 to remain enabled after switch, got %+v", a)
+	}
+}

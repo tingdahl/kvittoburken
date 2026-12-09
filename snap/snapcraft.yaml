@@ -1,0 +1,46 @@
+name: kvittoburken
+base: core24
+adopt-info: kvittoburken
+# BEGIN:METADATA
+summary: Open-source bookkeeping for companies with relatively few transactions
+description: |
+  Kvittoburken is open-source Swedish bookkeeping software designed for
+  companies with relatively few transactions. It can be run for free locally
+  on your desktop (storing everything in a single .kvittoburken file),
+  self-hosted for free as a multi-user server container, or used as a managed
+  paid SaaS service at kvittoburken.se.
+
+  Includes Swedish BAS-kontoplan support, SIE4 import and export, bank
+  statement import, and receipt management.
+# END:METADATA
+
+grade: devel
+confinement: strict
+
+apps:
+  kvittoburken:
+    command: bin/kvittoburken
+    desktop: usr/share/applications/kvittoburken.desktop
+    extensions: [gnome]
+    plugs:
+      - home
+
+parts:
+  kvittoburken:
+    plugin: nil
+    source: .
+    build-snaps:
+      - go/latest/stable
+    build-packages:
+      - libgtk-3-dev
+      - libwebkit2gtk-4.1-dev
+      - pkg-config
+    override-build: |
+      VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo '0.0.0-dev')"
+      craftctl set version="$VERSION"
+      mkdir -p "$CRAFT_PART_INSTALL/bin" "$CRAFT_PART_INSTALL/usr/share/applications"
+      cp snap/gui/kvittoburken.desktop "$CRAFT_PART_INSTALL/usr/share/applications/kvittoburken.desktop"
+      GOWORK=off CGO_ENABLED=1 go -C desktop build \
+        -tags="wails,desktop,production,embed_assets,webkit2_41" \
+        -ldflags="-w -s" \
+        -o "$CRAFT_PART_INSTALL/bin/kvittoburken" .

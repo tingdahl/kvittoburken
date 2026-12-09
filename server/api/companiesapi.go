@@ -120,11 +120,13 @@ func (h *Handler) executeCompanyCreation(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	// Assign calling user as RoleAdmin
-	if err := users.GetUsersClient().SetCompanyRole(ctx, user.ID, compID, users.RoleAdmin); err != nil {
-		slog.ErrorContext(ctx, "Failed to set company role for user", "user_id", user.ID, "company_id", compID, "error", err)
-		http.Error(w, "Internal server error during role assignment", http.StatusInternalServerError)
-		return
+	// Assign calling user as RoleAdmin in multi-user mode
+	if !user.LocalSingleUser {
+		if err := users.GetUsersClient().SetCompanyRole(ctx, user.ID, compID, users.RoleAdmin); err != nil {
+			slog.ErrorContext(ctx, "Failed to set company role for user", "user_id", user.ID, "company_id", compID, "error", err)
+			http.Error(w, "Internal server error during role assignment", http.StatusInternalServerError)
+			return
+		}
 	}
 
 	if onCreated := getOnCompanyCreated(); onCreated != nil {
@@ -380,10 +382,12 @@ func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fullUser := users.GetUsersClient().GetUserByID(user.ID)
-	if fullUser == nil {
-		http.Error(w, common.UserNotFoundError, http.StatusNotFound)
-		return
+	if !user.LocalSingleUser {
+		fullUser := users.GetUsersClient().GetUserByID(user.ID)
+		if fullUser == nil {
+			http.Error(w, common.UserNotFoundError, http.StatusNotFound)
+			return
+		}
 	}
 
 	comps, err := companies.ListCompanies(r.Context(), true)
@@ -393,10 +397,15 @@ func (h *Handler) handleListCompanies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Filter companies where user has rights
+	// Filter companies where user has rights (or include all in local single-user mode)
 	var companyIds []string
 	var userComps []*companies.CompanyProtoRow
 	for _, comp := range comps {
+		if user.LocalSingleUser {
+			userComps = append(userComps, comp)
+			companyIds = append(companyIds, strconv.FormatInt(comp.Id, 10))
+			continue
+		}
 		for _, right := range user.CompanyRights {
 			if right.CompanyID == comp.Id {
 				userComps = append(userComps, comp)

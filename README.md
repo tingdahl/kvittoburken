@@ -1,6 +1,15 @@
-# kvittoburken.se (Bokföring)
+<!-- BEGIN:METADATA -->
+# Kvittoburken
 
-A bookkeeping and receipt management platform built with a Go backend and a TypeScript frontend.
+Open-source Swedish bookkeeping software tailored for companies with relatively few transactions.
+
+Run it the way that fits you best:
+- **Local Desktop App (Free)** — standalone single-file storage (.kvittoburken) for Linux (Snap), Windows (.exe), and macOS (.dmg), with no server or cloud setup required.
+- **Self-Hosted Server Container (Free)** — run the multi-user container image with OIDC authentication and S3, GCS, or local directory storage.
+- **Managed SaaS** — hosted service with subscriptions available at [kvittoburken.se](https://kvittoburken.se).
+
+Features include Swedish BAS-kontoplan support, SIE4 import and export, bank statement import/reconciliation, and receipt/attachment management.
+<!-- END:METADATA -->
 
 ---
 

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Kvittoburken
+Comment=Open-source bookkeeping for companies with relatively few transactions
+Exec=kvittoburken %f
+Icon=${SNAP}/meta/gui/kvittoburken.svg
+Terminal=false
+Type=Application
+Categories=Office;Finance;
+StartupWMClass=Kvittoburken

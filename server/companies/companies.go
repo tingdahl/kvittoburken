@@ -26,8 +26,8 @@ import (
 )
 
 var (
+	storageMu     sync.RWMutex
 	storageClient storage.StorageClient
-	clientOnce    sync.Once
 )
 
 const SchemaMinor int32 = 0
@@ -36,14 +36,29 @@ func companyObjectName(companyId int64) string {
 	return fmt.Sprintf("%s/company.v1.pb.zst", common.CompanyPathPrefix(strconv.FormatInt(companyId, 10)))
 }
 
+// Init initializes or refreshes the package-level storage client used by companies helpers.
 func Init() {
-	clientOnce.Do(func() {
-		client, err := storage.NewStorageClient()
-		if err != nil {
-			slog.Error("Failed to create storage client for companies", "error", err)
-		}
-		storageClient = client
-	})
+	client, err := storage.NewStorageClient()
+	if err != nil {
+		slog.Error("Failed to create storage client for companies", "error", err)
+		return
+	}
+	storageMu.Lock()
+	storageClient = client
+	storageMu.Unlock()
+}
+
+func getStorageClient() storage.StorageClient {
+	storageMu.RLock()
+	sc := storageClient
+	storageMu.RUnlock()
+	if sc == nil {
+		Init()
+		storageMu.RLock()
+		sc = storageClient
+		storageMu.RUnlock()
+	}
+	return sc
 }
 
 // CompanyClient represents a single company instance managed via docstore
@@ -120,7 +135,7 @@ func GetCompanyClient(id int64) *CompanyClient {
 	objectName := companyObjectName(id)
 	comp := &CompanyClient{
 		Document: docstore.Document{
-			Storage:              storageClient,
+			Storage:              getStorageClient(),
 			ObjectName:           objectName,
 			SupportedSchemaMinor: SchemaMinor,
 		},
@@ -191,7 +206,7 @@ func CreateCompany(ctx context.Context, name string, legalId string, companyType
 
 		companyFileName := companyObjectName(newID)
 
-		_, err = storageClient.WriteObjectIfRevisionMatch(ctx, companyFileName, marshaled, "")
+		_, err = getStorageClient().WriteObjectIfRevisionMatch(ctx, companyFileName, marshaled, "")
 		if err == nil {
 			_ = audit.Log(ctx, strconv.FormatInt(newID, 10), audit.AuditEntry{
 				Module:       audit.ModuleCompany,
@@ -275,26 +290,27 @@ func UndeleteCompany(ctx context.Context, id int64) error {
 // DeleteCompany deletes a company and all its related data (accounting, files, raw uploads) from the storage bucket.
 func DeleteCompany(ctx context.Context, id int64) error {
 	idStr := strconv.FormatInt(id, 10)
+	sc := getStorageClient()
 	// 1. Delete all raw files and documents under companies/{id}/ prefix
 	companyPrefix := common.CompanyPathPrefix(idStr) + "/"
-	objects, err := storageClient.ListObjects(ctx, companyPrefix)
+	objects, err := sc.ListObjects(ctx, companyPrefix)
 	if err == nil {
 		for _, obj := range objects {
-			_ = storageClient.DeleteObject(ctx, obj.Key)
+			_ = sc.DeleteObject(ctx, obj.Key)
 		}
 	}
 
 	// 2. Explicitly ensure primary objects are deleted
-	_ = storageClient.DeleteObject(ctx, companyObjectName(id))
-	_ = storageClient.DeleteObject(ctx, accounting.AccountingObjectName(idStr))
-	_ = storageClient.DeleteObject(ctx, files.CompanyFilesCatalogObjectName(idStr))
-	_ = storageClient.DeleteObject(ctx, banking.BankingCatalogObjectName(idStr))
+	_ = sc.DeleteObject(ctx, companyObjectName(id))
+	_ = sc.DeleteObject(ctx, accounting.AccountingObjectName(idStr))
+	_ = sc.DeleteObject(ctx, files.CompanyFilesCatalogObjectName(idStr))
+	_ = sc.DeleteObject(ctx, banking.BankingCatalogObjectName(idStr))
 	return nil
 }
 
 // ListCompanies discovers all companies in the storage bucket.
 func ListCompanies(ctx context.Context, includeSoftDeleted bool) ([]*CompanyProtoRow, error) {
-	prefixes, err := storageClient.ListPrefixes(ctx, common.CompaniesPathPrefix+"/", "/")
+	prefixes, err := getStorageClient().ListPrefixes(ctx, common.CompaniesPathPrefix+"/", "/")
 	if err != nil {
 		return nil, err
 	}
@@ -370,7 +386,9 @@ func (c *CompanyClient) GetBankingClient(ctx context.Context) (*banking.BankingC
 
 // SetStorageClientForTest overrides the storage client for testing purposes.
 func SetStorageClientForTest(client storage.StorageClient) {
+	storageMu.Lock()
 	storageClient = client
+	storageMu.Unlock()
 	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
 		return client, nil
 	})

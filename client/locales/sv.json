@@ -447,5 +447,19 @@
     "ERROR_IMPORT_NETWORK": "Nätverksfel vid import av företag.",
     "THEME_LIGHT": "Ljust",
     "THEME_DARK": "Mörkt",
-    "THEME_TOGGLE_TITLE": "Växla mellan ljust och mörkt tema"
+    "THEME_TOGGLE_TITLE": "Växla mellan ljust och mörkt tema",
+    "MENU_STORAGE": "Lagring",
+    "STORAGE_SETTINGS": "Lagring",
+    "STORAGE_FIRST_RUN_TITLE": "Välj bokföringsfil",
+    "STORAGE_FIRST_RUN_DESC": "All bokföring, konton, banktransaktioner och kvitton lagras i en enda fil på din dator (.kvittoburken). Skapa en ny fil eller öppna en befintlig för att komma igång.",
+    "STORAGE_CURRENT_FILE": "Aktuell bokföringsfil",
+    "STORAGE_FILE_SIZE": "Filstorlek",
+    "STORAGE_MANAGE_HEADER": "Byt eller spara bokföringsfil",
+    "STORAGE_OPEN_FILE": "Öppna befintlig fil...",
+    "STORAGE_NEW_FILE": "Skapa ny bokföringsfil...",
+    "STORAGE_SAVE_AS": "Spara som...",
+    "STORAGE_SAVE_AS_HELP": "Skapar en komprimerad kopia på ny plats och växlar över till att arbeta i den nya filen.",
+    "STORAGE_SWITCHED_SUCCESS": "Bytte till bokföringsfilen: {path}",
+    "STORAGE_SAVED_AS_SUCCESS": "Sparade och bytte till: {path}",
+    "STORAGE_ERROR": "Kunde inte uppdatera bokföringsfil."
 }

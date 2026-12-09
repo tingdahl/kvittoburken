@@ -54,6 +54,18 @@ export class CompanyManager {
         });
     }
 
+    public clearSelection(): void {
+        this.companyDetails = null;
+        this.cachedCompanies = null;
+        this.accountingManager = null;
+        this.filesManager = null;
+        this.bankingManager = null;
+        try {
+            localStorage.removeItem(LAST_COMPANY_ID_KEY);
+        } catch { }
+        CacheSync.broadcastInvalidation(CACHE_DOMAIN_ALL);
+    }
+
     public selectCompany(companyId: string | number | any, targetPanelId?: string): void {
         const compIdStr = String(companyId);
         this.companyDetails = this.cachedCompanies?.find(company => String(company.id) === compIdStr) || null;

@@ -6,9 +6,9 @@ IMAGE_NAME ?= kvittoburken
 IMAGE_TAG ?= latest
 CONTAINER_IMAGE ?= $(IMAGE_NAME):$(IMAGE_TAG)
 
-.PHONY: all run-debug build-assets build-proto build-proto-go build-proto-js generate-bas clean clean-all lint lint-go lint-client test test-e2e check deps deps-client deps-go container docker-build
+.PHONY: all run-debug sync-metadata check-metadata build-assets build-proto build-proto-go build-proto-js generate-bas clean clean-all lint lint-go lint-client test test-e2e check deps deps-client deps-go container docker-build
 
-all: build-proto build-assets
+all: sync-metadata build-proto build-assets
 
 GOPATH ?= $(shell go env GOPATH)
 PROTOC_GEN_GO := $(shell which protoc-gen-go 2>/dev/null || echo $(GOPATH)/bin/protoc-gen-go)
@@ -45,11 +45,19 @@ build-proto-js: $(CLIENT_NODE_MODULES)
 	@echo "Compiling JS protobufs..."
 	cd client && GOUTILS_USERS_PROTO="$(GOUTILS_DIR)/users/users.v1.proto" npm run build-proto
 
+sync-metadata:
+	@echo "Syncing project metadata from metadata.json..."
+	go run scripts/sync_metadata.go
+
+check-metadata:
+	@echo "Checking project metadata sync..."
+	go run scripts/sync_metadata.go -check
+
 generate-bas:
 	@echo "Generating BAS kontoplan TypeScript definitions..."
 	go run scripts/export_bas_kontoplan.go
 
-build-assets: build-proto generate-bas $(CLIENT_NODE_MODULES)
+build-assets: sync-metadata build-proto generate-bas $(CLIENT_NODE_MODULES)
 	@echo "Compiling and bundling frontend assets..."
 	cd client && ASSETS_URL="$(ASSETS_URL)" API_BASE_URL="$(API_BASE_URL)" EXTENSION_ENTRY="$(EXTENSION_ENTRY)" npm run build
 	@echo "Copying worker assets..."

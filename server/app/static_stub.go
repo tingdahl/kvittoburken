@@ -3,10 +3,11 @@
 package app
 
 import (
+	"io/fs"
 	"net/http"
 )
 
-func initStatic(srv *webServer, extraConnectSrc ...string) {
+func initStatic(srv *webServer, staticFS fs.FS, extraConnectSrc ...string) {
 	// No static asset directory required in pure API mode
 }
 

@@ -156,13 +156,14 @@ type CompanyRight struct {
 }
 
 type User struct {
-	ID            string
-	Email         string
-	Name          string
-	Issuer        string
-	OIDCSub       string
-	Identities    map[string]string
-	CompanyRights []CompanyRight
+	ID              string
+	Email           string
+	Name            string
+	Issuer          string
+	OIDCSub         string
+	LocalSingleUser bool
+	Identities      map[string]string
+	CompanyRights   []CompanyRight
 }
 
 func (u *User) IsSiteAdmin() bool {
@@ -175,6 +176,9 @@ func (u *User) IsSiteAdmin() bool {
 }
 
 func (u *User) MayReadCompany(companyID int64) bool {
+	if u.LocalSingleUser {
+		return true
+	}
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayRead() {
 			return true
@@ -184,6 +188,9 @@ func (u *User) MayReadCompany(companyID int64) bool {
 }
 
 func (u *User) MayWriteCompany(companyID int64) bool {
+	if u.LocalSingleUser {
+		return true
+	}
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayWrite() {
 			return true
@@ -202,6 +209,9 @@ func (u *User) MayAddUsers(companyID int64) bool {
 }
 
 func (u *User) MayDeleteCompany(companyID int64) bool {
+	if u.LocalSingleUser {
+		return true
+	}
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayDelete() {
 			return true
@@ -223,6 +233,9 @@ func (u *User) MayAddUsersToCompany(companyID int64) bool {
 }
 
 func (u *User) MayAddExpensesToCompany(companyID int64) bool {
+	if u.LocalSingleUser {
+		return true
+	}
 	for _, right := range u.CompanyRights {
 		if right.CompanyID == companyID && right.Role.MayAddExpenses() {
 			return true

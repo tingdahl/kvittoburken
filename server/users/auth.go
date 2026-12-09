@@ -110,6 +110,21 @@ func SessionAuthMiddleware(auditLogger *slog.Logger, sessionTokenManager *auth.S
 	return auth.SessionAuthMiddleware(sessionTokenManager, GetResolver(), auditLogger)
 }
 
+// LocalSingleUserMiddleware injects a synthetic single-user local administrator
+// into the request context without requiring OIDC or JWT authentication.
+func LocalSingleUserMiddleware() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			localUser := &User{
+				ID:              "local-user",
+				Name:            "Lokal användare",
+				LocalSingleUser: true,
+			}
+			next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), localUser)))
+		})
+	}
+}
+
 type contextKey string
 
 const userContextKey contextKey = "user"

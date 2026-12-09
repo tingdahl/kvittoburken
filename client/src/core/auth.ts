@@ -24,6 +24,7 @@ import {
     API_USERS_ME_PATH,
 } from "./common.js";
 import { CacheSync, CACHE_DOMAIN_USERS, CACHE_DOMAIN_ALL } from "./cache_sync.js";
+import { getCapabilities } from "./capabilities.js";
 
 export {
     GOOGLE_SVG_ICON,
@@ -61,6 +62,7 @@ export function roleToString(role: Role | null | undefined): string {
 
 export class AuthManager extends BaseAuthManager<users.IUserProtoRow> {
     public onAuthenticated?: () => void;
+    private localUser: users.IUserProtoRow | null = null;
 
     constructor(onError?: (msg?: string) => void) {
         super({
@@ -92,11 +94,51 @@ export class AuthManager extends BaseAuthManager<users.IUserProtoRow> {
         });
     }
 
+    private async fetchLocalUser(): Promise<users.IUserProtoRow | null> {
+        try {
+            const response = await fetch(API_USERS_ME_PATH);
+            if (!response.ok) {
+                return null;
+            }
+            const buffer = await response.arrayBuffer();
+            const decoded = users.UserProtoRow.decode(new Uint8Array(buffer));
+            this.localUser = users.UserProtoRow.toObject(decoded, { longs: String, objects: true }) as users.IUserProtoRow;
+            return this.localUser;
+        } catch {
+            return null;
+        }
+    }
+
     public async getIdToken(): Promise<string | null> {
+        if (!getCapabilities().auth_required) {
+            return null;
+        }
         return this.getAuthToken();
     }
 
+    public override getUser(): users.IUserProtoRow | null {
+        if (!getCapabilities().auth_required) {
+            return this.localUser;
+        }
+        return super.getUser();
+    }
+
+    public override async refreshCurrentUser(): Promise<users.IUserProtoRow | null> {
+        if (!getCapabilities().auth_required) {
+            return this.fetchLocalUser();
+        }
+        return super.refreshCurrentUser();
+    }
+
     public override async establishSession(): Promise<boolean> {
+        if (!getCapabilities().auth_required) {
+            const user = await this.fetchLocalUser();
+            const ok = user !== null;
+            if (ok && this.onAuthenticated) {
+                this.onAuthenticated();
+            }
+            return ok;
+        }
         const ok = await super.establishSession();
         if (ok && this.onAuthenticated) {
             this.onAuthenticated();
@@ -109,6 +151,9 @@ export class AuthManager extends BaseAuthManager<users.IUserProtoRow> {
     }
 
     public override getRole(companyId: string | number): Role | null {
+        if (!getCapabilities().auth_required) {
+            return this.localUser ? Role.ADMIN : null;
+        }
         const rawRole = super.getRole(companyId);
         if (rawRole !== null && rawRole !== undefined) {
             return rawRole as number as Role;

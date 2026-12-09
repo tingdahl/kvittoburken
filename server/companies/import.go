@@ -38,9 +38,7 @@ type ImportCompanyResult struct {
 // ImportCompanyData processes imported protobufs, creates a new unique company ID, writes objects to storage,
 // generates pre-signed upload URLs for all requested file_keys, and records an audit log.
 func ImportCompanyData(ctx context.Context, payload ImportCompanyDataPayload) (*ImportCompanyResult, error) {
-	if storageClient == nil {
-		Init()
-	}
+	sc := getStorageClient()
 
 	if payload.CompanyData == "" {
 		return nil, errors.New("company_data is required")
@@ -83,7 +81,7 @@ func ImportCompanyData(ctx context.Context, payload ImportCompanyDataPayload) (*
 
 	// Write company.v1.pb.zst
 	companyKey := companyObjectName(newID)
-	if _, err := storageClient.WriteObject(ctx, companyKey, updatedCompanyBytes); err != nil {
+	if _, err := sc.WriteObject(ctx, companyKey, updatedCompanyBytes); err != nil {
 		return nil, fmt.Errorf("failed to write imported company object: %w", err)
 	}
 
@@ -92,7 +90,7 @@ func ImportCompanyData(ctx context.Context, payload ImportCompanyDataPayload) (*
 		accBytes, err := base64.StdEncoding.DecodeString(payload.AccountingData)
 		if err == nil && len(accBytes) > 0 {
 			accKey := accounting.AccountingObjectName(newIDStr)
-			if _, err := storageClient.WriteRawObject(ctx, accKey, accBytes); err != nil {
+			if _, err := sc.WriteRawObject(ctx, accKey, accBytes); err != nil {
 				slog.ErrorContext(ctx, "Failed to write imported accounting object", "error", err, "companyId", newIDStr)
 			}
 		}
@@ -103,7 +101,7 @@ func ImportCompanyData(ctx context.Context, payload ImportCompanyDataPayload) (*
 		bankingBytes, err := base64.StdEncoding.DecodeString(payload.BankingData)
 		if err == nil && len(bankingBytes) > 0 {
 			bankingKey := banking.BankingCatalogObjectName(newIDStr)
-			if _, err := storageClient.WriteRawObject(ctx, bankingKey, bankingBytes); err != nil {
+			if _, err := sc.WriteRawObject(ctx, bankingKey, bankingBytes); err != nil {
 				slog.ErrorContext(ctx, "Failed to write imported banking object", "error", err, "companyId", newIDStr)
 			}
 		}
@@ -114,7 +112,7 @@ func ImportCompanyData(ctx context.Context, payload ImportCompanyDataPayload) (*
 		filesBytes, err := base64.StdEncoding.DecodeString(payload.FilesCatalogData)
 		if err == nil && len(filesBytes) > 0 {
 			filesKey := files.CompanyFilesCatalogObjectName(newIDStr)
-			if _, err := storageClient.WriteRawObject(ctx, filesKey, filesBytes); err != nil {
+			if _, err := sc.WriteRawObject(ctx, filesKey, filesBytes); err != nil {
 				slog.ErrorContext(ctx, "Failed to write imported files catalog object", "error", err, "companyId", newIDStr)
 			}
 		}
@@ -129,7 +127,7 @@ func ImportCompanyData(ctx context.Context, payload ImportCompanyDataPayload) (*
 		}
 		fullKey := common.CompanyPathPrefix(newIDStr) + "/" + cleanKey
 		contentType := storage.ContentTypeFromKey(cleanKey)
-		link, err := storageClient.GetUploadLink(ctx, fullKey, 3600, contentType)
+		link, err := sc.GetUploadLink(ctx, fullKey, 3600, contentType)
 		if err == nil && link != "" {
 			signedUrls[key] = link
 		}

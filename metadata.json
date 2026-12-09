@@ -1,0 +1,22 @@
+{
+  "name": "Kvittoburken",
+  "website": "https://kvittoburken.se",
+  "summary": "Open-source bookkeeping for companies with relatively few transactions",
+  "tagline": "Open-source Swedish bookkeeping software tailored for companies with relatively few transactions.",
+  "deployment_modes": [
+    {
+      "title": "Local Desktop App (Free)",
+      "description": "standalone single-file storage (.kvittoburken) for Linux (Snap), Windows (.exe), and macOS (.dmg), with no server or cloud setup required."
+    },
+    {
+      "title": "Self-Hosted Server Container (Free)",
+      "description": "run the multi-user container image with OIDC authentication and S3, GCS, or local directory storage."
+    },
+    {
+      "title": "Managed SaaS",
+      "description": "hosted service with subscriptions available at [kvittoburken.se](https://kvittoburken.se)."
+    }
+  ],
+  "features_summary": "Features include Swedish BAS-kontoplan support, SIE4 import and export, bank statement import/reconciliation, and receipt/attachment management.",
+  "snap_description": "Kvittoburken is open-source Swedish bookkeeping software designed for\ncompanies with relatively few transactions. It can be run for free locally\non your desktop (storing everything in a single .kvittoburken file),\nself-hosted for free as a multi-user server container, or used as a managed\npaid SaaS service at kvittoburken.se.\n\nIncludes Swedish BAS-kontoplan support, SIE4 import and export, bank\nstatement import, and receipt management."
+}

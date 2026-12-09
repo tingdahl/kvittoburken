@@ -60,17 +60,12 @@ func TestHandleStatus(t *testing.T) {
 }
 
 func TestSetupRoutes_AuthRoutesNoConflict(t *testing.T) {
-	origMux := http.DefaultServeMux
-	mux := http.NewServeMux()
-	http.DefaultServeMux = mux
-	defer func() { http.DefaultServeMux = origMux }()
-
 	reg := &users.OIDCRegistry{
 		Providers: []users.RegisteredProvider{
 			{Config: users.AuthProviderConfig{ID: "google"}},
 		},
 	}
-	setupRoutes(slog.Default(), reg, nil, DefaultOptions())
+	handler := setupRoutes(slog.Default(), reg, nil, DefaultOptions())
 
 	for _, tc := range []struct {
 		method string
@@ -86,7 +81,7 @@ func TestSetupRoutes_AuthRoutesNoConflict(t *testing.T) {
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, nil)
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, req)
+		handler.ServeHTTP(rec, req)
 		if rec.Code != tc.want {
 			t.Errorf("%s %s: expected %d, got %d", tc.method, tc.path, tc.want, rec.Code)
 		}

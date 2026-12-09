@@ -2,6 +2,16 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "Launch Desktop App (Wails WebView)",
+            "type": "go",
+            "request": "launch",
+            "mode": "auto",
+            "program": "${workspaceFolder}/desktop",
+            "buildFlags": "-tags=wails,desktop,production,devtools,webkit2_41",
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "build-assets"
+        },
+        {
             "name": "Launch Local Backend",
             "type": "go",
             "request": "launch",
@@ -73,7 +83,10 @@
     "compounds": [
         {
             "name": "Full-Stack (Backend + Chrome)",
-            "configurations": ["Launch Local Backend", "Debug Frontend (Chrome)"]
+            "configurations": [
+                "Launch Local Backend",
+                "Debug Frontend (Chrome)"
+            ]
         }
     ]
 }

@@ -88,6 +88,9 @@
                         <li class="sidebar-item">
                             <a href="#" page="audit-panel" data-i18n="AUDIT_LOG"></a>
                         </li>
+                        <li class="sidebar-item hidden" id="storage-menu-item">
+                            <a href="#" page="storage-settings-panel" data-i18n="MENU_STORAGE"></a>
+                        </li>
                     </ul>
                 </li>
             </ul>
@@ -214,57 +217,81 @@
             </div>
             <p id="company-settings-status" class="settings-status"></p>
             <div id="company-settings-extension-slot" class="extension-slot"></div>
-            <h2 data-i18n="USERS"></h2>
-            <div class="table-responsive">
-                <table id="company-users-table">
-                    <thead>
-                        <tr>
-                            <th data-i18n="EMAIL"></th>
-                            <th data-i18n="ROLE_HEADER"></th>
-                            <th data-i18n="ACTIONS"></th>
-                        </tr>
-                    </thead>
-                    <tbody id="company-users-tbody"></tbody>
-                    <tfoot id="company-users-add-row">
-                        <tr class="company-users-input-row">
-                            <td>
-                                <input type="email" value="" id="new-user-email-input"
-                                    data-i18n="INVITE_EMAIL_PLACEHOLDER">
-                            </td>
-                            <td>
-                                <select id="new-user-role-input">
-                                    <option value="0" data-i18n="ROLE_ADMIN"></option>
-                                    <option value="1" data-i18n="ROLE_CONTRIBUTOR"></option>
-                                    <option value="2" data-i18n="ROLE_READER"></option>
-                                    <option value="3" data-i18n="ROLE_EMPLOYEE"></option>
-                                </select>
-                            </td>
-                            <td>
-                                <button type="button" id="add-user-button" class="btn btn-primary btn-sm"
-                                    data-i18n="INVITE_USER"></button>
-                            </td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </div>
-                    <p id="company-users-status" class="settings-status"></p>
-                    <div id="invite-result-banner" class="invite-result-banner hidden">
-                        <p id="invite-result-text"></p>
-                        <div class="invite-link-row">
-                            <input type="text" id="invite-link-output" readonly>
-                            <button type="button" id="invite-copy-link-btn" class="btn btn-secondary btn-sm"
-                                data-i18n="INVITE_COPY_LINK"></button>
-                            <a id="invite-mailto-link" href="#" class="btn btn-secondary btn-sm" target="_blank"
-                                rel="noopener noreferrer" data-i18n="INVITE_OPEN_EMAIL"></a>
-                        </div>
-                    </div>
-                    <div class="danger-zone-section">
-                        <h2 data-i18n="DELETE_COMPANY"></h2>
-                        <p class="danger-zone-desc" data-i18n="DELETE_COMPANY_SECTION_DESC"></p>
-                        <button id="delete-company-button" data-i18n="DELETE_COMPANY"></button>
+            <div id="company-users-section">
+                <h2 data-i18n="USERS"></h2>
+                <div class="table-responsive">
+                    <table id="company-users-table">
+                        <thead>
+                            <tr>
+                                <th data-i18n="EMAIL"></th>
+                                <th data-i18n="ROLE_HEADER"></th>
+                                <th data-i18n="ACTIONS"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="company-users-tbody"></tbody>
+                        <tfoot id="company-users-add-row">
+                            <tr class="company-users-input-row">
+                                <td>
+                                    <input type="email" value="" id="new-user-email-input"
+                                        data-i18n="INVITE_EMAIL_PLACEHOLDER">
+                                </td>
+                                <td>
+                                    <select id="new-user-role-input">
+                                        <option value="0" data-i18n="ROLE_ADMIN"></option>
+                                        <option value="1" data-i18n="ROLE_CONTRIBUTOR"></option>
+                                        <option value="2" data-i18n="ROLE_READER"></option>
+                                        <option value="3" data-i18n="ROLE_EMPLOYEE"></option>
+                                    </select>
+                                </td>
+                                <td>
+                                    <button type="button" id="add-user-button" class="btn btn-primary btn-sm"
+                                        data-i18n="INVITE_USER"></button>
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <p id="company-users-status" class="settings-status"></p>
+                <div id="invite-result-banner" class="invite-result-banner hidden">
+                    <p id="invite-result-text"></p>
+                    <div class="invite-link-row">
+                        <input type="text" id="invite-link-output" readonly>
+                        <button type="button" id="invite-copy-link-btn" class="btn btn-secondary btn-sm"
+                            data-i18n="INVITE_COPY_LINK"></button>
+                        <a id="invite-mailto-link" href="#" class="btn btn-secondary btn-sm" target="_blank"
+                            rel="noopener noreferrer" data-i18n="INVITE_OPEN_EMAIL"></a>
                     </div>
                 </div>
-                <div id="accounting-settings-panel" class="hidden">
+            </div>
+            <div class="danger-zone-section">
+                <h2 data-i18n="DELETE_COMPANY"></h2>
+                <p class="danger-zone-desc" data-i18n="DELETE_COMPANY_SECTION_DESC"></p>
+                <button id="delete-company-button" data-i18n="DELETE_COMPANY"></button>
+            </div>
+        </div>
+        <div id="storage-settings-panel" class="hidden">
+            <h1 data-i18n="STORAGE_SETTINGS"></h1>
+            <div id="storage-first-run-section" class="storage-card hidden">
+                <h2 data-i18n="STORAGE_FIRST_RUN_TITLE"></h2>
+                <p data-i18n="STORAGE_FIRST_RUN_DESC"></p>
+            </div>
+            <div id="storage-active-section" class="storage-card hidden">
+                <h2 data-i18n="STORAGE_CURRENT_FILE"></h2>
+                <p class="storage-file-path" id="storage-current-path"></p>
+                <p class="storage-file-meta"><span data-i18n="STORAGE_FILE_SIZE"></span>: <span id="storage-current-size"></span></p>
+            </div>
+            <div class="storage-card">
+                <h2 data-i18n="STORAGE_MANAGE_HEADER"></h2>
+                <div class="storage-actions-row">
+                    <button type="button" id="storage-new-btn" class="btn btn-primary" data-i18n="STORAGE_NEW_FILE"></button>
+                    <button type="button" id="storage-open-btn" class="btn btn-secondary" data-i18n="STORAGE_OPEN_FILE"></button>
+                    <button type="button" id="storage-save-as-btn" class="btn btn-secondary hidden" data-i18n="STORAGE_SAVE_AS"></button>
+                </div>
+                <p id="storage-save-as-help" class="storage-file-meta hidden" data-i18n="STORAGE_SAVE_AS_HELP"></p>
+            </div>
+            <p id="storage-settings-status" class="settings-status"></p>
+        </div>
+        <div id="accounting-settings-panel" class="hidden">
                     <h1 data-i18n="ACCOUNTING_SETTINGS"></h1>
                     <h2 data-i18n="PERIOD_LOCKING"></h2>
                     <p data-i18n="LOCKED_UNTIL_HELP"></p>

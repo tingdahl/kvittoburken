@@ -56,6 +56,8 @@ export const API_COMPANIES_PATH = `${API_BASE_URL}/api/v1/companies`;
 export const AUTH_CONFIG_PATH = `${ASSETS_BASE_URL}/auth-config.json`;
 export const API_USERS_ME_PATH = `${API_BASE_URL}/api/v1/users/me`;
 export const API_AUTH_TOKEN_PATH = `${API_BASE_URL}/api/v1/auth/token`;
+export const API_CAPABILITIES_PATH = `${API_BASE_URL}/api/v1/capabilities`;
+export const API_LOCAL_STORAGE_PATH = `${API_BASE_URL}/api/v1/local/storage`;
 
 export function getCompanyApiPath(companyId: string | number | any, subpath?: string): string {
     const compIdStr = String(companyId);

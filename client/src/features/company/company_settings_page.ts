@@ -15,6 +15,7 @@ import {
 } from "../../core/common.js";
 import { Role, roleToString, type AuthManager } from "../../core/auth.js";
 import { CacheSync, CACHE_DOMAIN_USERS } from "../../core/cache_sync.js";
+import { getCapabilities } from "../../core/capabilities.js";
 import { companies, siteadmin } from "../../proto/compiled_proto.js";
 
 interface CompanyUserItem {
@@ -45,6 +46,7 @@ export class CompanySettingsPage extends PanelHandler {
     private addUserBtnId = 'add-user-button';
     private newUserEmailInputId = 'new-user-email-input';
     private newUserRoleInputId = 'new-user-role-input';
+    private usersSectionId = 'company-users-section';
     private usersTbodyId = 'company-users-tbody';
     private usersAddRowId = 'company-users-add-row';
     private usersStatusId = 'company-users-status';
@@ -502,8 +504,16 @@ export class CompanySettingsPage extends PanelHandler {
             companyPaidUntilHtmlElement.value = '';
         }
 
+        const usersSection = document.getElementById(this.usersSectionId);
+        const multiUser = getCapabilities().multi_user;
+        if (usersSection) {
+            usersSection.classList.toggle(CLASS_HIDDEN, !multiUser);
+        }
+
         if (companyId) {
-            await this.loadAndRenderUsers(companyId);
+            if (multiUser) {
+                await this.loadAndRenderUsers(companyId);
+            }
 
             try {
                 const token = await this.companyManager.getToken();

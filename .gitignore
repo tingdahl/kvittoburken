@@ -25,6 +25,11 @@ sa-key.json
 oidc-config.json
 server/oidc-config.json
 
+# Release / Desktop build artifacts
+/dist/
+/desktop/embedded_assets/*
+!/desktop/embedded_assets/.gitkeep
+
 # Common agent things
 .agents
 AGENTS.md

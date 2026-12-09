@@ -1,0 +1,290 @@
+name: Build & Publish Deliverables (Latest)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      publish_container:
+        description: 'Push multi-arch container image to GHCR'
+        required: false
+        type: boolean
+        default: true
+      publish_snap:
+        description: 'Publish Snap to Snap Store (edge channel)'
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: build-deliverables-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  packages: write
+  actions: write
+
+jobs:
+  build-assets:
+    name: Build Frontend Assets
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: 'go.work'
+          cache-dependency-path: server/go.sum
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install client dependencies
+        working-directory: ./client
+        run: npm ci
+
+      - name: Install protobuf compiler and protoc-gen-go
+        run: |
+          sudo apt-get update && sudo apt-get install -y protobuf-compiler
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+
+      - name: Build protobufs, BAS kontoplan, and frontend assets
+        env:
+          GOWORK: 'off'
+        run: |
+          make build-proto-js generate-bas
+          make build-assets
+
+      - name: Upload built frontend assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-public
+          path: client/public
+          retention-days: 1
+
+  build-container:
+    name: Build & Push Container (GHCR)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: ${{ inputs.publish_container != false }}
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata (rolling latest/edge)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=edge
+            type=raw,value=latest
+
+      - name: Build and push multi-arch container image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ inputs.publish_container != false }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  build-windows:
+    name: Build Windows Standalone Executable
+    needs: build-assets
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: 'go.work'
+          cache-dependency-path: desktop/go.sum
+
+      - name: Download frontend assets into desktop/embedded_assets
+        uses: actions/download-artifact@v4
+        with:
+          name: client-public
+          path: desktop/embedded_assets
+
+      - name: Build standalone Windows executable
+        shell: pwsh
+        env:
+          GOWORK: 'off'
+          CGO_ENABLED: '0'
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          go -C desktop build `
+            -tags="wails,desktop,production,embed_assets" `
+            -ldflags="-H=windowsgui -w -s" `
+            -o ../dist/Kvittoburken-windows-amd64.exe .
+
+      - name: Optional Authenticode signing
+        if: ${{ env.WINDOWS_SIGN_CERT != '' }}
+        shell: pwsh
+        run: |
+          Write-Host "Authenticode signing hook ready for future certificate configuration."
+
+      - name: Upload Windows executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kvittoburken-windows
+          path: dist/Kvittoburken-windows-amd64.exe
+          retention-days: 7
+
+  build-macos:
+    name: Build macOS Universal DMG
+    needs: build-assets
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: 'go.work'
+          cache-dependency-path: desktop/go.sum
+
+      - name: Download frontend assets into desktop/embedded_assets
+        uses: actions/download-artifact@v4
+        with:
+          name: client-public
+          path: desktop/embedded_assets
+
+      - name: Build universal .app and .dmg
+        run: bash desktop/packaging/macos/build_dmg.sh
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kvittoburken-macos
+          path: dist/Kvittoburken-macos.dmg
+          retention-days: 7
+
+  build-snap:
+    name: Build & Publish Linux Snap
+    needs: build-assets
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: 'go.work'
+
+      - name: Sync project metadata into snapcraft.yaml
+        env:
+          GOWORK: 'off'
+        run: go run scripts/sync_metadata.go
+
+      - name: Download frontend assets into desktop/embedded_assets
+        uses: actions/download-artifact@v4
+        with:
+          name: client-public
+          path: desktop/embedded_assets
+
+      - name: Build Snap package
+        id: snapcraft
+        uses: snapcore/action-build@v1
+
+      - name: Copy Snap package to stable filename
+        run: |
+          mkdir -p dist
+          cp "${{ steps.snapcraft.outputs.snap }}" dist/kvittoburken-linux-amd64.snap
+
+      - name: Upload Snap artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kvittoburken-snap
+          path: dist/kvittoburken-linux-amd64.snap
+          retention-days: 7
+
+      - name: Publish Snap to Snap Store (edge)
+        if: ${{ inputs.publish_snap != false && env.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+        uses: snapcore/action-publish@v1
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          snap: dist/kvittoburken-linux-amd64.snap
+          release: edge
+
+  publish-latest:
+    name: Update Rolling Latest Pre-Release & Prune Old Artifacts
+    needs: [ build-container, build-windows, build-macos, build-snap ]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download latest desktop artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: kvittoburken-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Update rolling latest-dev pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-dev
+          name: Latest Development Build
+          prerelease: true
+          make_latest: false
+          files: release-assets/*
+
+      - name: Delete previous build artifacts (keep latest only)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const keepNames = new Set(['kvittoburken-windows', 'kvittoburken-macos', 'kvittoburken-snap']);
+            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
+              owner,
+              repo,
+              per_page: 100,
+            });
+            for (const artifact of artifacts) {
+              const isDeliverable = keepNames.has(artifact.name) || artifact.name === 'client-public';
+              if (!isDeliverable) continue;
+              const isCurrentKeep = artifact.workflow_run?.id === context.runId && keepNames.has(artifact.name);
+              if (!isCurrentKeep) {
+                await github.rest.actions.deleteArtifact({
+                  owner,
+                  repo,
+                  artifact_id: artifact.id,
+                });
+                core.info(`Deleted superseded artifact: ${artifact.name} (id=${artifact.id})`);
+              }
+            }

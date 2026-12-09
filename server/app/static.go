@@ -6,9 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"io/fs"
 	"mime"
 	"net/http"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -33,13 +35,30 @@ var (
 	hashedAssetRegex = regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|mjs|css|svg|json|js\.map|mjs\.map)$`)
 )
 
-func initStatic(srv *webServer, extraConnectSrc ...string) {
+func initStatic(srv *webServer, staticFS fs.FS, extraConnectSrc ...string) {
+	if staticFS != nil {
+		srv.staticFS = staticFS
+		initCSPFS(srv.staticFS, extraConnectSrc...)
+		return
+	}
+
 	publicDir := "./client/public"
 	if _, err := os.Stat("/app/client/public"); err == nil {
 		publicDir = "/app/client/public"
 	}
 	srv.publicDir = filepath.Clean(publicDir)
-	initCSP(srv.publicDir, extraConnectSrc...)
+	srv.staticFS = os.DirFS(srv.publicDir)
+	initCSPFS(srv.staticFS, extraConnectSrc...)
+}
+
+func (s *webServer) getStaticFS() fs.FS {
+	if s.staticFS != nil {
+		return s.staticFS
+	}
+	if s.publicDir != "" {
+		return os.DirFS(s.publicDir)
+	}
+	return nil
 }
 
 func registerStaticRoutes(mainMux *http.ServeMux, srv *webServer) {
@@ -53,18 +72,30 @@ func getCSPHeader(extraConnectSrc ...string) string {
 	return buildCSP(extraConnectSrc, "'self'", "'wasm-unsafe-eval'")
 }
 
-func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, filePath string) {
+func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, relPath string) {
+	fsys := s.getStaticFS()
+	if fsys == nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	relPath = strings.TrimPrefix(pathpkg.Clean("/"+relPath), "/")
+	if relPath == "" || !fs.ValidPath(relPath) {
+		http.NotFound(w, r)
+		return
+	}
+
 	acceptEncoding := r.Header.Get("Accept-Encoding")
 	supportsZstd := strings.Contains(acceptEncoding, "zstd")
 
-	zstPath := filePath + ".zst"
+	zstPath := relPath + ".zst"
 	hasZst := false
-	if fi, err := os.Stat(zstPath); err == nil && !fi.IsDir() {
+	if fi, err := fs.Stat(fsys, zstPath); err == nil && !fi.IsDir() {
 		hasZst = true
 	}
 
 	hasUncompressed := false
-	if fi, err := os.Stat(filePath); err == nil && !fi.IsDir() {
+	if fi, err := fs.Stat(fsys, relPath); err == nil && !fi.IsDir() {
 		hasUncompressed = true
 	}
 
@@ -75,7 +106,7 @@ func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, fil
 
 	w.Header().Set("Vary", "Accept-Encoding")
 
-	base := filepath.Base(filePath)
+	base := pathpkg.Base(relPath)
 	if hashedAssetRegex.MatchString(base) {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else if strings.HasSuffix(base, ".html") {
@@ -84,7 +115,7 @@ func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, fil
 		w.Header().Set("Cache-Control", "public, max-age=3600")
 	}
 
-	ext := filepath.Ext(filePath)
+	ext := pathpkg.Ext(relPath)
 	ctype := mime.TypeByExtension(ext)
 	if ctype == "" {
 		switch ext {
@@ -110,22 +141,22 @@ func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, fil
 
 	if supportsZstd && hasZst {
 		w.Header().Set("Content-Encoding", "zstd")
-		http.ServeFile(w, r, zstPath)
+		http.ServeFileFS(w, r, fsys, zstPath)
 		return
 	}
 
 	if hasUncompressed {
-		http.ServeFile(w, r, filePath)
+		http.ServeFileFS(w, r, fsys, relPath)
 		return
 	}
 
 	if hasZst {
-		compressedBytes, err := os.ReadFile(zstPath)
+		compressedBytes, err := fs.ReadFile(fsys, zstPath)
 		if err == nil {
 			decompressed, err := storage.DecompressZstd(compressedBytes)
 			if err == nil {
 				w.Header().Set("Content-Length", fmt.Sprintf("%d", len(decompressed)))
-				w.Write(decompressed)
+				_, _ = w.Write(decompressed)
 				return
 			}
 		}
@@ -135,29 +166,31 @@ func (s *webServer) serveStaticAsset(w http.ResponseWriter, r *http.Request, fil
 }
 
 func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
-	path := r.URL.Path
+	reqPath := r.URL.Path
 
-	if strings.Contains(path, "\x00") {
+	if strings.Contains(reqPath, "\x00") || strings.ContainsRune(reqPath, '\\') {
 		http.Error(w, "Bad request", http.StatusBadRequest)
 		return
 	}
 
-	cleanPath := filepath.Clean(path)
-	fullPath := filepath.Join(s.publicDir, cleanPath)
-
-	if !strings.HasPrefix(fullPath, s.publicDir) {
-		http.Error(w, common.Forbidden, http.StatusForbidden)
-		return
+	for _, rawSeg := range strings.Split(reqPath, "/") {
+		if rawSeg == ".." {
+			http.Error(w, common.Forbidden, http.StatusForbidden)
+			return
+		}
 	}
 
-	for _, segment := range strings.Split(cleanPath, "/") {
-		if strings.HasPrefix(segment, ".") && segment != "." && segment != ".." {
+	cleanPath := pathpkg.Clean("/" + reqPath)
+	relPath := strings.TrimPrefix(cleanPath, "/")
+
+	for _, segment := range strings.Split(relPath, "/") {
+		if strings.HasPrefix(segment, ".") && segment != "." && segment != ".." && segment != "" {
 			http.NotFound(w, r)
 			return
 		}
 	}
 
-	lower := strings.ToLower(cleanPath)
+	lower := strings.ToLower(relPath)
 	blockedExts := []string{".ts", ".go", ".env", ".pb", ".git", ".bak", ".mod", ".sum", ".yaml", ".yml", ".toml", ".sh", ".sql"}
 	for _, ext := range blockedExts {
 		if strings.HasSuffix(lower, ext) {
@@ -166,62 +199,77 @@ func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if path != "/" && !strings.Contains(path, ".") && !strings.HasPrefix(path, "/api/") {
-		htmlPath := filepath.Join(s.publicDir, cleanPath+".html")
-		if strings.HasPrefix(htmlPath, s.publicDir) {
-			if fi, err := os.Stat(htmlPath); err == nil && !fi.IsDir() {
-				s.serveStaticAsset(w, r, htmlPath)
+	fsys := s.getStaticFS()
+	if fsys == nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	if reqPath != "/" && !strings.Contains(reqPath, ".") && !strings.HasPrefix(reqPath, "/api/") {
+		htmlRel := relPath + ".html"
+		if fs.ValidPath(htmlRel) {
+			if fi, err := fs.Stat(fsys, htmlRel); err == nil && !fi.IsDir() {
+				s.serveStaticAsset(w, r, htmlRel)
 				return
 			}
-			if fi, err := os.Stat(htmlPath + ".zst"); err == nil && !fi.IsDir() {
-				s.serveStaticAsset(w, r, htmlPath)
+			if fi, err := fs.Stat(fsys, htmlRel+".zst"); err == nil && !fi.IsDir() {
+				s.serveStaticAsset(w, r, htmlRel)
 				return
 			}
 		}
-		s.serveStaticAsset(w, r, filepath.Join(s.publicDir, "index.html"))
+		s.serveStaticAsset(w, r, "index.html")
 		return
 	}
 
-	if path == "/" {
-		s.serveStaticAsset(w, r, filepath.Join(s.publicDir, "index.html"))
+	if reqPath == "/" || relPath == "" {
+		s.serveStaticAsset(w, r, "index.html")
 		return
 	}
 
-	s.serveStaticAsset(w, r, fullPath)
+	s.serveStaticAsset(w, r, relPath)
 }
 
 func initCSP(publicDir string, extraConnectSrc ...string) {
+	initCSPFS(os.DirFS(publicDir), extraConnectSrc...)
+}
+
+func initCSPFS(fsys fs.FS, extraConnectSrc ...string) {
 	reScript := regexp.MustCompile(`(?s)<script(?:\s+[^>]*)?>(.*?)</script>`)
 	hashes := make(map[string]bool)
 
-	files, err := os.ReadDir(publicDir)
-	if err == nil {
-		for _, f := range files {
-			name := f.Name()
-			var content []byte
-			var err error
-			if strings.HasSuffix(name, ".html") {
-				content, err = os.ReadFile(filepath.Join(publicDir, name))
-			} else if strings.HasSuffix(name, ".html.zst") {
-				raw, rErr := os.ReadFile(filepath.Join(publicDir, name))
-				if rErr == nil {
-					content, err = storage.DecompressZstd(raw)
-				} else {
-					err = rErr
+	if fsys != nil {
+		files, err := fs.ReadDir(fsys, ".")
+		if err == nil {
+			for _, f := range files {
+				if f.IsDir() {
+					continue
 				}
-			} else {
-				continue
-			}
+				name := f.Name()
+				var content []byte
+				var err error
+				if strings.HasSuffix(name, ".html") {
+					content, err = fs.ReadFile(fsys, name)
+				} else if strings.HasSuffix(name, ".html.zst") {
+					raw, rErr := fs.ReadFile(fsys, name)
+					if rErr == nil {
+						content, err = storage.DecompressZstd(raw)
+					} else {
+						err = rErr
+					}
+				} else {
+					continue
+				}
 
-			if err == nil {
-				matches := reScript.FindAllSubmatch(content, -1)
-				for _, m := range matches {
-					if len(m) > 1 {
-						scriptContent := string(m[1])
-						if strings.TrimSpace(scriptContent) != "" {
-							sum := sha256.Sum256([]byte(scriptContent))
-							b64 := base64.StdEncoding.EncodeToString(sum[:])
-							hashes[b64] = true
+				if err == nil {
+					matches := reScript.FindAllSubmatch(content, -1)
+					for _, m := range matches {
+						if len(m) > 1 {
+							scriptContent := string(m[1])
+							if strings.TrimSpace(scriptContent) != "" {
+								sum := sha256.Sum256([]byte(scriptContent))
+								b64 := base64.StdEncoding.EncodeToString(sum[:])
+								hashes[b64] = true
+							}
 						}
 					}
 				}

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/fstest"
 
 	"bokforing/users"
 
@@ -65,7 +66,9 @@ func TestSetupRoutes_AuthRoutesNoConflict(t *testing.T) {
 			{Config: users.AuthProviderConfig{ID: "google"}},
 		},
 	}
-	handler := setupRoutes(slog.Default(), reg, nil, DefaultOptions())
+	opts := DefaultOptions()
+	opts.StaticFS = fstest.MapFS{}
+	handler := setupRoutes(slog.Default(), reg, nil, opts)
 
 	for _, tc := range []struct {
 		method string

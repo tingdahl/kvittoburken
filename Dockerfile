@@ -27,7 +27,11 @@ COPY . ./
 
 # Install npm dependencies
 WORKDIR /app/client
-RUN npm ci
+RUN npm ci && touch node_modules/.install-stamp
+
+# Download Go module dependencies before build-proto-js resolves goutils
+WORKDIR /app
+RUN go -C server mod download && go -C scripts mod download
 
 # Run build and checks from project root
 WORKDIR /app

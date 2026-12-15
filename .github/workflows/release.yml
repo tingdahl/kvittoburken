@@ -66,7 +66,6 @@ jobs:
           GOWORK: 'off'
         run: |
           touch client/node_modules/.install-stamp
-          make build-proto-js generate-bas
           make build-assets
 
       - name: Upload built frontend assets
@@ -74,6 +73,15 @@ jobs:
         with:
           name: client-public
           path: client/public
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload generated Go protobufs
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-protos
+          path: server/**/*.pb.go
+          if-no-files-found: error
           retention-days: 1
 
   build-container:
@@ -91,7 +99,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
-        if: ${{ inputs.publish_container != false }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_container }}
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -112,7 +120,7 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: ${{ inputs.publish_container != false }}
+          push: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_container }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
@@ -138,6 +146,12 @@ jobs:
         with:
           name: client-public
           path: desktop/embedded_assets
+
+      - name: Download generated Go protobufs into server/
+        uses: actions/download-artifact@v4
+        with:
+          name: server-protos
+          path: server
 
       - name: Build standalone Windows executable
         shell: pwsh
@@ -185,6 +199,12 @@ jobs:
           name: client-public
           path: desktop/embedded_assets
 
+      - name: Download generated Go protobufs into server/
+        uses: actions/download-artifact@v4
+        with:
+          name: server-protos
+          path: server
+
       - name: Build universal .app and .dmg
         run: bash desktop/packaging/macos/build_dmg.sh
 
@@ -199,6 +219,8 @@ jobs:
     name: Build & Publish Linux Snap
     needs: build-assets
     runs-on: ubuntu-latest
+    env:
+      HAS_SNAPCRAFT_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
 
     steps:
       - name: Checkout repository
@@ -208,6 +230,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: 'go.work'
+          cache-dependency-path: desktop/go.sum
 
       - name: Sync project metadata into snapcraft.yaml
         env:
@@ -219,6 +242,12 @@ jobs:
         with:
           name: client-public
           path: desktop/embedded_assets
+
+      - name: Download generated Go protobufs into server/
+        uses: actions/download-artifact@v4
+        with:
+          name: server-protos
+          path: server
 
       - name: Build Snap package
         id: snapcraft
@@ -237,7 +266,7 @@ jobs:
           retention-days: 7
 
       - name: Publish Snap to Snap Store (edge)
-        if: ${{ inputs.publish_snap != false && env.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish_snap) && env.HAS_SNAPCRAFT_CREDENTIALS == 'true' }}
         uses: snapcore/action-publish@v1
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
@@ -282,7 +311,7 @@ jobs:
               per_page: 100,
             });
             for (const artifact of artifacts) {
-              const isDeliverable = keepNames.has(artifact.name) || artifact.name === 'client-public';
+              const isDeliverable = keepNames.has(artifact.name) || artifact.name === 'client-public' || artifact.name === 'server-protos';
               if (!isDeliverable) continue;
               const isCurrentKeep = artifact.workflow_run?.id === context.runId && keepNames.has(artifact.name);
               if (!isCurrentKeep) {

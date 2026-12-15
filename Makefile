@@ -12,7 +12,7 @@ all: sync-metadata build-proto build-assets
 
 GOPATH ?= $(shell go env GOPATH)
 PROTOC_GEN_GO := $(shell which protoc-gen-go 2>/dev/null || echo $(GOPATH)/bin/protoc-gen-go)
-GOUTILS_DIR ?= $(shell cd server && go list -m -f '{{.Dir}}' github.com/tingdahl/goutils 2>/dev/null || echo ../../goutils)
+GOUTILS_DIR ?= $(shell dir=$$(go -C server list -m -f '{{.Dir}}' github.com/tingdahl/goutils 2>/dev/null); if [ -n "$$dir" ]; then echo "$$dir"; else echo "../../goutils"; fi)
 
 $(PROTOC_GEN_GO):
 	@echo "Installing protoc-gen-go..."

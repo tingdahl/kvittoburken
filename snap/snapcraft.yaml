@@ -6,7 +6,7 @@ summary: Open-source bookkeeping for companies with relatively few transactions
 description: |
   Kvittoburken is open-source Swedish bookkeeping software designed for
   companies with relatively few transactions. It can be run for free locally
-  on your desktop (storing everything in a single .kvittoburken file),
+  on your desktop (storing everything locally in a single SQLite database file),
   self-hosted for free as a multi-user server container, or used as a managed
   paid SaaS service at kvittoburken.se.
 

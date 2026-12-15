@@ -38,22 +38,6 @@ const (
 	ModeDesktopLocal
 )
 
-// LocalStorageStatus describes the currently active desktop storage file.
-type LocalStorageStatus struct {
-	Configured bool   `json:"configured"`
-	Path       string `json:"path"`
-	SizeBytes  int64  `json:"size_bytes"`
-}
-
-// LocalStorageController manages single-file storage selection, switching, and
-// Save-As operations in desktop mode.
-type LocalStorageController interface {
-	Status(ctx context.Context) LocalStorageStatus
-	PickAndOpen(ctx context.Context) (LocalStorageStatus, bool, error)
-	PickAndCreate(ctx context.Context) (LocalStorageStatus, bool, error)
-	PickAndSaveAs(ctx context.Context) (LocalStorageStatus, bool, error)
-}
-
 // Options configures the bokforing server runtime and allows commercial or
 // hosted extensions to inject access policies, custom routes, and CSP entries.
 type Options struct {
@@ -64,10 +48,6 @@ type Options struct {
 	// compiled frontend assets (equivalent to client/public). When nil, assets are
 	// served from ./client/public or /app/client/public on disk.
 	StaticFS fs.FS
-
-	// LocalStorage optionally provides native file-picker and runtime storage-switching
-	// support in ModeDesktopLocal.
-	LocalStorage LocalStorageController
 
 	// AccessChecker enforces subscription/entitlement policies on mutations.
 	// Defaults to api.AllowAllAccessChecker{} when nil.
@@ -187,19 +167,16 @@ func BuildHandler(opts Options) (http.Handler, error) {
 		return nil, fmt.Errorf("common initialization failed: %w", err)
 	}
 
-	needsStorageInit := !(opts.Mode == ModeDesktopLocal && opts.LocalStorage != nil && !opts.LocalStorage.Status(context.Background()).Configured)
-	if needsStorageInit {
-		if err := storage.InitFromEnv(); err != nil {
-			if opts.Mode == ModeServer && fallbackS3Init != nil {
-				if s3Err := fallbackS3Init(); s3Err != nil {
-					return nil, fmt.Errorf("storage driver initialization failed: %w (s3 fallback failed: %v)", err, s3Err)
-				}
-			} else {
-				return nil, fmt.Errorf("storage driver initialization failed: %w", err)
+	if err := storage.InitFromEnv(); err != nil {
+		if opts.Mode == ModeServer && fallbackS3Init != nil {
+			if s3Err := fallbackS3Init(); s3Err != nil {
+				return nil, fmt.Errorf("storage driver initialization failed: %w (s3 fallback failed: %v)", err, s3Err)
 			}
+		} else {
+			return nil, fmt.Errorf("storage driver initialization failed: %w", err)
 		}
-		companies.Init()
 	}
+	companies.Init()
 
 	files.Init()
 	banking.Init()

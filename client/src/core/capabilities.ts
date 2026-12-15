@@ -4,16 +4,12 @@ export interface AppCapabilities {
     mode: 'server' | 'local';
     multi_user: boolean;
     auth_required: boolean;
-    storage_configured: boolean;
-    storage_management: boolean;
 }
 
 const DEFAULT_CAPABILITIES: AppCapabilities = {
     mode: 'server',
     multi_user: true,
     auth_required: true,
-    storage_configured: true,
-    storage_management: false,
 };
 
 let currentCapabilities: AppCapabilities = { ...DEFAULT_CAPABILITIES };
@@ -32,8 +28,6 @@ export async function loadCapabilities(): Promise<AppCapabilities> {
                     mode: raw.mode === 'local' ? 'local' : 'server',
                     multi_user: typeof raw.multi_user === 'boolean' ? raw.multi_user : DEFAULT_CAPABILITIES.multi_user,
                     auth_required: typeof raw.auth_required === 'boolean' ? raw.auth_required : DEFAULT_CAPABILITIES.auth_required,
-                    storage_configured: typeof raw.storage_configured === 'boolean' ? raw.storage_configured : DEFAULT_CAPABILITIES.storage_configured,
-                    storage_management: typeof raw.storage_management === 'boolean' ? raw.storage_management : DEFAULT_CAPABILITIES.storage_management,
                 };
                 return currentCapabilities;
             }

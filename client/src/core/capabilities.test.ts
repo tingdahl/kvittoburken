@@ -18,8 +18,6 @@ describe('capabilities', () => {
             mode: 'server',
             multi_user: true,
             auth_required: true,
-            storage_configured: true,
-            storage_management: false,
         });
     });
 
@@ -30,8 +28,6 @@ describe('capabilities', () => {
                     mode: 'local',
                     multi_user: false,
                     auth_required: false,
-                    storage_configured: false,
-                    storage_management: true,
                 }),
                 { status: 200, headers: { 'Content-Type': 'application/json' } }
             )
@@ -42,8 +38,6 @@ describe('capabilities', () => {
             mode: 'local',
             multi_user: false,
             auth_required: false,
-            storage_configured: false,
-            storage_management: true,
         });
         expect(getCapabilities()).toEqual(caps);
     });
@@ -56,8 +50,6 @@ describe('capabilities', () => {
             mode: 'server',
             multi_user: true,
             auth_required: true,
-            storage_configured: true,
-            storage_management: false,
         });
     });
 });

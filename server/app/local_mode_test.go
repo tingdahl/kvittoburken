@@ -4,7 +4,6 @@ package app
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -23,7 +22,7 @@ import (
 )
 
 func TestBuildHandler_DesktopLocalMode_SQLiteAndStaticFS(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "desktop.kvittoburken")
+	dbPath := filepath.Join(t.TempDir(), "kvittoburken.db")
 	t.Setenv("STORAGE_PROVIDER", sqlite.DriverName)
 	t.Setenv(sqlite.EnvSQLiteStoragePath, dbPath)
 
@@ -163,74 +162,5 @@ func TestBuildHandler_DesktopLocalMode_SQLiteAndStaticFS(t *testing.T) {
 		if rec.Code == http.StatusOK {
 			t.Errorf("expected %s to not succeed in local mode, got 200", disabledPath)
 		}
-	}
-}
-
-type mockLocalStorageController struct {
-	status LocalStorageStatus
-}
-
-func (m *mockLocalStorageController) Status(_ context.Context) LocalStorageStatus {
-	return m.status
-}
-
-func (m *mockLocalStorageController) PickAndOpen(_ context.Context) (LocalStorageStatus, bool, error) {
-	return m.status, false, nil
-}
-
-func (m *mockLocalStorageController) PickAndCreate(_ context.Context) (LocalStorageStatus, bool, error) {
-	m.status = LocalStorageStatus{Configured: true, Path: "/tmp/new.kvittoburken", SizeBytes: 4096}
-	return m.status, false, nil
-}
-
-func (m *mockLocalStorageController) PickAndSaveAs(_ context.Context) (LocalStorageStatus, bool, error) {
-	m.status = LocalStorageStatus{Configured: true, Path: "/tmp/saveas.kvittoburken", SizeBytes: 4096}
-	return m.status, false, nil
-}
-
-func TestBuildHandler_DesktopLocalMode_FirstRunStorageController(t *testing.T) {
-	ctrl := &mockLocalStorageController{}
-	handler, err := BuildHandler(Options{
-		Mode:         ModeDesktopLocal,
-		StaticFS:     fstest.MapFS{"index.html": {Data: []byte("<html></html>")}},
-		LocalStorage: ctrl,
-	})
-	if err != nil {
-		t.Fatalf("BuildHandler unconfigured local mode failed: %v", err)
-	}
-
-	// Initially capabilities report storage_configured=false, storage_management=true
-	capRec1 := httptest.NewRecorder()
-	handler.ServeHTTP(capRec1, httptest.NewRequest(http.MethodGet, "/api/v1/capabilities", nil))
-	var caps1 capabilitiesResponse
-	if err := json.NewDecoder(capRec1.Body).Decode(&caps1); err != nil {
-		t.Fatal(err)
-	}
-	if caps1.StorageConfigured || !caps1.StorageManagement {
-		t.Fatalf("unexpected initial local capabilities: %+v", caps1)
-	}
-
-	// POST /api/v1/local/storage/new configures storage
-	newRec := httptest.NewRecorder()
-	handler.ServeHTTP(newRec, httptest.NewRequest(http.MethodPost, "/api/v1/local/storage/new", nil))
-	if newRec.Code != http.StatusOK {
-		t.Fatalf("POST /api/v1/local/storage/new status=%d", newRec.Code)
-	}
-
-	capRec2 := httptest.NewRecorder()
-	handler.ServeHTTP(capRec2, httptest.NewRequest(http.MethodGet, "/api/v1/capabilities", nil))
-	var caps2 capabilitiesResponse
-	if err := json.NewDecoder(capRec2.Body).Decode(&caps2); err != nil {
-		t.Fatal(err)
-	}
-	if !caps2.StorageConfigured {
-		t.Fatalf("expected storage_configured=true after new, got %+v", caps2)
-	}
-
-	// POST /api/v1/local/storage/save-as switches path
-	saveAsRec := httptest.NewRecorder()
-	handler.ServeHTTP(saveAsRec, httptest.NewRequest(http.MethodPost, "/api/v1/local/storage/save-as", nil))
-	if saveAsRec.Code != http.StatusOK || !strings.Contains(saveAsRec.Body.String(), "/tmp/saveas.kvittoburken") {
-		t.Fatalf("unexpected save-as response: code=%d body=%s", saveAsRec.Code, saveAsRec.Body.String())
 	}
 }

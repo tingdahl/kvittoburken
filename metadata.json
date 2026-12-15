@@ -6,7 +6,7 @@
   "deployment_modes": [
     {
       "title": "Local Desktop App (Free)",
-      "description": "standalone single-file storage (.kvittoburken) for Linux (Snap), Windows (.exe), and macOS (.dmg), with no server or cloud setup required."
+      "description": "standalone local SQLite database for Linux (Snap), Windows (.exe), and macOS (.dmg), with no server or cloud setup required."
     },
     {
       "title": "Self-Hosted Server Container (Free)",
@@ -18,5 +18,5 @@
     }
   ],
   "features_summary": "Features include Swedish BAS-kontoplan support, SIE4 import and export, bank statement import/reconciliation, and receipt/attachment management.",
-  "snap_description": "Kvittoburken is open-source Swedish bookkeeping software designed for\ncompanies with relatively few transactions. It can be run for free locally\non your desktop (storing everything in a single .kvittoburken file),\nself-hosted for free as a multi-user server container, or used as a managed\npaid SaaS service at kvittoburken.se.\n\nIncludes Swedish BAS-kontoplan support, SIE4 import and export, bank\nstatement import, and receipt management."
+  "snap_description": "Kvittoburken is open-source Swedish bookkeeping software designed for\ncompanies with relatively few transactions. It can be run for free locally\non your desktop (storing everything locally in a single SQLite database file),\nself-hosted for free as a multi-user server container, or used as a managed\npaid SaaS service at kvittoburken.se.\n\nIncludes Swedish BAS-kontoplan support, SIE4 import and export, bank\nstatement import, and receipt management."
 }

@@ -31,11 +31,9 @@ type webServer struct {
 }
 
 type capabilitiesResponse struct {
-	Mode              string `json:"mode"`
-	MultiUser         bool   `json:"multi_user"`
-	AuthRequired      bool   `json:"auth_required"`
-	StorageConfigured bool   `json:"storage_configured"`
-	StorageManagement bool   `json:"storage_management"`
+	Mode         string `json:"mode"`
+	MultiUser    bool   `json:"multi_user"`
+	AuthRequired bool   `json:"auth_required"`
 }
 
 // setupRoutes initializes all HTTP handlers and routing for the application
@@ -85,7 +83,7 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 
 	// Mount /_storage routes if backed by a registered StorageRouteMounter (e.g. local or sqlite)
 	sc, scErr := storage.NewStorageClient()
-	if (scErr == nil && sc != nil) || (isLocal && opts.LocalStorage != nil) {
+	if scErr == nil && sc != nil {
 		for _, mount := range storageRouteMounters {
 			if mount(mainMux, sc, authMW) {
 				break
@@ -96,66 +94,20 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 	// Public capabilities endpoint so the SPA adapts to server vs local desktop mode
 	mainMux.HandleFunc("GET /api/v1/capabilities", func(w http.ResponseWriter, r *http.Request) {
 		caps := capabilitiesResponse{
-			Mode:              "server",
-			MultiUser:         true,
-			AuthRequired:      true,
-			StorageConfigured: true,
-			StorageManagement: false,
+			Mode:         "server",
+			MultiUser:    true,
+			AuthRequired: true,
 		}
 		if isLocal {
-			storageConfigured := true
-			storageManagement := false
-			if opts.LocalStorage != nil {
-				storageConfigured = opts.LocalStorage.Status(r.Context()).Configured
-				storageManagement = true
-			}
 			caps = capabilitiesResponse{
-				Mode:              "local",
-				MultiUser:         false,
-				AuthRequired:      false,
-				StorageConfigured: storageConfigured,
-				StorageManagement: storageManagement,
+				Mode:         "local",
+				MultiUser:    false,
+				AuthRequired: false,
 			}
 		}
 		w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 		_ = json.NewEncoder(w).Encode(caps)
 	})
-
-	if isLocal && opts.LocalStorage != nil {
-		type localStorageActionResponse struct {
-			Cancelled bool               `json:"cancelled"`
-			Status    LocalStorageStatus `json:"status"`
-		}
-		writeActionResp := func(w http.ResponseWriter, status LocalStorageStatus, cancelled bool, err error) {
-			if err != nil {
-				slog.Error("Local storage operation failed", "error", err)
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
-			_ = json.NewEncoder(w).Encode(localStorageActionResponse{
-				Cancelled: cancelled,
-				Status:    status,
-			})
-		}
-
-		mainMux.HandleFunc("GET /api/v1/local/storage", func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
-			_ = json.NewEncoder(w).Encode(opts.LocalStorage.Status(r.Context()))
-		})
-		mainMux.HandleFunc("POST /api/v1/local/storage/open", func(w http.ResponseWriter, r *http.Request) {
-			st, cancelled, err := opts.LocalStorage.PickAndOpen(r.Context())
-			writeActionResp(w, st, cancelled, err)
-		})
-		mainMux.HandleFunc("POST /api/v1/local/storage/new", func(w http.ResponseWriter, r *http.Request) {
-			st, cancelled, err := opts.LocalStorage.PickAndCreate(r.Context())
-			writeActionResp(w, st, cancelled, err)
-		})
-		mainMux.HandleFunc("POST /api/v1/local/storage/save-as", func(w http.ResponseWriter, r *http.Request) {
-			st, cancelled, err := opts.LocalStorage.PickAndSaveAs(r.Context())
-			writeActionResp(w, st, cancelled, err)
-		})
-	}
 
 	// Register OIDC login and callback routes only in server mode
 	if !isLocal {

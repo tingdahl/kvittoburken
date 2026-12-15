@@ -1,10 +1,11 @@
-# Use base golang image from Docker Hub
-FROM golang:1.26-bookworm AS build
+# Use host-architecture Node image and golang image so multi-arch builds run natively without QEMU
+FROM --platform=$BUILDPLATFORM node:24-bookworm AS node
+FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS build
 ENV GOWORK=off
 
-# Install Node.js 24 from official image
-COPY --from=node:24-bookworm /usr/local/bin /usr/local/bin
-COPY --from=node:24-bookworm /usr/local/lib/node_modules /usr/local/lib/node_modules
+# Install Node.js 24 from official image (host architecture)
+COPY --from=node /usr/local/bin /usr/local/bin
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN apt-get -q update && apt-get -q install -y \
     protobuf-compiler \
     bash \
@@ -15,23 +16,26 @@ RUN apt-get -q update && apt-get -q install -y \
     libpango1.0-dev \
     libjpeg-dev \
     libgif-dev \
-    librsvg2-dev
+    librsvg2-dev && \
+    rm -rf /var/lib/apt/lists/*
 
 # Install protoc-gen-go
 RUN go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
 ENV PATH=$PATH:/go/bin
 
-# Copy the application source code
-WORKDIR /app
-COPY . ./
-
-# Install npm dependencies
+# Install npm dependencies (cached when package*.json is unchanged)
 WORKDIR /app/client
+COPY client/package.json client/package-lock.json ./
 RUN npm ci && touch node_modules/.install-stamp
 
-# Download Go module dependencies before build-proto-js resolves goutils
+# Download Go module dependencies (cached when go.mod/go.sum are unchanged)
 WORKDIR /app
+COPY server/go.mod server/go.sum ./server/
+COPY scripts/go.mod scripts/go.sum ./scripts/
 RUN go -C server mod download && go -C scripts mod download
+
+# Copy the application source code
+COPY . ./
 
 # Run build and checks from project root
 WORKDIR /app
@@ -40,7 +44,8 @@ ARG ASSETS_BASE_URL=""
 ARG API_BASE_URL=""
 ARG ENVIRONMENT="dev"
 
-RUN ASSET_URL="${ASSETS_URL:-$ASSETS_BASE_URL}" && \
+RUN touch /app/client/node_modules/.install-stamp && \
+    ASSET_URL="${ASSETS_URL:-$ASSETS_BASE_URL}" && \
     make build-proto && \
     make build-assets ASSETS_URL="${ASSET_URL}" API_BASE_URL="${API_BASE_URL}" && \
     make lint test
@@ -52,12 +57,14 @@ RUN ln -s /app/client/public /app/dist
 RUN mkdir -p /app/config && \
     if [ -f /app/oidc-config.json ]; then cp /app/oidc-config.json /app/config/oidc-config.json; fi
 
-# Compile the application statically to /app/server-bin
+# Compile the application statically to /app/server-bin for the target architecture
+ARG TARGETOS
+ARG TARGETARCH
 ARG SKAFFOLD_GO_GCFLAGS
 ARG BACKEND=""
-RUN echo "Go gcflags: ${SKAFFOLD_GO_GCFLAGS}, Backend build tag: ${BACKEND}"
+RUN echo "Target: ${TARGETOS}/${TARGETARCH}, Go gcflags: ${SKAFFOLD_GO_GCFLAGS}, Backend build tag: ${BACKEND}"
 WORKDIR /app/server
-RUN CGO_ENABLED=0 go build -tags="${BACKEND}" -ldflags="-w -s" -gcflags="${SKAFFOLD_GO_GCFLAGS}" -mod=readonly -v -o /app/server-bin
+RUN CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" go build -tags="${BACKEND}" -ldflags="-w -s" -gcflags="${SKAFFOLD_GO_GCFLAGS}" -mod=readonly -v -o /app/server-bin
 
 # Create minimal deployment image from empty container
 FROM scratch

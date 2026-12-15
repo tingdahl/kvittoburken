@@ -15,6 +15,11 @@ on:
         required: false
         type: boolean
         default: true
+      build_macos:
+        description: 'Build macOS Universal DMG (best-effort, non-blocking)'
+        required: false
+        type: boolean
+        default: true
 
 concurrency:
   group: build-deliverables-${{ github.ref }}
@@ -91,9 +96,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -181,6 +183,9 @@ jobs:
   build-macos:
     name: Build macOS Universal DMG
     needs: build-assets
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_macos }}
+    continue-on-error: true
+    timeout-minutes: 30
     runs-on: macos-latest
 
     steps:
@@ -214,6 +219,36 @@ jobs:
           name: kvittoburken-macos
           path: dist/Kvittoburken-macos.dmg
           retention-days: 7
+
+      - name: Update rolling latest-dev pre-release with macOS DMG
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-dev
+          name: Latest Development Build
+          prerelease: true
+          make_latest: false
+          files: dist/Kvittoburken-macos.dmg
+
+      - name: Delete superseded macOS artifacts
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
+              owner,
+              repo,
+              per_page: 100,
+            });
+            for (const artifact of artifacts) {
+              if (artifact.name !== 'kvittoburken-macos') continue;
+              if (artifact.workflow_run?.id === context.runId) continue;
+              await github.rest.actions.deleteArtifact({
+                owner,
+                repo,
+                artifact_id: artifact.id,
+              });
+              core.info(`Deleted superseded artifact: ${artifact.name} (id=${artifact.id})`);
+            }
 
   build-snap:
     name: Build & Publish Linux Snap
@@ -276,19 +311,24 @@ jobs:
 
   publish-latest:
     name: Update Rolling Latest Pre-Release & Prune Old Artifacts
-    needs: [ build-container, build-windows, build-macos, build-snap ]
+    needs: [ build-container, build-windows, build-snap ]
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Download latest desktop artifacts
+      - name: Download latest Windows executable
         uses: actions/download-artifact@v4
         with:
-          pattern: kvittoburken-*
+          name: kvittoburken-windows
           path: release-assets
-          merge-multiple: true
+
+      - name: Download latest Linux Snap
+        uses: actions/download-artifact@v4
+        with:
+          name: kvittoburken-snap
+          path: release-assets
 
       - name: Update rolling latest-dev pre-release
         uses: softprops/action-gh-release@v2
@@ -304,22 +344,19 @@ jobs:
         with:
           script: |
             const { owner, repo } = context.repo;
-            const keepNames = new Set(['kvittoburken-windows', 'kvittoburken-macos', 'kvittoburken-snap']);
+            const managedNames = new Set(['kvittoburken-windows', 'kvittoburken-snap', 'client-public', 'server-protos']);
             const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
               owner,
               repo,
               per_page: 100,
             });
             for (const artifact of artifacts) {
-              const isDeliverable = keepNames.has(artifact.name) || artifact.name === 'client-public' || artifact.name === 'server-protos';
-              if (!isDeliverable) continue;
-              const isCurrentKeep = artifact.workflow_run?.id === context.runId && keepNames.has(artifact.name);
-              if (!isCurrentKeep) {
-                await github.rest.actions.deleteArtifact({
-                  owner,
-                  repo,
-                  artifact_id: artifact.id,
-                });
-                core.info(`Deleted superseded artifact: ${artifact.name} (id=${artifact.id})`);
-              }
+              if (!managedNames.has(artifact.name)) continue;
+              if (artifact.workflow_run?.id === context.runId) continue;
+              await github.rest.actions.deleteArtifact({
+                owner,
+                repo,
+                artifact_id: artifact.id,
+              });
+              core.info(`Deleted superseded artifact: ${artifact.name} (id=${artifact.id})`);
             }

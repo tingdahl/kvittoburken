@@ -19,6 +19,7 @@ server/coverage.out
 /client/src/features/accounting/bas_kontoplan.ts
 /client/test-results/
 /client/playwright-report/
+/client/e2e/.runtime-state.json
 
 # Service account key and local OIDC configs (never commit)
 sa-key.json

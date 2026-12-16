@@ -64,7 +64,12 @@ ARG SKAFFOLD_GO_GCFLAGS
 ARG BACKEND=""
 RUN echo "Target: ${TARGETOS}/${TARGETARCH}, Go gcflags: ${SKAFFOLD_GO_GCFLAGS}, Backend build tag: ${BACKEND}"
 WORKDIR /app/server
-RUN CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" go build -tags="${BACKEND}" -ldflags="-w -s" -gcflags="${SKAFFOLD_GO_GCFLAGS}" -mod=readonly -v -o /app/server-bin
+RUN TAGS="${BACKEND}"; \
+    if [ "${ENVIRONMENT}" = "test" ]; then \
+        if [ -n "${TAGS}" ]; then TAGS="${TAGS},testendpoints"; else TAGS="testendpoints"; fi; \
+    fi; \
+    echo "Compile tags: ${TAGS}"; \
+    CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" go build -tags="${TAGS}" -ldflags="-w -s" -gcflags="${SKAFFOLD_GO_GCFLAGS}" -mod=readonly -v -o /app/server-bin
 
 # Create minimal deployment image from empty container
 FROM scratch

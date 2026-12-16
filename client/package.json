@@ -9,6 +9,7 @@
     "test:e2e": "playwright test",
     "test:e2e:desktop": "playwright test --project='Desktop Chrome' --project='Desktop Firefox' --project='Desktop Safari'",
     "test:e2e:mobile": "playwright test --project='Mobile Chrome' --project='Mobile Firefox' --project='Mobile Safari'",
+    "test:e2e:deployment": "playwright test --project='Desktop Chrome'",
     "test:e2e:chrome": "playwright test --project='Desktop Chrome' --project='Mobile Chrome'",
     "test:e2e:firefox": "playwright test --project='Desktop Firefox' --project='Mobile Firefox'",
     "test:e2e:safari": "playwright test --project='Desktop Safari' --project='Mobile Safari'",
@@ -31,7 +32,7 @@
     "vitest": "^4.1.11"
   },
   "dependencies": {
-    "@tingdahl/tsutils": "git+https://github.com/tingdahl/tsutils.git#09179ee",
+    "@tingdahl/tsutils": "github:tingdahl/tsutils#9a16d04",
     "oidc-client-ts": "^3.5.0",
     "pdfjs-dist": "^6.2.108",
     "protobufjs": "^8.8.0"

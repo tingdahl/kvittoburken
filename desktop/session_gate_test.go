@@ -23,11 +23,17 @@ func TestWrapLocalSessionGate(t *testing.T) {
 	})
 	handler := wrapLocalSessionGate(token, allowedOrigin, inner)
 
-	// 1. Unauthenticated request returns 403
+	// 1. Unauthenticated request returns 403, except GET /api/v1/status health probe
 	recUnauth := httptest.NewRecorder()
 	handler.ServeHTTP(recUnauth, httptest.NewRequest(http.MethodGet, "/", nil))
 	if recUnauth.Code != http.StatusForbidden {
 		t.Fatalf("unauthenticated GET / status=%d, want 403", recUnauth.Code)
+	}
+
+	recStatus := httptest.NewRecorder()
+	handler.ServeHTTP(recStatus, httptest.NewRequest(http.MethodGet, "/api/v1/status", nil))
+	if recStatus.Code != http.StatusOK {
+		t.Fatalf("unauthenticated GET /api/v1/status status=%d, want 200", recStatus.Code)
 	}
 
 	// 2. Wrong launch token returns 403

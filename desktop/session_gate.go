@@ -52,6 +52,12 @@ func wrapLocalSessionGate(token string, allowedOrigin string, next http.Handler)
 			return
 		}
 
+		// Allow unauthenticated loopback health probes without a browser session cookie
+		if r.URL.Path == "/api/v1/status" && r.Method == http.MethodGet {
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		cookie, err := r.Cookie(localSessionCookieName)
 		if err != nil || !tokensEqual(cookie.Value, token) {
 			http.Error(w, "Forbidden", http.StatusForbidden)

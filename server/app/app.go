@@ -143,7 +143,7 @@ func validateStartupEnv(mode RuntimeMode) error {
 		}
 	}
 
-	if loadOIDCConfigJSON() == "" {
+	if !isTestEndpointsEnabled() && loadOIDCConfigJSON() == "" {
 		return errors.New("OIDC_PROVIDERS_CONFIG environment variable or oidc-config.json must be configured")
 	}
 	return nil
@@ -208,11 +208,14 @@ func BuildHandler(opts Options) (http.Handler, error) {
 	)
 	if opts.Mode != ModeDesktopLocal {
 		oidcConfigJSON := loadOIDCConfigJSON()
-		var err error
-		oidcRegistry, err = users.InitOIDCRegistry(ctx, oidcConfigJSON)
-		if err != nil {
-			return nil, fmt.Errorf("failed to initialize OIDC Registry: %w", err)
+		if oidcConfigJSON != "" {
+			var err error
+			oidcRegistry, err = users.InitOIDCRegistry(ctx, oidcConfigJSON)
+			if err != nil {
+				return nil, fmt.Errorf("failed to initialize OIDC Registry: %w", err)
+			}
 		}
+		oidcRegistry = initTestOIDCRegistry(ctx, oidcRegistry)
 
 		sessionSecret := common.Config().GetConfigString("SESSION_JWT_SECRET")
 		sessionTokenManager = auth.NewSessionTokenManager(sessionSecret)

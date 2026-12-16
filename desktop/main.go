@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -70,10 +71,43 @@ func resolveOrPromptStartupDB(fileFlag string, noUI bool) (string, bool, error) 
 	}
 }
 
+func writeLaunchURLAtomically(path string, launchURL string) error {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".launch-url-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.WriteString(launchURL + "\n"); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
+
 func main() {
 	fileFlag := flag.String("file", "", "Optional override path to SQLite database file")
 	noBrowser := flag.Bool("no-browser", false, "Do not automatically open the system browser")
 	noUI := flag.Bool("no-ui", false, "Run without the desktop launcher window")
+	listenFlag := flag.String("listen", "", "Optional loopback listen address (e.g. 127.0.0.1:0 or 127.0.0.1:18432)")
+	launchURLFileFlag := flag.String("launch-url-file", "", "Optional path to write the authenticated launch URL")
 	flag.Parse()
 
 	dbPath, proceed, err := resolveOrPromptStartupDB(*fileFlag, *noUI)
@@ -104,7 +138,12 @@ func main() {
 		log.Fatalf("Failed to generate launch session token: %v", err)
 	}
 
-	ln, err := listenLocalLoopback()
+	var ln net.Listener
+	if *listenFlag != "" {
+		ln, err = net.Listen("tcp", *listenFlag)
+	} else {
+		ln, err = listenLocalLoopback()
+	}
 	if err != nil {
 		log.Fatalf("Failed to listen on loopback: %v", err)
 	}
@@ -112,6 +151,12 @@ func main() {
 	origin := fmt.Sprintf("http://%s", ln.Addr().String())
 	launchURL := fmt.Sprintf("%s%s?token=%s", origin, localAuthPath, launchToken)
 	handler := wrapLocalSessionGate(launchToken, origin, innerHandler)
+
+	if *launchURLFileFlag != "" {
+		if err := writeLaunchURLAtomically(*launchURLFileFlag, launchURL); err != nil {
+			log.Fatalf("Failed to write launch URL file: %v", err)
+		}
+	}
 
 	slog.Info("Kvittoburken desktop server listening", "origin", origin)
 

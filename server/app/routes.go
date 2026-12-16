@@ -81,11 +81,16 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 		opts.RegisterRoutes(mainMux, authMW, auditLogger)
 	}
 
-	// Mount /_storage routes if backed by a registered StorageRouteMounter (e.g. local or sqlite)
+	// Mount /_storage routes if backed by a registered StorageRouteMounter (e.g. local or sqlite).
+	// In test-endpoints server mode with local storage, pass through authMW so browser signed-URL PUT/GET works like S3/GCS.
+	storageAuthMW := authMW
+	if !isLocal && isTestEndpointsEnabled() {
+		storageAuthMW = func(next http.Handler) http.Handler { return next }
+	}
 	sc, scErr := storage.NewStorageClient()
 	if scErr == nil && sc != nil {
 		for _, mount := range storageRouteMounters {
-			if mount(mainMux, sc, authMW) {
+			if mount(mainMux, sc, storageAuthMW) {
 				break
 			}
 		}
@@ -111,11 +116,18 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 
 	// Register OIDC login and callback routes only in server mode
 	if !isLocal {
+		registerTestEndpoints(mainMux)
 		if oidcRegistry != nil && len(oidcRegistry.Providers) > 0 {
 			appURL := common.Config().GetConfigString("APP_URL")
+			apiURL := common.Config().GetConfigString("API_URL")
+			if apiURL == "" {
+				apiURL = appURL
+			}
 			authOpts := &auth.AuthRoutesOptions{
 				PathPrefix:           "/api/v1/auth",
 				DefaultReturnTo:      "/",
+				AppURL:               appURL,
+				APIBaseURL:           apiURL,
 				EnablePKCETokenProxy: true,
 				OnSuccess: func(w http.ResponseWriter, req *http.Request, p *auth.RegisteredProvider, rawIDToken string, returnTo string) {
 					target := auth.SanitizeReturnTo(returnTo, appURL, "/")

@@ -4,9 +4,10 @@ ASSETS_URL ?= $(ASSETS_BASE_URL)
 API_BASE_URL ?=
 IMAGE_NAME ?= kvittoburken
 IMAGE_TAG ?= latest
+ENVIRONMENT ?= dev
 CONTAINER_IMAGE ?= $(IMAGE_NAME):$(IMAGE_TAG)
 
-.PHONY: all run-debug sync-metadata check-metadata build-assets build-proto build-proto-go build-proto-js generate-bas clean clean-all lint lint-go lint-client test test-e2e check deps deps-client deps-go container docker-build
+.PHONY: all run-debug sync-metadata check-metadata build-assets build-proto build-proto-go build-proto-js generate-bas clean clean-all lint lint-go lint-client test test-e2e test-e2e-server test-e2e-container deployment-test check check-sync install-hooks deps deps-client deps-go container docker-build
 
 all: sync-metadata build-proto build-assets
 
@@ -25,7 +26,10 @@ $(CLIENT_NODE_MODULES): client/package.json $(wildcard client/package-lock.json)
 	cd client && if [ -f package-lock.json ]; then npm ci; else npm install; fi
 	@touch $(CLIENT_NODE_MODULES)
 
-deps: deps-go deps-client
+deps: deps-go deps-client install-hooks
+
+install-hooks:
+	@git config core.hooksPath .githooks 2>/dev/null || true
 
 deps-go:
 	@echo "Downloading Go dependencies..."
@@ -91,10 +95,70 @@ test: generate-bas $(CLIENT_NODE_MODULES)
 
 test-e2e: build-assets $(CLIENT_NODE_MODULES)
 	@echo "Running Playwright cross-browser integration tests (Desktop & Mobile: Chrome, Firefox, Safari)..."
-	cd client && npm run test:e2e
+	npm --prefix client run test:e2e
+
+deployment-test: $(CLIENT_NODE_MODULES)
+	@echo "Running deployment E2E tests against $(DEPLOY_URL)..."
+	cd client && \
+		E2E_BASE_URL="$(DEPLOY_URL)" \
+		E2E_API_URL="$(if $(API_URL),$(API_URL),$(DEPLOY_URL))" \
+		CRON_SECRET="$(CRON_SECRET)" \
+		CI="true" \
+		npx playwright test $(PLAYWRIGHT_FLAGS)
+
+test-e2e-server: build-assets $(CLIENT_NODE_MODULES)
+	@echo "Running Server/OIDC E2E tests against live server binary (-tags testendpoints)..."
+	@tmpdir=$$(mktemp -d); \
+	cleanup() { if [ -n "$${srv_pid:-}" ]; then kill "$$srv_pid" 2>/dev/null || true; wait "$$srv_pid" 2>/dev/null || true; fi; rm -rf "$$tmpdir"; }; \
+	trap cleanup EXIT INT TERM; \
+	mkdir -p "$$tmpdir/storage"; \
+	go -C server build -tags testendpoints -o "$$tmpdir/kvittoburken-server" .; \
+	PORT=18088 \
+	ENVIRONMENT=test \
+	DEFAULT_TIMEZONE=Europe/Stockholm \
+	APP_URL=http://127.0.0.1:18088 \
+	API_URL=http://127.0.0.1:18088 \
+	STORAGE_PROVIDER=local \
+	LOCAL_STORAGE_DIR="$$tmpdir/storage" \
+	ENABLE_TEST_ENDPOINTS=true \
+	HEALTHCHECK_API_KEY=test-health-key \
+	CRON_SECRET=test-cron-secret \
+	SESSION_JWT_SECRET=test-session-secret-0123456789abcdef \
+	"$$tmpdir/kvittoburken-server" >"$$tmpdir/server.log" 2>&1 & \
+	srv_pid=$$!; \
+	if ! $(MAKE) deployment-test DEPLOY_URL=http://127.0.0.1:18088 API_URL=http://127.0.0.1:18088 CRON_SECRET=test-cron-secret; then \
+		echo "=== Server logs ==="; cat "$$tmpdir/server.log" || true; exit 1; \
+	fi
+
+test-e2e-container: $(CLIENT_NODE_MODULES)
+	@echo "Building and running test container image..."
+	@tmpdir=$$(mktemp -d); \
+	cid=""; \
+	cleanup() { if [ -n "$$cid" ]; then docker rm -f "$$cid" >/dev/null 2>&1 || true; fi; rm -rf "$$tmpdir"; }; \
+	trap cleanup EXIT INT TERM; \
+	mkdir -p "$$tmpdir/storage" && chmod 0777 "$$tmpdir/storage"; \
+	docker build --build-arg ENVIRONMENT=test -t kvittoburken:e2e-test .; \
+	cid=$$(docker run -d -p 127.0.0.1:18089:8080 \
+		-v "$$tmpdir/storage:/tmp/kvittoburken-storage" \
+		-e PORT=8080 \
+		-e ENVIRONMENT=test \
+		-e DEFAULT_TIMEZONE=Europe/Stockholm \
+		-e APP_URL=http://127.0.0.1:18089 \
+		-e API_URL=http://127.0.0.1:18089 \
+		-e STORAGE_PROVIDER=local \
+		-e LOCAL_STORAGE_DIR=/tmp/kvittoburken-storage \
+		-e ENABLE_TEST_ENDPOINTS=true \
+		-e HEALTHCHECK_API_KEY=test-health-key \
+		-e CRON_SECRET=test-cron-secret \
+		-e SESSION_JWT_SECRET=test-session-secret-0123456789abcdef \
+		kvittoburken:e2e-test); \
+	$(MAKE) deployment-test DEPLOY_URL=http://127.0.0.1:18089 API_URL=http://127.0.0.1:18089 CRON_SECRET=test-cron-secret
 
 check: lint test test-e2e
 	@echo "✓ All lint and test checks passed."
+
+check-sync:
+	@./scripts/check_workspace_sync.sh
 
 clean:
 	@echo "Cleaning up generated artifacts..."
@@ -114,8 +178,9 @@ run-debug:
 	docker compose -f docker-compose.debug.yml up --build
 
 container:
-	@echo "Building container image $(CONTAINER_IMAGE)..."
+	@echo "Building container image $(CONTAINER_IMAGE) (ENVIRONMENT=$(ENVIRONMENT))..."
 	docker build -t $(CONTAINER_IMAGE) \
+		--build-arg ENVIRONMENT="$(ENVIRONMENT)" \
 		--build-arg ASSETS_URL="$(ASSETS_URL)" \
 		--build-arg API_BASE_URL="$(API_BASE_URL)" .
 

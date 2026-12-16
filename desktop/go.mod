@@ -5,7 +5,7 @@ go 1.26.1
 require (
 	bokforing v0.0.0
 	github.com/gorilla/mux v1.8.1
-	github.com/tingdahl/goutils v0.0.0-20261216134415-14d657f7c0a7
+	github.com/tingdahl/goutils v0.0.0-20261216142414-d884105e9730
 	golang.org/x/sys v0.51.0
 	google.golang.org/protobuf v1.36.12
 )

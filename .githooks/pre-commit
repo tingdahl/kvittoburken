@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+command -v go >/dev/null 2>&1 || export PATH="$PATH:/snap/bin"
+
+LOG_FILE=$(mktemp)
+trap 'rm -f "$LOG_FILE"' EXIT
+
+echo "Running pre-commit checks..."
+
+if ! make -C "$REPO_ROOT" check-metadata lint test > "$LOG_FILE" 2>&1; then
+    cat "$LOG_FILE"
+    echo ""
+    echo "❌ Pre-commit checks failed."
+    exit 1
+fi
+
+echo "✓ All pre-commit checks passed."

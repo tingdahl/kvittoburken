@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+# Pre-push hook:
+# Stdin receives lines: <local ref> <local sha1> <remote ref> <remote sha1>
+# Skip checks if only remote ref deletions are occurring.
+
+is_deletion=true
+local_ref=""
+while read -r local_ref local_sha remote_ref remote_sha; do
+    if [ "$local_sha" != "0000000000000000000000000000000000000000" ] && [ -n "$local_sha" ]; then
+        is_deletion=false
+        break
+    fi
+done
+
+if [ "$is_deletion" = "true" ] && [ -n "$local_ref" ]; then
+    exit 0
+fi
+
+echo "Running pre-push workspace consistency checks..."
+if ! "$REPO_ROOT/scripts/check_workspace_sync.sh"; then
+    echo ""
+    echo "❌ Pre-push checks failed. Aborting push."
+    exit 1
+fi
+
+echo "✓ Pre-push checks passed."

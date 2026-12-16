@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -18,6 +19,7 @@ import (
 	"bokforing/common"
 	"bokforing/companies"
 	"bokforing/files"
+	"github.com/tingdahl/goutils/storage/sqlite"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -112,14 +114,14 @@ func TestInitDesktopStorageAndLocalHandler(t *testing.T) {
 	tmpDir := t.TempDir()
 	dbFile := filepath.Join(tmpDir, "Kvittoburken", "kvittoburken.db")
 
-	dbPath, cleanup, err := initDesktopStorage(dbFile)
+	mgr, err := newDesktopStorageManager(dbFile)
 	if err != nil {
-		t.Fatalf("initDesktopStorage failed: %v", err)
+		t.Fatalf("newDesktopStorageManager failed: %v", err)
 	}
-	if dbPath != dbFile {
-		t.Fatalf("dbPath = %q, want %q", dbPath, dbFile)
+	if mgr.Path() != dbFile {
+		t.Fatalf("mgr.Path() = %q, want %q", mgr.Path(), dbFile)
 	}
-	t.Cleanup(cleanup)
+	t.Cleanup(mgr.Close)
 
 	handler, err := app.BuildHandler(app.Options{
 		Mode:     app.ModeDesktopLocal,
@@ -163,11 +165,11 @@ func TestDesktopLocalFileUploadAndDownloadFlow(t *testing.T) {
 	tmpDir := t.TempDir()
 	dbFile := filepath.Join(tmpDir, "Kvittoburken", "kvittoburken.db")
 
-	_, cleanup, err := initDesktopStorage(dbFile)
+	mgr, err := newDesktopStorageManager(dbFile)
 	if err != nil {
-		t.Fatalf("initDesktopStorage failed: %v", err)
+		t.Fatalf("newDesktopStorageManager failed: %v", err)
 	}
-	t.Cleanup(cleanup)
+	t.Cleanup(mgr.Close)
 
 	innerHandler, err := app.BuildHandler(app.Options{
 		Mode:     app.ModeDesktopLocal,
@@ -310,5 +312,201 @@ func TestDesktopLocalFileUploadAndDownloadFlow(t *testing.T) {
 	handler.ServeHTTP(missingRec, missingReq)
 	if missingRec.Code != http.StatusNotFound {
 		t.Fatalf("GET missing object status=%d, want %d", missingRec.Code, http.StatusNotFound)
+	}
+}
+
+func TestResolveStartupDBPath(t *testing.T) {
+	homeDir := t.TempDir()
+	cfgHome := t.TempDir()
+	docsDir := filepath.Join(homeDir, "Documents")
+	t.Setenv("HOME", homeDir)
+	t.Setenv("SNAP_REAL_HOME", homeDir)
+	t.Setenv("XDG_CONFIG_HOME", cfgHome)
+	t.Setenv("XDG_DOCUMENTS_DIR", docsDir)
+
+	defaultDB := filepath.Join(docsDir, defaultAppDirName, defaultDBFilename)
+
+	// 1. No flag and no saved config -> uses default Documents path
+	resDefault, err := resolveStartupDBPath("")
+	if err != nil {
+		t.Fatalf("resolveStartupDBPath default failed: %v", err)
+	}
+	if resDefault.Path != defaultDB || resDefault.DefaultPath != defaultDB || resDefault.MissingSavedPath != "" {
+		t.Fatalf("unexpected default resolution: %+v", resDefault)
+	}
+
+	// 2. Saved config pointing to missing file -> reports MissingSavedPath instead of creating blank DB
+	missingFile := filepath.Join(t.TempDir(), "CloudSync", "kvittoburken.db")
+	if err := saveDesktopConfig(desktopConfig{DBPath: missingFile}); err != nil {
+		t.Fatal(err)
+	}
+	resMissing, err := resolveStartupDBPath("")
+	if err != nil {
+		t.Fatalf("resolveStartupDBPath missing failed: %v", err)
+	}
+	if resMissing.MissingSavedPath != missingFile || resMissing.Path != "" || !resMissing.FromSavedConfig {
+		t.Fatalf("unexpected missing saved resolution: %+v", resMissing)
+	}
+
+	// 3. Once saved file exists -> resolves to saved path
+	if err := os.MkdirAll(filepath.Dir(missingFile), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(missingFile, []byte{}, 0600); err != nil {
+		t.Fatal(err)
+	}
+	resSaved, err := resolveStartupDBPath("")
+	if err != nil {
+		t.Fatalf("resolveStartupDBPath existing saved failed: %v", err)
+	}
+	if resSaved.Path != missingFile || resSaved.MissingSavedPath != "" || !resSaved.FromSavedConfig {
+		t.Fatalf("unexpected saved resolution: %+v", resSaved)
+	}
+
+	// 4. --file flag overrides saved config even if missing saved config existed
+	flagTarget := filepath.Join(t.TempDir(), "override.db")
+	resFlag, err := resolveStartupDBPath(flagTarget)
+	if err != nil {
+		t.Fatalf("resolveStartupDBPath flag failed: %v", err)
+	}
+	if resFlag.Path != flagTarget || resFlag.FromSavedConfig || resFlag.MissingSavedPath != "" {
+		t.Fatalf("unexpected flag resolution: %+v", resFlag)
+	}
+}
+
+func TestDesktopStorageManager_MoveAndOpenDatabase(t *testing.T) {
+	homeDir := t.TempDir()
+	cfgHome := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("SNAP_REAL_HOME", homeDir)
+	t.Setenv("XDG_CONFIG_HOME", cfgHome)
+
+	workDir := t.TempDir()
+	db1Path := filepath.Join(workDir, "initial", "kvittoburken.db")
+	db2Path := filepath.Join(workDir, "backup", "other.db")
+
+	// Seed DB 2 with Company B beforehand, then close it cleanly
+	seedMgr, err := newDesktopStorageManager(db2Path)
+	if err != nil {
+		t.Fatalf("newDesktopStorageManager(seed db2) failed: %v", err)
+	}
+	if _, err := app.BuildHandler(app.Options{
+		Mode:     app.ModeDesktopLocal,
+		StaticFS: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}},
+	}); err != nil {
+		t.Fatalf("BuildHandler(seed) failed: %v", err)
+	}
+	if _, err := companies.CreateCompany(t.Context(), "Second DB AB", "556000-0099", companies.CompanyProtoRow_COMPANY_TYPE_INCORPORATED); err != nil {
+		t.Fatalf("CreateCompany(Second DB AB) failed: %v", err)
+	}
+	seedMgr.Close()
+	_ = sqlite.ClosePath(db2Path)
+
+	// Start active desktop manager on DB 1 with Company A and an uploaded storage object
+	mgr, err := newDesktopStorageManager(db1Path)
+	if err != nil {
+		t.Fatalf("newDesktopStorageManager(db1) failed: %v", err)
+	}
+	t.Cleanup(mgr.Close)
+
+	handler, err := app.BuildHandler(app.Options{
+		Mode:     app.ModeDesktopLocal,
+		StaticFS: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}},
+	})
+	if err != nil {
+		t.Fatalf("BuildHandler(db1) failed: %v", err)
+	}
+
+	compAID, err := companies.CreateCompany(t.Context(), "First DB AB", "556000-0011", companies.CompanyProtoRow_COMPANY_TYPE_INCORPORATED)
+	if err != nil {
+		t.Fatalf("CreateCompany(First DB AB) failed: %v", err)
+	}
+	storageKey := fmt.Sprintf("/_storage/companies/%d/files/1", compAID)
+	putRec := httptest.NewRecorder()
+	putReq := httptest.NewRequest(http.MethodPut, storageKey, strings.NewReader("receipt-blob-A"))
+	putReq.Header.Set("Content-Type", "application/pdf")
+	handler.ServeHTTP(putRec, putReq)
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("PUT %s status=%d", storageKey, putRec.Code)
+	}
+
+	list1 := httptest.NewRecorder()
+	handler.ServeHTTP(list1, httptest.NewRequest(http.MethodGet, "/api/v1/companies", nil))
+	if list1.Code != http.StatusOK || !bytes.Contains(list1.Body.Bytes(), []byte("First DB AB")) {
+		t.Fatalf("GET /api/v1/companies before move failed: code=%d", list1.Code)
+	}
+
+	// Move & rename DB 1 -> moved/bokforing.db
+	movedPath := filepath.Join(workDir, "moved", "bokforing.db")
+	gotMoved, err := mgr.MoveDatabase(t.Context(), movedPath)
+	if err != nil {
+		t.Fatalf("MoveDatabase failed: %v", err)
+	}
+	if gotMoved != movedPath || mgr.Path() != movedPath {
+		t.Fatalf("MoveDatabase path mismatch: got=%q mgr=%q want=%q", gotMoved, mgr.Path(), movedPath)
+	}
+	if _, statErr := os.Stat(db1Path); !os.IsNotExist(statErr) {
+		t.Fatalf("expected old DB path %q to be removed after MoveDatabase, statErr=%v", db1Path, statErr)
+	}
+	if _, statErr := os.Stat(movedPath); statErr != nil {
+		t.Fatalf("expected moved DB path %q to exist: %v", movedPath, statErr)
+	}
+
+	cfgAfterMove, err := loadDesktopConfig()
+	if err != nil || cfgAfterMove.DBPath != movedPath {
+		t.Fatalf("config after move = (%+v, %v), want %q", cfgAfterMove, err, movedPath)
+	}
+
+	// Live HTTP handler serves Company A and /_storage object from moved DB
+	listAfterMove := httptest.NewRecorder()
+	handler.ServeHTTP(listAfterMove, httptest.NewRequest(http.MethodGet, "/api/v1/companies", nil))
+	if listAfterMove.Code != http.StatusOK || !bytes.Contains(listAfterMove.Body.Bytes(), []byte("First DB AB")) {
+		t.Fatalf("GET /api/v1/companies after move failed: code=%d", listAfterMove.Code)
+	}
+	getAfterMove := httptest.NewRecorder()
+	handler.ServeHTTP(getAfterMove, httptest.NewRequest(http.MethodGet, storageKey, nil))
+	if getAfterMove.Code != http.StatusOK || getAfterMove.Body.String() != "receipt-blob-A" {
+		t.Fatalf("GET %s after move = (%d, %q)", storageKey, getAfterMove.Code, getAfterMove.Body.String())
+	}
+
+	// Switch to existing DB 2 via OpenDatabase -> preserves movedPath and serves Company B
+	gotOpened, err := mgr.OpenDatabase(t.Context(), db2Path)
+	if err != nil {
+		t.Fatalf("OpenDatabase(db2) failed: %v", err)
+	}
+	if gotOpened != db2Path || mgr.Path() != db2Path {
+		t.Fatalf("OpenDatabase path mismatch: got=%q mgr=%q want=%q", gotOpened, mgr.Path(), db2Path)
+	}
+	if _, statErr := os.Stat(movedPath); statErr != nil {
+		t.Fatalf("expected previous DB %q to remain intact after OpenDatabase: %v", movedPath, statErr)
+	}
+
+	cfgAfterOpen, err := loadDesktopConfig()
+	if err != nil || cfgAfterOpen.DBPath != db2Path {
+		t.Fatalf("config after open = (%+v, %v), want %q", cfgAfterOpen, err, db2Path)
+	}
+
+	listAfterOpen := httptest.NewRecorder()
+	handler.ServeHTTP(listAfterOpen, httptest.NewRequest(http.MethodGet, "/api/v1/companies", nil))
+	if listAfterOpen.Code != http.StatusOK ||
+		!bytes.Contains(listAfterOpen.Body.Bytes(), []byte("Second DB AB")) ||
+		bytes.Contains(listAfterOpen.Body.Bytes(), []byte("First DB AB")) {
+		t.Fatalf("GET /api/v1/companies after open did not switch to DB 2: code=%d body=%q", listAfterOpen.Code, listAfterOpen.Body.String())
+	}
+
+	// Invalid file rejected without changing active DB or saved config
+	badFile := filepath.Join(workDir, "not-sqlite.txt")
+	if err := os.WriteFile(badFile, []byte("plain text file content"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.OpenDatabase(t.Context(), badFile); err == nil {
+		t.Fatal("expected error opening non-SQLite file")
+	}
+	if mgr.Path() != db2Path {
+		t.Fatalf("active DB path changed after invalid OpenDatabase: %q", mgr.Path())
+	}
+	cfgAfterBadOpen, err := loadDesktopConfig()
+	if err != nil || cfgAfterBadOpen.DBPath != db2Path {
+		t.Fatalf("config changed after invalid OpenDatabase: (%+v, %v)", cfgAfterBadOpen, err)
 	}
 }

@@ -24,6 +24,7 @@ apps:
     extensions: [gnome]
     plugs:
       - home
+      - removable-media
 
 parts:
   kvittoburken:

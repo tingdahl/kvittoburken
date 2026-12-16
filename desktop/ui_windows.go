@@ -4,9 +4,12 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -16,6 +19,7 @@ var (
 	user32   = windows.NewLazySystemDLL("user32.dll")
 	gdi32    = windows.NewLazySystemDLL("gdi32.dll")
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
+	comdlg32 = windows.NewLazySystemDLL("comdlg32.dll")
 
 	procRegisterClassExW  = user32.NewProc("RegisterClassExW")
 	procCreateWindowExW   = user32.NewProc("CreateWindowExW")
@@ -31,8 +35,12 @@ var (
 	procGetSystemMetrics  = user32.NewProc("GetSystemMetrics")
 	procLoadCursorW       = user32.NewProc("LoadCursorW")
 	procSendMessageW      = user32.NewProc("SendMessageW")
+	procSetWindowTextW    = user32.NewProc("SetWindowTextW")
+	procMessageBoxW       = user32.NewProc("MessageBoxW")
 	procGetStockObject    = gdi32.NewProc("GetStockObject")
 	procGetModuleHandleW  = kernel32.NewProc("GetModuleHandleW")
+	procGetOpenFileNameW  = comdlg32.NewProc("GetOpenFileNameW")
+	procGetSaveFileNameW  = comdlg32.NewProc("GetSaveFileNameW")
 )
 
 const (
@@ -57,14 +65,28 @@ const (
 
 	bnClicked = 0
 
-	colorBtnFace    = 15
-	idcArrow        = 32512
-	defaultGuiFont  = 17
-	smCxScreen      = 0
-	smCyScreen      = 1
+	colorBtnFace   = 15
+	idcArrow       = 32512
+	defaultGuiFont = 17
+	smCxScreen     = 0
+	smCyScreen     = 1
 
-	cmdIDOpen = 101
-	cmdIDQuit = 102
+	mbOk          = 0x00000000
+	mbYesNoCancel = 0x00000003
+	mbIconError   = 0x00000010
+	mbIconWarning = 0x00000030
+	idYes         = 6
+	idNo          = 7
+
+	ofnOverwritePrompt = 0x00000002
+	ofnNoChangeDir     = 0x00000008
+	ofnPathMustExist   = 0x00000800
+	ofnFileMustExist   = 0x00001000
+
+	cmdIDOpen   = 101
+	cmdIDQuit   = 102
+	cmdIDMove   = 103
+	cmdIDSwitch = 104
 )
 
 type wndClassExW struct {
@@ -94,6 +116,127 @@ type winMsg struct {
 	lParam  uintptr
 	time    uint32
 	pt      point
+}
+
+type openFileNameW struct {
+	lStructSize       uint32
+	hwndOwner         uintptr
+	hInstance         uintptr
+	lpstrFilter       *uint16
+	lpstrCustomFilter *uint16
+	nMaxCustFilter    uint32
+	nFilterIndex      uint32
+	lpstrFile         *uint16
+	nMaxFile          uint32
+	lpstrFileTitle    *uint16
+	nMaxFileTitle     uint32
+	lpstrInitialDir   *uint16
+	lpstrTitle        *uint16
+	Flags             uint32
+	nFileOffset       uint16
+	nFileExtension    uint16
+	lpstrDefExt       *uint16
+	lCustData         uintptr
+	lpfnHook          uintptr
+	lpTemplateName    *uint16
+	pvReserved        uintptr
+	dwReserved        uint32
+	FlagsEx           uint32
+}
+
+func buildWinFilterUTF16(pairs ...string) []uint16 {
+	var out []uint16
+	for _, s := range pairs {
+		out = append(out, utf16.Encode([]rune(s))...)
+		out = append(out, 0)
+	}
+	out = append(out, 0)
+	return out
+}
+
+func showMessageBox(hwnd uintptr, title, text string, flags uintptr) uintptr {
+	titlePtr, _ := windows.UTF16PtrFromString(title)
+	textPtr, _ := windows.UTF16PtrFromString(text)
+	ret, _, _ := procMessageBoxW.Call(hwnd, uintptr(unsafe.Pointer(textPtr)), uintptr(unsafe.Pointer(titlePtr)), flags)
+	return ret
+}
+
+func showFileDialog(hwnd uintptr, save bool, title, initialPath string) (string, bool) {
+	buf := make([]uint16, 4096)
+	var initDirPtr *uint16
+	if initialPath != "" {
+		dir := filepath.Dir(initialPath)
+		if dir != "" && dir != "." {
+			initDirPtr, _ = windows.UTF16PtrFromString(dir)
+		}
+		if save {
+			base := filepath.Base(initialPath)
+			copy(buf, utf16.Encode([]rune(base)))
+		}
+	}
+
+	filter := buildWinFilterUTF16(
+		"SQLite-databaser (*.db)", "*.db",
+		"Alla filer (*.*)", "*.*",
+	)
+	titlePtr, _ := windows.UTF16PtrFromString(title)
+	defExtPtr, _ := windows.UTF16PtrFromString("db")
+
+	flags := uint32(ofnPathMustExist | ofnNoChangeDir)
+	proc := procGetOpenFileNameW
+	if save {
+		flags |= ofnOverwritePrompt
+		proc = procGetSaveFileNameW
+	} else {
+		flags |= ofnFileMustExist
+	}
+
+	ofn := openFileNameW{
+		lStructSize:     uint32(unsafe.Sizeof(openFileNameW{})),
+		hwndOwner:       hwnd,
+		lpstrFilter:     &filter[0],
+		nFilterIndex:    1,
+		lpstrFile:       &buf[0],
+		nMaxFile:        uint32(len(buf)),
+		lpstrInitialDir: initDirPtr,
+		lpstrTitle:      titlePtr,
+		Flags:           flags,
+		lpstrDefExt:     defExtPtr,
+	}
+
+	ret, _, _ := proc.Call(uintptr(unsafe.Pointer(&ofn)))
+	if ret == 0 {
+		return "", false
+	}
+	return windows.UTF16ToString(buf), true
+}
+
+func showStartupError(msg string) {
+	showMessageBox(0, "Kvittoburken", msg, mbOk|mbIconError)
+}
+
+func promptMissingDatabase(missingPath, defaultPath string) (missingDBAction, string, error) {
+	text := fmt.Sprintf(
+		"Databasfilen kunde inte hittas:\n%s\n\n"+
+			"• Ja: Välj en befintlig eller flyttad databasfil\n"+
+			"• Nej: Skapa en ny databas på standardplatsen (%s)\n"+
+			"• Avbryt: Avsluta Kvittoburken",
+		missingPath, defaultPath,
+	)
+
+	for {
+		resp := showMessageBox(0, "Kvittoburken – Databas saknas", text, mbYesNoCancel|mbIconWarning)
+		switch resp {
+		case idYes:
+			if chosen, ok := showFileDialog(0, false, "Välj befintlig databas", missingPath); ok {
+				return missingDBActionLocate, chosen, nil
+			}
+		case idNo:
+			return missingDBActionCreateDefault, "", nil
+		default:
+			return missingDBActionQuit, "", nil
+		}
+	}
 }
 
 var (
@@ -127,6 +270,18 @@ func runLauncherUI(ctx context.Context, cfg launcherConfig) error {
 		return err
 	}
 
+	currentDBPath := cfg.DBPath
+	var pathLabelHWND uintptr
+	var statusLabelHWND uintptr
+
+	setChildText := func(target uintptr, text string) {
+		if target == 0 {
+			return
+		}
+		ptr, _ := windows.UTF16PtrFromString(text)
+		_, _, _ = procSetWindowTextW.Call(target, uintptr(unsafe.Pointer(ptr)))
+	}
+
 	wndProc := syscall.NewCallback(func(hwnd, msg, wParam, lParam uintptr) uintptr {
 		switch msg {
 		case wmCommand:
@@ -140,6 +295,34 @@ func runLauncherUI(ctx context.Context, cfg launcherConfig) error {
 					winOpenMu.RUnlock()
 					if fn != nil {
 						go fn()
+					}
+					return 0
+				case cmdIDMove:
+					if cfg.MoveDatabase != nil {
+						if chosen, ok := showFileDialog(hwnd, true, "Flytta eller byt namn på databas", currentDBPath); ok {
+							newPath, moveErr := cfg.MoveDatabase(chosen)
+							if moveErr != nil {
+								showMessageBox(hwnd, cfg.AppName, moveErr.Error(), mbOk|mbIconError)
+							} else {
+								currentDBPath = newPath
+								setChildText(pathLabelHWND, newPath)
+								setChildText(statusLabelHWND, "Databasen flyttad. Ladda om fliken i webbläsaren vid behov.")
+							}
+						}
+					}
+					return 0
+				case cmdIDSwitch:
+					if cfg.OpenDatabase != nil {
+						if chosen, ok := showFileDialog(hwnd, false, "Öppna befintlig databas", currentDBPath); ok {
+							newPath, openErr := cfg.OpenDatabase(chosen)
+							if openErr != nil {
+								showMessageBox(hwnd, cfg.AppName, openErr.Error(), mbOk|mbIconError)
+							} else {
+								currentDBPath = newPath
+								setChildText(pathLabelHWND, newPath)
+								setChildText(statusLabelHWND, "Databasen bytt. Ladda om fliken i webbläsaren vid behov.")
+							}
+						}
 					}
 					return 0
 				case cmdIDQuit:
@@ -169,8 +352,8 @@ func runLauncherUI(ctx context.Context, cfg launcherConfig) error {
 	_, _, _ = procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 
 	const (
-		winWidth  = 460
-		winHeight = 195
+		winWidth  = 480
+		winHeight = 235
 	)
 	screenW, _, _ := procGetSystemMetrics.Call(uintptr(smCxScreen))
 	screenH, _, _ := procGetSystemMetrics.Call(uintptr(smCyScreen))
@@ -202,7 +385,7 @@ func runLauncherUI(ctx context.Context, cfg launcherConfig) error {
 		return createErr
 	}
 
-	createChild := func(ctrlClass, text string, ctrlStyle, x, y, w, h, id uintptr) {
+	createChild := func(ctrlClass, text string, ctrlStyle, x, y, w, h, id uintptr) uintptr {
 		clsPtr, _ := windows.UTF16PtrFromString(ctrlClass)
 		txtPtr, _ := windows.UTF16PtrFromString(text)
 		child, _, _ := procCreateWindowExW.Call(
@@ -219,12 +402,25 @@ func runLauncherUI(ctx context.Context, cfg launcherConfig) error {
 		if child != 0 && hFont != 0 {
 			_, _, _ = procSendMessageW.Call(child, wmSetFont, hFont, 1)
 		}
+		return child
 	}
 
-	createChild("STATIC", cfg.Heading, ssLeft, 20, 20, 405, 22, 0)
-	createChild("STATIC", cfg.DBPath, ssLeft|ssPathEllipsis, 20, 48, 405, 22, 0)
-	createChild("BUTTON", cfg.OpenLabel, bsDefPushButton|wsTabStop, 145, 102, 165, 32, cmdIDOpen)
-	createChild("BUTTON", cfg.QuitLabel, bsPushButton|wsTabStop, 320, 102, 105, 32, cmdIDQuit)
+	moveLabel := cfg.MoveLabel
+	if moveLabel == "" {
+		moveLabel = "Flytta…"
+	}
+	switchLabel := cfg.SwitchLabel
+	if switchLabel == "" {
+		switchLabel = "Öppna annan…"
+	}
+
+	createChild("STATIC", cfg.Heading, ssLeft, 20, 18, 425, 22, 0)
+	pathLabelHWND = createChild("STATIC", cfg.DBPath, ssLeft|ssPathEllipsis, 20, 44, 425, 22, 0)
+	createChild("BUTTON", moveLabel, bsPushButton|wsTabStop, 20, 74, 110, 28, cmdIDMove)
+	createChild("BUTTON", switchLabel, bsPushButton|wsTabStop, 140, 74, 130, 28, cmdIDSwitch)
+	statusLabelHWND = createChild("STATIC", "", ssLeft, 20, 110, 425, 20, 0)
+	createChild("BUTTON", cfg.OpenLabel, bsDefPushButton|wsTabStop, 165, 144, 165, 32, cmdIDOpen)
+	createChild("BUTTON", cfg.QuitLabel, bsPushButton|wsTabStop, 340, 144, 105, 32, cmdIDQuit)
 
 	_, _, _ = procShowWindow.Call(hwnd, uintptr(windows.SW_SHOWNORMAL))
 	_, _, _ = procUpdateWindow.Call(hwnd)

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"path"
@@ -21,6 +22,9 @@ func HandleFilesRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Ha
 
 	// Request upload pre-signed URL + register file metadata
 	mux.Handle("POST /api/v1/companies/{compid}/files/request-upload", middleware(http.HandlerFunc(handleRequestFileUpload)))
+
+	// Confirm uploaded binary exists and promote PENDING file to READY
+	mux.Handle("POST /api/v1/companies/{compid}/files/{fileid}/confirm", middleware(http.HandlerFunc(handleConfirmFileUpload)))
 
 	// Update reference (link/unlink file to transaction)
 	mux.Handle("PUT /api/v1/companies/{compid}/files/{fileid}/reference", middleware(http.HandlerFunc(handleUpdateFileReference)))
@@ -169,6 +173,7 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 		SizeBytes: req.SizeBytes,
 		Thumbnail: req.Thumbnail,
 		Reference: req.Reference,
+		Status:    files.FileStatus_FILE_STATUS_PENDING,
 	}
 
 	registered, err := filesClient.AddFile(ctx, meta, []byte(userid))
@@ -183,12 +188,14 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 
 	storageClient, err := createStorageClientHelper(w)
 	if err != nil {
+		_, _ = filesClient.RemoveFile(ctx, registered.FileId)
 		return
 	}
 
 	// 5-minute pre-signed upload URL
 	uploadUrl, err := storageClient.GetUploadLink(ctx, rawObjectName, 300, contentType)
 	if err != nil {
+		_, _ = filesClient.RemoveFile(ctx, registered.FileId)
 		slog.Error("Failed to generate upload link", "error", err, "object", rawObjectName)
 		http.Error(w, "Failed to generate upload link", http.StatusInternalServerError)
 		return
@@ -208,6 +215,40 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
 	w.WriteHeader(http.StatusOK)
 	w.Write(respData)
+}
+
+func handleConfirmFileUpload(w http.ResponseWriter, r *http.Request) {
+	permitted, compid, userid := hasCompanyWritePermission(w, r)
+	if !permitted {
+		return
+	}
+	ctx := r.Context()
+	fileId, err := getFileIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid file ID", http.StatusBadRequest)
+		return
+	}
+
+	filesClient := createFilesClientHelper(ctx, compid, w)
+	if filesClient == nil {
+		return
+	}
+
+	if _, err := filesClient.ConfirmFileUpload(ctx, fileId, []byte(userid)); err != nil {
+		if errors.Is(err, files.ErrFileNotFound) {
+			http.Error(w, common.FileNotFoundError, http.StatusNotFound)
+			return
+		}
+		if errors.Is(err, files.ErrFileDataMissing) {
+			http.Error(w, "Uploaded file data not found in storage", http.StatusConflict)
+			return
+		}
+		slog.Error("Failed to confirm file upload", "error", err, "fileId", fileId)
+		http.Error(w, "Failed to confirm file upload", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
 }
 
 func handleUpdateFileReference(w http.ResponseWriter, r *http.Request) {

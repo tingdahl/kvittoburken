@@ -22,7 +22,8 @@ import (
 )
 
 var (
-	ErrFileNotFound = errors.New("file not found")
+	ErrFileNotFound    = errors.New("file not found")
+	ErrFileDataMissing = errors.New("file data missing in storage")
 )
 
 var initOnce sync.Once
@@ -48,7 +49,10 @@ func init() {
 	Init()
 }
 
-const SchemaMinor int32 = 0
+const (
+	SchemaMinor                int32 = 1
+	DefaultPendingUploadMinAge       = 15 * time.Minute
+)
 
 func FilesCatalogObjectName(prefix string) string {
 	cleanPrefix := strings.Trim(prefix, "/")
@@ -167,12 +171,19 @@ func (f *FilesClient) RawObjectName(fileId int32) string {
 	return FileRawObjectName(f.prefix, fileId)
 }
 
-// GetFiles returns a copy of all file metadata in the catalog.
+// GetFiles returns all ready file metadata in the catalog (excluding pending uploads).
 func (f *FilesClient) GetFiles() []*FileMetadataProto {
-	return f.data.Files
+	var ready []*FileMetadataProto
+	for _, file := range f.data.Files {
+		if file.Status == FileStatus_FILE_STATUS_PENDING {
+			continue
+		}
+		ready = append(ready, file)
+	}
+	return ready
 }
 
-// GetFile finds a file by integer file_id.
+// GetFile finds a file by integer file_id (including pending uploads).
 func (f *FilesClient) GetFile(fileId int32) *FileMetadataProto {
 	for _, file := range f.data.Files {
 		if file.FileId == fileId {
@@ -182,15 +193,31 @@ func (f *FilesClient) GetFile(fileId int32) *FileMetadataProto {
 	return nil
 }
 
-// GetFilesByReference returns all files linked to a specific entity reference.
+// GetFilesByReference returns all ready files linked to a specific entity reference.
 func (f *FilesClient) GetFilesByReference(refType ReferenceType, refId int32) []*FileMetadataProto {
 	var matched []*FileMetadataProto
 	for _, file := range f.data.Files {
+		if file.Status == FileStatus_FILE_STATUS_PENDING {
+			continue
+		}
 		if file.Reference != nil && file.Reference.Type == refType && file.Reference.Id == refId {
 			matched = append(matched, file)
 		}
 	}
 	return matched
+}
+
+func (f *FilesClient) logFileUploadAudit(ctx context.Context, meta *FileMetadataProto) {
+	_ = audit.Log(ctx, f.auditTarget(), audit.AuditEntry{
+		Module:       audit.ModuleFiles,
+		Action:       "FILE_UPLOAD",
+		HumanSummary: i18n.T(i18n.MsgAuditFileUpload, meta.Name, meta.FileId, meta.SizeBytes),
+		TechnicalDetails: map[string]string{
+			"file_id":    strconv.Itoa(int(meta.FileId)),
+			"file_name":  meta.Name,
+			"size_bytes": strconv.FormatInt(meta.SizeBytes, 10),
+		},
+	})
 }
 
 // AddFile adds a new file metadata record to the company catalog with sequential ID allocation.
@@ -212,7 +239,7 @@ func (f *FilesClient) AddFile(ctx context.Context, file *FileMetadataProto, user
 			}
 		}
 
-		// Allocate sequential file_id starting from 1 if not pre-set
+		// Allocate sequential file_id starting from 1 across all entries (including PENDING)
 		var maxId int32 = 0
 		for _, item := range doc.Files {
 			if item.FileId > maxId {
@@ -229,18 +256,54 @@ func (f *FilesClient) AddFile(ctx context.Context, file *FileMetadataProto, user
 		return nil, err
 	}
 
-	_ = audit.Log(ctx, f.auditTarget(), audit.AuditEntry{
-		Module:       audit.ModuleFiles,
-		Action:       "FILE_UPLOAD",
-		HumanSummary: i18n.T(i18n.MsgAuditFileUpload, createdFile.Name, createdFile.FileId, createdFile.SizeBytes),
-		TechnicalDetails: map[string]string{
-			"file_id":    strconv.Itoa(int(createdFile.FileId)),
-			"file_name":  createdFile.Name,
-			"size_bytes": strconv.FormatInt(createdFile.SizeBytes, 10),
-		},
-	})
+	if createdFile.Status != FileStatus_FILE_STATUS_PENDING {
+		f.logFileUploadAudit(ctx, createdFile)
+	}
 
 	return createdFile, nil
+}
+
+// ConfirmFileUpload verifies the uploaded object exists in storage and transitions a PENDING file to READY.
+func (f *FilesClient) ConfirmFileUpload(ctx context.Context, fileId int32, userId []byte) (*FileMetadataProto, error) {
+	rev, err := f.Storage.GetCurrentRevision(ctx, f.RawObjectName(fileId))
+	if err != nil {
+		return nil, err
+	}
+	if rev == "" {
+		return nil, ErrFileDataMissing
+	}
+
+	var (
+		confirmed    *FileMetadataProto
+		transitioned bool
+	)
+	err = f.Update(ctx, func(msg proto.Message) error {
+		doc := msg.(*FilesCatalogProto)
+		now := time.Now().UnixMilli()
+
+		for _, file := range doc.Files {
+			if file.FileId == fileId {
+				if file.Status == FileStatus_FILE_STATUS_PENDING {
+					file.Status = FileStatus_FILE_STATUS_READY
+					file.UpdatedAtUnixMs = now
+					file.ModifiedBy = userId
+					transitioned = true
+				}
+				confirmed = file
+				return nil
+			}
+		}
+		return ErrFileNotFound
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if transitioned && confirmed != nil {
+		f.logFileUploadAudit(ctx, confirmed)
+	}
+
+	return confirmed, nil
 }
 
 // SetReference updates the target entity reference for a file.
@@ -305,14 +368,16 @@ func (f *FilesClient) RemoveFile(ctx context.Context, fileId int32) (*FileMetada
 		return nil, err
 	}
 
-	_ = audit.Log(ctx, f.auditTarget(), audit.AuditEntry{
-		Module:       audit.ModuleFiles,
-		Action:       "FILE_DELETE",
-		HumanSummary: i18n.T(i18n.MsgAuditFileDelete, fileId, removed.Name),
-		TechnicalDetails: map[string]string{
-			"file_id": strconv.Itoa(int(fileId)),
-		},
-	})
+	if removed.Status != FileStatus_FILE_STATUS_PENDING {
+		_ = audit.Log(ctx, f.auditTarget(), audit.AuditEntry{
+			Module:       audit.ModuleFiles,
+			Action:       "FILE_DELETE",
+			HumanSummary: i18n.T(i18n.MsgAuditFileDelete, fileId, removed.Name),
+			TechnicalDetails: map[string]string{
+				"file_id": strconv.Itoa(int(fileId)),
+			},
+		})
+	}
 
 	return removed, nil
 }
@@ -399,12 +464,29 @@ func (f *FilesClient) RunMaintenance(ctx context.Context, minAge time.Duration) 
 		}
 	}
 
-	var deadCatalogEntries []int32
+	var (
+		deadCatalogEntries []int32
+		stalePendingIDs    []int32
+	)
+	pendingMinAge := DefaultPendingUploadMinAge
+	if minAge < pendingMinAge {
+		pendingMinAge = minAge
+	}
+	pendingMinAgeMs := pendingMinAge.Milliseconds()
+
 	for _, file := range f.data.Files {
-		if !storageKeySet[file.FileId] {
-			if now.UnixMilli()-file.CreatedAtUnixMs > minAgeMs {
+		ageMs := now.UnixMilli() - file.CreatedAtUnixMs
+		if file.Status == FileStatus_FILE_STATUS_PENDING {
+			if ageMs > pendingMinAgeMs {
 				deadCatalogEntries = append(deadCatalogEntries, file.FileId)
+				if storageKeySet[file.FileId] {
+					stalePendingIDs = append(stalePendingIDs, file.FileId)
+				}
 			}
+			continue
+		}
+		if !storageKeySet[file.FileId] && ageMs > minAgeMs {
+			deadCatalogEntries = append(deadCatalogEntries, file.FileId)
 		}
 	}
 
@@ -426,7 +508,10 @@ func (f *FilesClient) RunMaintenance(ctx context.Context, minAge time.Duration) 
 		})
 		if err == nil {
 			deletedCount += len(deadCatalogEntries)
-			slog.Info("Maintenance: pruned dead catalog entries (>48h old)", "count", len(deadCatalogEntries), "prefix", f.prefix)
+			slog.Info("Maintenance: pruned dead catalog entries", "count", len(deadCatalogEntries), "prefix", f.prefix)
+			for _, pendingID := range stalePendingIDs {
+				_ = f.Storage.DeleteObject(ctx, FileRawObjectName(f.prefix, pendingID))
+			}
 		}
 	}
 

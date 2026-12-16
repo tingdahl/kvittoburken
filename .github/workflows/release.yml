@@ -74,7 +74,7 @@ jobs:
           make build-assets
 
       - name: Upload built frontend assets
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: client-public
           path: client/public
@@ -82,7 +82,7 @@ jobs:
           retention-days: 1
 
       - name: Upload generated Go protobufs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: server-protos
           path: server/**/*.pb.go
@@ -98,11 +98,11 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_container }}
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -110,7 +110,7 @@ jobs:
 
       - name: Extract Docker metadata (rolling latest/edge)
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
@@ -118,7 +118,7 @@ jobs:
             type=raw,value=latest
 
       - name: Build and push multi-arch container image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -144,13 +144,13 @@ jobs:
           cache-dependency-path: desktop/go.sum
 
       - name: Download frontend assets into desktop/embedded_assets
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: client-public
           path: desktop/embedded_assets
 
       - name: Download generated Go protobufs into server/
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: server-protos
           path: server
@@ -163,7 +163,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           go -C desktop build `
-            -tags="wails,desktop,production,embed_assets" `
+            -tags="embed_assets" `
             -ldflags="-H=windowsgui -w -s" `
             -o ../dist/Kvittoburken-windows-amd64.exe .
 
@@ -174,7 +174,7 @@ jobs:
           Write-Host "Authenticode signing hook ready for future certificate configuration."
 
       - name: Upload Windows executable artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kvittoburken-windows
           path: dist/Kvittoburken-windows-amd64.exe
@@ -199,13 +199,13 @@ jobs:
           cache-dependency-path: desktop/go.sum
 
       - name: Download frontend assets into desktop/embedded_assets
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: client-public
           path: desktop/embedded_assets
 
       - name: Download generated Go protobufs into server/
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: server-protos
           path: server
@@ -214,14 +214,14 @@ jobs:
         run: bash desktop/packaging/macos/build_dmg.sh
 
       - name: Upload macOS DMG artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kvittoburken-macos
           path: dist/Kvittoburken-macos.dmg
           retention-days: 7
 
       - name: Update rolling latest-dev pre-release with macOS DMG
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: latest-dev
           name: Latest Development Build
@@ -230,7 +230,7 @@ jobs:
           files: dist/Kvittoburken-macos.dmg
 
       - name: Delete superseded macOS artifacts
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -273,13 +273,13 @@ jobs:
         run: go run scripts/sync_metadata.go
 
       - name: Download frontend assets into desktop/embedded_assets
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: client-public
           path: desktop/embedded_assets
 
       - name: Download generated Go protobufs into server/
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: server-protos
           path: server
@@ -294,7 +294,7 @@ jobs:
           cp "${{ steps.snapcraft.outputs.snap }}" dist/kvittoburken-linux-amd64.snap
 
       - name: Upload Snap artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kvittoburken-snap
           path: dist/kvittoburken-linux-amd64.snap
@@ -319,19 +319,19 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Download latest Windows executable
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: kvittoburken-windows
           path: release-assets
 
       - name: Download latest Linux Snap
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: kvittoburken-snap
           path: release-assets
 
       - name: Update rolling latest-dev pre-release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: latest-dev
           name: Latest Development Build
@@ -340,7 +340,7 @@ jobs:
           files: release-assets/*
 
       - name: Delete previous build artifacts (keep latest only)
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const { owner, repo } = context.repo;

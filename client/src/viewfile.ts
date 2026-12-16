@@ -2,7 +2,19 @@ import { AuthManager } from "./core/auth.js";
 import { I18n } from "./core/i18n.js";
 import { fetchSignedUrlData, escapeHtml } from "./core/utils.js";
 import { files } from "./proto/compiled_proto.js";
-import { getAuthBearerString, getCompanyApiPath, HEADER_AUTHORIZATION, HTTP_EVENT_CLICK } from "./core/common.js";
+import { getCompanyApiPath, HTTP_EVENT_CLICK } from "./core/common.js";
+
+function inferMimeTypeFromFileName(fileName: string): string {
+    const lower = fileName.toLowerCase();
+    if (lower.endsWith('.pdf')) return 'application/pdf';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.gif')) return 'image/gif';
+    if (lower.endsWith('.bmp')) return 'image/bmp';
+    if (lower.endsWith('.svg')) return 'image/svg+xml';
+    return '';
+}
 
 async function initViewer() {
     const loaderEl = document.getElementById('viewfile-loader');
@@ -42,13 +54,12 @@ async function initViewer() {
         });
         await authManager.init();
 
-        const token = await authManager.getIdToken();
-        if (!token) {
+        if (!(await authManager.establishSession())) {
             showError("Inloggning krävs", "Du måste vara inloggad för att kunna visa denna fil. Vänligen logga in i Kvittoburken först.");
             return;
         }
 
-        const authHeaders = { [HEADER_AUTHORIZATION]: getAuthBearerString(token) };
+        const authHeaders = await authManager.getAuthHeaders();
 
         // 3. Fetch file name and metadata from catalog
         let fileName = 'Dokument';
@@ -97,10 +108,21 @@ async function initViewer() {
         try {
             const fileRes = await fetch(signedUrl);
             if (!fileRes.ok) {
-                showError("Kunde inte hämta fildata", "Lagringsservern nekade åtkomst till fildatan.");
+                if (fileRes.status === 404) {
+                    showError(
+                        "Filen saknas i lagringen",
+                        "Fildatan hittades inte (uppladdningen kan ha avbrutits). Ta bort filen från inkorgen och ladda upp den igen."
+                    );
+                } else {
+                    showError("Kunde inte hämta fildata", "Lagringsservern nekade åtkomst till fildatan.");
+                }
                 return;
             }
-            const fileBlob = await fileRes.blob();
+            const rawBlob = await fileRes.blob();
+            const inferredMime = inferMimeTypeFromFileName(fileName);
+            const fileBlob = (!rawBlob.type || rawBlob.type === 'application/octet-stream') && inferredMime
+                ? new Blob([rawBlob], { type: inferredMime })
+                : rawBlob;
             blobUrl = URL.createObjectURL(fileBlob);
         } catch (e: any) {
             console.error("Failed to fetch file blob:", e);

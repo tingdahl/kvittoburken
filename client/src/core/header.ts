@@ -3,7 +3,6 @@ import { PanelHandler, PageManager } from "@tingdahl/tsutils/ui";
 import { AuthManager, roleToString, Role } from "./auth.js";
 import { HTTP_EVENT_CLICK } from "./common.js";
 import { setupThemeToggle } from "./theme_manager.js";
-import { getCapabilities } from "./capabilities.js";
 
 export class HeaderHandler extends PanelHandler {
     private readonly companyNameKey = 'company-name';
@@ -54,37 +53,12 @@ export class HeaderHandler extends PanelHandler {
         const userEl = document.getElementById(this.userKey);
 
         const user = await this.authManager.getUser();
-        const caps = getCapabilities();
-
-        if (!caps.auth_required) {
-            if (userEl?.parentElement) {
-                userEl.parentElement.style.display = 'none';
-            }
-            if (roleEl?.parentElement) {
-                roleEl.parentElement.style.display = 'none';
-            }
-
-            const company = this.companyManager.getCompanyDetails();
-            const companyId = this.companyManager.getCompanyId();
-            if (company && companyId) {
-                companyNameEl!.innerText = company.name || '';
-                companySettingsEl!.style.display = 'inline';
-            } else {
-                companyNameEl!.innerText = '';
-                companySettingsEl!.style.display = 'none';
-            }
-            return;
-        }
-
-        if (userEl?.parentElement) {
-            userEl.parentElement.style.display = '';
-        }
-        if (roleEl?.parentElement) {
-            roleEl.parentElement.style.display = '';
-        }
 
         if (user) {
-            userEl!.style.display = 'block';
+            if (userEl?.parentElement) {
+                userEl.parentElement.style.display = '';
+            }
+            userEl!.style.display = '';
             userEl!.innerText = user.name || user.email || '';
 
             const company = this.companyManager.getCompanyDetails();
@@ -95,18 +69,36 @@ export class HeaderHandler extends PanelHandler {
                 companySettingsEl!.style.display = 'inline';
                 const role = this.authManager.getRole(companyId);
                 if (role !== null && role !== undefined) {
-                    roleEl!.style.display = 'block';
+                    if (roleEl?.parentElement) {
+                        roleEl.parentElement.style.display = '';
+                    }
+                    roleEl!.style.display = '';
                     roleEl!.innerText = roleToString(role);
                 } else {
-                    roleEl!.style.display = 'none';
+                    if (roleEl?.parentElement) {
+                        roleEl.parentElement.style.display = 'none';
+                    }
+                    roleEl!.innerText = '';
                 }
             } else {
                 companyNameEl!.innerText = '';
                 companySettingsEl!.style.display = 'none';
-                roleEl!.style.display = 'none';
+                if (roleEl?.parentElement) {
+                    roleEl.parentElement.style.display = 'none';
+                }
+                roleEl!.innerText = '';
             }
         } else {
-            userEl!.style.display = 'none';
+            if (userEl?.parentElement) {
+                userEl.parentElement.style.display = 'none';
+            }
+            userEl!.innerText = '';
+            if (roleEl?.parentElement) {
+                roleEl.parentElement.style.display = 'none';
+            }
+            roleEl!.innerText = '';
+            companyNameEl!.innerText = '';
+            companySettingsEl!.style.display = 'none';
         }
     }
 }

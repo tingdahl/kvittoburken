@@ -1,8 +1,7 @@
-//go:build !wails
-
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log"
@@ -10,29 +9,31 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
-	goruntime "runtime"
 	"syscall"
 	"time"
 
 	"bokforing/app"
+	"bokforing/companies"
 )
 
-func openBrowserURL(url string) {
-	switch goruntime.GOOS {
-	case "linux":
-		_ = exec.Command("xdg-open", url).Start()
-	case "darwin":
-		_ = exec.Command("open", url).Start()
-	case "windows":
-		_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+const preferredLocalAddr = "127.0.0.1:18432"
+
+func listenLocalLoopback() (net.Listener, error) {
+	return listenLocalLoopbackWithPreferred(preferredLocalAddr)
+}
+
+func listenLocalLoopbackWithPreferred(preferred string) (net.Listener, error) {
+	if ln, err := net.Listen("tcp", preferred); err == nil {
+		return ln, nil
 	}
+	return net.Listen("tcp", "127.0.0.1:0")
 }
 
 func main() {
 	fileFlag := flag.String("file", "", "Optional override path to SQLite database file")
 	noBrowser := flag.Bool("no-browser", false, "Do not automatically open the system browser")
+	noUI := flag.Bool("no-ui", false, "Run without the desktop launcher window")
 	flag.Parse()
 
 	dbPath, cleanup, err := initDesktopStorage(*fileFlag)
@@ -42,7 +43,7 @@ func main() {
 	defer cleanup()
 	slog.Info("Using local SQLite database", "path", dbPath)
 
-	handler, err := app.BuildHandler(app.Options{
+	innerHandler, err := app.BuildHandler(app.Options{
 		Mode:     app.ModeDesktopLocal,
 		StaticFS: getStaticFS(),
 	})
@@ -50,17 +51,21 @@ func main() {
 		log.Fatalf("Failed to build local application handler: %v", err)
 	}
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	launchToken, err := generateLaunchToken()
+	if err != nil {
+		log.Fatalf("Failed to generate launch session token: %v", err)
+	}
+
+	ln, err := listenLocalLoopback()
 	if err != nil {
 		log.Fatalf("Failed to listen on loopback: %v", err)
 	}
 
-	url := fmt.Sprintf("http://%s/", ln.Addr().String())
-	slog.Info("Kvittoburken desktop dev runtime listening", "url", url)
+	origin := fmt.Sprintf("http://%s", ln.Addr().String())
+	launchURL := fmt.Sprintf("%s%s?token=%s", origin, localAuthPath, launchToken)
+	handler := wrapLocalSessionGate(launchToken, origin, innerHandler)
 
-	if !*noBrowser {
-		openBrowserURL(url)
-	}
+	slog.Info("Kvittoburken desktop server listening", "origin", origin)
 
 	srv := &http.Server{
 		Handler:           handler,
@@ -70,14 +75,48 @@ func main() {
 		IdleTimeout:       120 * time.Second,
 	}
 
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	serveErrCh := make(chan error, 1)
 	go func() {
-		<-sigCh
-		_ = srv.Close()
+		err := srv.Serve(ln)
+		if err != nil && err != http.ErrServerClosed {
+			serveErrCh <- err
+		}
+		close(serveErrCh)
 	}()
 
-	if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
-		log.Fatalf("Server failed: %v", err)
+	stopMaintenance := startDesktopMaintenance(ctx, desktopMaintenanceInterval, companies.RunMaintenance)
+	defer stopMaintenance()
+
+	if !*noBrowser {
+		openBrowserURL(launchURL)
 	}
+
+	go func() {
+		if err, ok := <-serveErrCh; ok && err != nil {
+			slog.Error("HTTP server failed", "error", err)
+			stop()
+		}
+	}()
+
+	if *noUI {
+		_ = waitForSignal(ctx)
+	} else if err := runLauncherUI(ctx, launcherConfig{
+		AppName:   "Kvittoburken",
+		Heading:   "Kvittoburken körs lokalt",
+		DBPath:    dbPath,
+		OpenLabel: "Öppna i webbläsaren",
+		QuitLabel: "Avsluta",
+		OpenBrowser: func() {
+			openBrowserURL(launchURL)
+		},
+	}); err != nil {
+		slog.Warn("Launcher UI exited with error", "error", err)
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shutdownCtx)
 }

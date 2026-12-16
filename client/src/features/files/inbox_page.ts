@@ -148,14 +148,14 @@ export class InboxPage extends PanelHandler {
 
         if (!dropzone || !fileInput) return;
 
-        const handleFiles = async (filesList: FileList | null) => {
-            if (!filesList || filesList.length === 0) return;
+        const handleFiles = async (filesList: FileList | File[] | null) => {
+            const filesToUpload = filesList ? Array.from(filesList) : [];
+            if (filesToUpload.length === 0) return;
 
             const textEl = dropzone.querySelector('.inbox-dropzone-text strong');
             if (textEl) textEl.textContent = `⏳ ${I18n.t('UPLOAD_IN_PROGRESS')}`;
 
-            for (let i = 0; i < filesList.length; i++) {
-                const file = filesList[i];
+            for (const file of filesToUpload) {
                 try {
                     await this.filesManager.uploadFile(file, {
                         type: files.ReferenceType.UNASSIGNED,
@@ -167,7 +167,7 @@ export class InboxPage extends PanelHandler {
                 }
             }
 
-            await this.loadGallery();
+            await this.loadGallery(true);
             if (textEl) textEl.textContent = I18n.t('UPLOAD_TO_INBOX');
         };
 
@@ -176,8 +176,9 @@ export class InboxPage extends PanelHandler {
         });
 
         fileInput.addEventListener('change', () => {
-            handleFiles(fileInput.files);
+            const selected = fileInput.files ? Array.from(fileInput.files) : [];
             fileInput.value = '';
+            handleFiles(selected);
         });
 
         dropzone.addEventListener('dragover', (e) => {
@@ -400,12 +401,12 @@ export class InboxPage extends PanelHandler {
         }
     }
 
-    private async loadGallery(): Promise<void> {
+    private async loadGallery(forceRefresh: boolean = false): Promise<void> {
         const container = this.panelElement?.querySelector('#inbox-gallery-container');
         if (!container) return;
 
         try {
-            const filesList = await this.filesManager.getUnassignedFiles();
+            const filesList = await this.filesManager.getUnassignedFiles(forceRefresh);
 
             if (!filesList || filesList.length === 0) {
                 container.innerHTML = `

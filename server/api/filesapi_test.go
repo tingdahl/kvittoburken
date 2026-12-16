@@ -67,6 +67,59 @@ func TestFilesAPI_RequestUploadAndDownload(t *testing.T) {
 
 	fileIdStr := fmt.Sprintf("%d", resp.FileId)
 
+	// 1b. Confirm before bytes are uploaded returns 409 Conflict, and file stays hidden from GetFiles
+	fc, err := files.CreateFilesClient(context.Background(), compIDStr)
+	if err != nil {
+		t.Fatalf("CreateFilesClient failed: %v", err)
+	}
+	if len(fc.GetFiles()) != 0 {
+		t.Fatalf("Expected pending file to be excluded from GetFiles, got %d files", len(fc.GetFiles()))
+	}
+
+	reqConfirmMissing := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/files/"+fileIdStr+"/confirm", nil)
+	reqConfirmMissing.SetPathValue("compid", compIDStr)
+	reqConfirmMissing.SetPathValue("fileid", fileIdStr)
+	reqConfirmMissing = reqConfirmMissing.WithContext(users.WithUser(context.Background(), u))
+	wConfirmMissing := httptest.NewRecorder()
+	mux.ServeHTTP(wConfirmMissing, reqConfirmMissing)
+	if wConfirmMissing.Code != http.StatusConflict {
+		t.Fatalf("Expected 409 Conflict on confirm without bytes, got %d: %s", wConfirmMissing.Code, wConfirmMissing.Body.String())
+	}
+
+	// Write raw bytes to storage and confirm -> 200 OK & file visible via GetFiles
+	if _, err := mockStore.WriteRawObject(context.Background(), files.CompanyFileRawObjectName(compIDStr, resp.FileId), []byte("receipt-bytes")); err != nil {
+		t.Fatalf("WriteRawObject failed: %v", err)
+	}
+	reqConfirm := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/files/"+fileIdStr+"/confirm", nil)
+	reqConfirm.SetPathValue("compid", compIDStr)
+	reqConfirm.SetPathValue("fileid", fileIdStr)
+	reqConfirm = reqConfirm.WithContext(users.WithUser(context.Background(), u))
+	wConfirm := httptest.NewRecorder()
+	mux.ServeHTTP(wConfirm, reqConfirm)
+	if wConfirm.Code != http.StatusOK {
+		t.Fatalf("Expected 200 OK on confirm after upload, got %d: %s", wConfirm.Code, wConfirm.Body.String())
+	}
+
+	fcAfter, err := files.CreateFilesClient(context.Background(), compIDStr)
+	if err != nil {
+		t.Fatalf("CreateFilesClient failed: %v", err)
+	}
+	if len(fcAfter.GetFiles()) != 1 || fcAfter.GetFiles()[0].FileId != resp.FileId {
+		t.Fatalf("Expected confirmed file %d in GetFiles, got %+v", resp.FileId, fcAfter.GetFiles())
+	}
+
+	// Confirm unknown file ID returns 404 Not Found
+	_, _ = mockStore.WriteRawObject(context.Background(), files.CompanyFileRawObjectName(compIDStr, 9999), []byte("orphan"))
+	reqConfirmUnknown := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/files/9999/confirm", nil)
+	reqConfirmUnknown.SetPathValue("compid", compIDStr)
+	reqConfirmUnknown.SetPathValue("fileid", "9999")
+	reqConfirmUnknown = reqConfirmUnknown.WithContext(users.WithUser(context.Background(), u))
+	wConfirmUnknown := httptest.NewRecorder()
+	mux.ServeHTTP(wConfirmUnknown, reqConfirmUnknown)
+	if wConfirmUnknown.Code != http.StatusNotFound {
+		t.Fatalf("Expected 404 Not Found on confirming unknown file ID, got %d", wConfirmUnknown.Code)
+	}
+
 	// 2. Update reference using protobuf
 	refPayload := &files.UpdateFileReferenceRequestProto{
 		Type: files.ReferenceType_TRANSACTION,

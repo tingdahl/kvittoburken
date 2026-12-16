@@ -24,7 +24,7 @@ import {
     API_USERS_ME_PATH,
 } from "./common.js";
 import { CacheSync, CACHE_DOMAIN_USERS, CACHE_DOMAIN_ALL } from "./cache_sync.js";
-import { getCapabilities } from "./capabilities.js";
+import { getCapabilities, loadCapabilities } from "./capabilities.js";
 
 export {
     GOOGLE_SVG_ICON,
@@ -109,11 +109,23 @@ export class AuthManager extends BaseAuthManager<users.IUserProtoRow> {
         }
     }
 
+    public override async init(): Promise<void> {
+        const caps = await loadCapabilities();
+        if (caps.auth_required) {
+            await super.init();
+        }
+    }
+
     public async getIdToken(): Promise<string | null> {
         if (!getCapabilities().auth_required) {
             return null;
         }
         return this.getAuthToken();
+    }
+
+    public async getAuthHeaders(): Promise<Record<string, string>> {
+        const token = await this.getIdToken();
+        return token ? { [HEADER_AUTHORIZATION]: getAuthBearerString(token) } : {};
     }
 
     public override getUser(): users.IUserProtoRow | null {

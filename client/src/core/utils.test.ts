@@ -58,6 +58,25 @@ describe("utils - uploadToSignedUrl & fetchSignedUrlData with checksums", () => 
         expect(sentHeaders["x-amz-checksum-sha256"].length).toBeGreaterThan(10);
     });
 
+    it("materializes Blob/File bodies to ArrayBuffer before calling fetch", async () => {
+        let sentBody: unknown;
+        let sentHeaders: Record<string, string> = {};
+
+        global.fetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+            sentBody = init?.body;
+            sentHeaders = init?.headers as Record<string, string>;
+            return new Response(null, { status: 200, statusText: "OK" });
+        });
+
+        const pdfBlob = new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46])], { type: "application/pdf" });
+        await uploadToSignedUrl("/_storage/companies/1/files/1", pdfBlob, pdfBlob.type);
+
+        expect(sentBody instanceof ArrayBuffer).toBe(true);
+        expect((sentBody as ArrayBuffer).byteLength).toBe(4);
+        expect(sentHeaders["Content-Type"]).toBe("application/pdf");
+        expect(sentHeaders["x-amz-checksum-sha256"]).toBeDefined();
+    });
+
     it("validates SHA-256 checksum on fetchSignedUrlData if header is provided", async () => {
         const payload = new TextEncoder().encode("Secure receipt content");
         const hashBuffer = await crypto.subtle.digest("SHA-256", payload);

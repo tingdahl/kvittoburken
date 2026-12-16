@@ -2,12 +2,14 @@ package files
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/tingdahl/goutils/storage"
+	"google.golang.org/protobuf/proto"
 )
 
 type mockFilesStorage struct {
@@ -186,6 +188,133 @@ func TestFilesMaintenance(t *testing.T) {
 	// Verify old orphan was deleted from storage
 	if _, _, err := mockStore.ReadObject(ctx, "companies/comp-maint-test/files/9999"); err == nil {
 		t.Errorf("Old orphan raw file (>48h) still exists in storage")
+	}
+
+	// 4. Pending uploads: recent (<15m) preserved; stale (>15m) without and with bytes pruned
+	recentPending, err := client.AddFile(ctx, &FileMetadataProto{
+		Name:      "recent-pending.pdf",
+		SizeBytes: 120,
+		Status:    FileStatus_FILE_STATUS_PENDING,
+	}, userId)
+	if err != nil {
+		t.Fatalf("AddFile recentPending failed: %v", err)
+	}
+	stalePendingNoBytes, err := client.AddFile(ctx, &FileMetadataProto{
+		Name:      "stale-pending-nobytes.pdf",
+		SizeBytes: 120,
+		Status:    FileStatus_FILE_STATUS_PENDING,
+	}, userId)
+	if err != nil {
+		t.Fatalf("AddFile stalePendingNoBytes failed: %v", err)
+	}
+	stalePendingWithBytes, err := client.AddFile(ctx, &FileMetadataProto{
+		Name:      "stale-pending-withbytes.pdf",
+		SizeBytes: 120,
+		Status:    FileStatus_FILE_STATUS_PENDING,
+	}, userId)
+	if err != nil {
+		t.Fatalf("AddFile stalePendingWithBytes failed: %v", err)
+	}
+	_, _ = mockStore.WriteObject(ctx, fmt.Sprintf("companies/comp-maint-test/files/%d", stalePendingWithBytes.FileId), []byte("unconfirmed-bytes"))
+
+	staleCreatedMs := time.Now().Add(-30 * time.Minute).UnixMilli()
+	if err := client.Update(ctx, func(msg proto.Message) error {
+		doc := msg.(*FilesCatalogProto)
+		for _, item := range doc.Files {
+			if item.FileId == stalePendingNoBytes.FileId || item.FileId == stalePendingWithBytes.FileId {
+				item.CreatedAtUnixMs = staleCreatedMs
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("failed to age pending entries: %v", err)
+	}
+
+	deletedPending, err := client.RunMaintenance(ctx, 0)
+	if err != nil {
+		t.Fatalf("RunMaintenance (pending) failed: %v", err)
+	}
+	if deletedPending != 2 {
+		t.Fatalf("expected 2 stale pending entries pruned, got %d", deletedPending)
+	}
+	if client.GetFile(recentPending.FileId) == nil {
+		t.Errorf("recent pending upload (<15m) was pruned unexpectedly")
+	}
+	if client.GetFile(stalePendingNoBytes.FileId) != nil {
+		t.Errorf("stale pending upload without bytes still present in catalog")
+	}
+	if client.GetFile(stalePendingWithBytes.FileId) != nil {
+		t.Errorf("stale pending upload with bytes still present in catalog")
+	}
+	if _, _, err := mockStore.ReadObject(ctx, fmt.Sprintf("companies/comp-maint-test/files/%d", stalePendingWithBytes.FileId)); err == nil {
+		t.Errorf("stale pending raw storage object still exists after maintenance")
+	}
+}
+
+func TestFilesPendingAndConfirmFlow(t *testing.T) {
+	mockStore := newMockFilesStorage()
+	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
+		return mockStore, nil
+	})
+
+	ctx := context.Background()
+	client, err := CreateFilesClient(ctx, "comp-confirm-test")
+	if err != nil {
+		t.Fatalf("CreateFilesClient failed: %v", err)
+	}
+
+	userId := []byte("user-1")
+	added, err := client.AddFile(ctx, &FileMetadataProto{
+		Name:      "pending.pdf",
+		SizeBytes: 512,
+		Status:    FileStatus_FILE_STATUS_PENDING,
+		Reference: &FileReferenceProto{Type: ReferenceType_UNASSIGNED, Id: 0},
+	}, userId)
+	if err != nil {
+		t.Fatalf("AddFile failed: %v", err)
+	}
+
+	// Pending entries must stay hidden from listing APIs while GetFile finds them
+	if len(client.GetFiles()) != 0 {
+		t.Fatalf("expected 0 ready files while pending, got %d", len(client.GetFiles()))
+	}
+	if len(client.GetFilesByReference(ReferenceType_UNASSIGNED, 0)) != 0 {
+		t.Fatalf("expected 0 unassigned ready files while pending")
+	}
+	if client.GetFile(added.FileId) == nil {
+		t.Fatalf("expected GetFile(%d) to locate pending entry", added.FileId)
+	}
+
+	// Confirm before bytes exist returns ErrFileDataMissing
+	if _, err := client.ConfirmFileUpload(ctx, added.FileId, userId); !errors.Is(err, ErrFileDataMissing) {
+		t.Fatalf("ConfirmFileUpload without bytes = %v, want ErrFileDataMissing", err)
+	}
+
+	// Write raw bytes and confirm -> transitions to READY
+	if err := client.WriteFileContent(ctx, added.FileId, []byte("%PDF-1.4\n")); err != nil {
+		t.Fatalf("WriteFileContent failed: %v", err)
+	}
+	confirmed, err := client.ConfirmFileUpload(ctx, added.FileId, userId)
+	if err != nil {
+		t.Fatalf("ConfirmFileUpload failed: %v", err)
+	}
+	if confirmed.Status != FileStatus_FILE_STATUS_READY {
+		t.Fatalf("confirmed Status = %v, want READY", confirmed.Status)
+	}
+	if len(client.GetFiles()) != 1 || len(client.GetFilesByReference(ReferenceType_UNASSIGNED, 0)) != 1 {
+		t.Fatalf("expected confirmed file to be visible in GetFiles and GetFilesByReference")
+	}
+
+	// Repeat confirm is idempotent
+	confirmedAgain, err := client.ConfirmFileUpload(ctx, added.FileId, userId)
+	if err != nil || confirmedAgain.Status != FileStatus_FILE_STATUS_READY {
+		t.Fatalf("idempotent ConfirmFileUpload failed: (%v, %v)", confirmedAgain, err)
+	}
+
+	// Unknown file ID returns ErrFileNotFound (if object exists or after check)
+	_, _ = mockStore.WriteObject(ctx, "companies/comp-confirm-test/files/999", []byte("orphan"))
+	if _, err := client.ConfirmFileUpload(ctx, 999, userId); !errors.Is(err, ErrFileNotFound) {
+		t.Fatalf("ConfirmFileUpload unknown ID = %v, want ErrFileNotFound", err)
 	}
 }
 

@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
+	osuser "os/user"
+	"strings"
 
 	"github.com/tingdahl/goutils/auth"
 	"github.com/tingdahl/goutils/telemetry"
@@ -110,14 +113,42 @@ func SessionAuthMiddleware(auditLogger *slog.Logger, sessionTokenManager *auth.S
 	return auth.SessionAuthMiddleware(sessionTokenManager, GetResolver(), auditLogger)
 }
 
+func formatOSUserDisplayName(displayName, username string) string {
+	// Linux /etc/passwd GECOS fields often contain trailing commas (e.g. "Jane Doe,,,").
+	firstSegment := strings.TrimSpace(strings.SplitN(displayName, ",", 2)[0])
+	if firstSegment != "" {
+		return firstSegment
+	}
+	trimmedUser := strings.TrimSpace(username)
+	if idx := strings.LastIndex(trimmedUser, "\\"); idx >= 0 {
+		trimmedUser = strings.TrimSpace(trimmedUser[idx+1:])
+	}
+	return trimmedUser
+}
+
+func resolveLocalUserName() string {
+	if u, err := osuser.Current(); err == nil && u != nil {
+		if name := formatOSUserDisplayName(u.Name, u.Username); name != "" {
+			return name
+		}
+	}
+	for _, envKey := range []string{"USER", "USERNAME"} {
+		if name := formatOSUserDisplayName("", os.Getenv(envKey)); name != "" {
+			return name
+		}
+	}
+	return "Lokal användare"
+}
+
 // LocalSingleUserMiddleware injects a synthetic single-user local administrator
 // into the request context without requiring OIDC or JWT authentication.
 func LocalSingleUserMiddleware() func(http.Handler) http.Handler {
+	displayName := resolveLocalUserName()
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			localUser := &User{
 				ID:              "local-user",
-				Name:            "Lokal användare",
+				Name:            displayName,
 				LocalSingleUser: true,
 			}
 			next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), localUser)))

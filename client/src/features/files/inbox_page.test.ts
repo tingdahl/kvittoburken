@@ -124,4 +124,44 @@ describe("InboxPage", () => {
         checkboxes[0].click();
         expect(deleteSelectedBtn.classList.contains("hidden")).toBe(true);
     });
+
+    it("uploads all selected PDF files even when file input is cleared immediately", async () => {
+        const liveFiles: File[] = [
+            new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], "first.pdf", { type: "application/pdf" }),
+            new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], "second.pdf", { type: "application/pdf" }),
+        ];
+
+        mockFilesManager.uploadFile = vi.fn().mockImplementation(async () => {
+            await new Promise((r) => setTimeout(r, 10));
+            return {};
+        });
+
+        await page.init();
+        await page.refresh();
+
+        const fileInput = document.querySelector("#inbox-file-input") as HTMLInputElement;
+        let currentValue = "C:\\fakepath\\first.pdf";
+        Object.defineProperty(fileInput, "value", {
+            configurable: true,
+            get: () => currentValue,
+            set: (v: string) => {
+                currentValue = v;
+                if (v === "") {
+                    liveFiles.length = 0; // Emulate browser clearing live FileList when input.value = ''
+                }
+            },
+        });
+        Object.defineProperty(fileInput, "files", {
+            configurable: true,
+            get: () => liveFiles as unknown as FileList,
+        });
+
+        fileInput.dispatchEvent(new Event("change"));
+        await new Promise((r) => setTimeout(r, 60));
+
+        expect(mockFilesManager.uploadFile).toHaveBeenCalledTimes(2);
+        expect(mockFilesManager.uploadFile.mock.calls[0][0].name).toBe("first.pdf");
+        expect(mockFilesManager.uploadFile.mock.calls[1][0].name).toBe("second.pdf");
+        expect(mockFilesManager.getUnassignedFiles).toHaveBeenCalledWith(true);
+    });
 });

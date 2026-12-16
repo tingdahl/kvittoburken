@@ -20,12 +20,12 @@ mkdir -p "${APP_DIR}/Contents/MacOS" "${APP_DIR}/Contents/Resources" "${REPO_ROO
 
 echo "Building universal macOS binary (arm64 + amd64)..."
 CGO_ENABLED=1 GOWORK=off GOOS=darwin GOARCH=arm64 go -C "${REPO_ROOT}/desktop" build \
-    -tags="wails,desktop,production,embed_assets" \
+    -tags="embed_assets" \
     -ldflags="-w -s" \
     -o "${STAGE_DIR}/kvittoburken-arm64" .
 
 CGO_ENABLED=1 GOWORK=off GOOS=darwin GOARCH=amd64 go -C "${REPO_ROOT}/desktop" build \
-    -tags="wails,desktop,production,embed_assets" \
+    -tags="embed_assets" \
     -ldflags="-w -s" \
     -o "${STAGE_DIR}/kvittoburken-amd64" .
 

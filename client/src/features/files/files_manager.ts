@@ -85,7 +85,7 @@ export class FilesManager {
 
     async getFiles(forceRefresh: boolean = false): Promise<files.IFileMetadataProto[]> {
         const catalog = await this.getFilesCatalog(forceRefresh);
-        return catalog.files || [];
+        return (catalog.files || []).filter(f => f.status !== files.FileStatus.FILE_STATUS_PENDING);
     }
 
     async getFilesForTransaction(transactionId: number, forceRefresh: boolean = false): Promise<files.IFileMetadataProto[]> {
@@ -97,9 +97,8 @@ export class FilesManager {
     }
 
     async getUnassignedFiles(forceRefresh: boolean = false): Promise<files.IFileMetadataProto[]> {
-        const catalog = await this.getFilesCatalog(forceRefresh);
-        if (!catalog.files) return [];
-        return catalog.files.filter(f => !f.reference || f.reference.type === files.ReferenceType.UNASSIGNED);
+        const readyFiles = await this.getFiles(forceRefresh);
+        return readyFiles.filter(f => !f.reference || f.reference.type === files.ReferenceType.UNASSIGNED);
     }
 
     async uploadFile(file: File, reference?: files.IFileReferenceProto): Promise<files.IFileMetadataProto> {
@@ -148,8 +147,31 @@ export class FilesManager {
             throw new Error("No upload URL returned from server");
         }
 
-        // 3. Direct upload binary to S3/GCS with transparent checksum
-        await uploadToSignedUrl(uploadUrl, file, file.type || CONTENT_TYPE_OCTET_STREAM);
+        // 3. Direct upload binary to S3/GCS/local storage and confirm completion;
+        //    clean up the allocated catalog entry if uploading or confirming fails.
+        try {
+            await uploadToSignedUrl(uploadUrl, file, file.type || CONTENT_TYPE_OCTET_STREAM);
+            const confirmHeaders = await this.companyManager.setAuthorizationHeaders({});
+            const confirmResp = await fetch(getCompanyApiPath(companyId, `files/${fileId}/confirm`), {
+                method: HTTP_METHOD_POST,
+                headers: confirmHeaders
+            });
+            if (!confirmResp.ok) {
+                const errText = await confirmResp.text();
+                throw new Error(errText || I18n.t('ERROR_UPLOAD_FAILED'));
+            }
+        } catch (uploadErr) {
+            try {
+                const cleanupHeaders = await this.companyManager.setAuthorizationHeaders({});
+                await fetch(getCompanyApiPath(companyId, `files/${fileId}`), {
+                    method: HTTP_METHOD_DELETE,
+                    headers: cleanupHeaders
+                });
+            } catch {
+                // Best-effort cleanup only
+            }
+            throw uploadErr;
+        }
 
         // 4. Update local cache
         const newMeta: files.IFileMetadataProto = {
@@ -161,6 +183,7 @@ export class FilesManager {
                 type: files.ReferenceType.UNASSIGNED,
                 id: 0
             },
+            status: files.FileStatus.FILE_STATUS_READY,
             createdAtUnixMs: Date.now(),
             updatedAtUnixMs: Date.now()
         };

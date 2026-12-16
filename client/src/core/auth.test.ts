@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AuthManager, Role, roleToString, SignInPanelHandler, AUTH_ERROR_LOGIN_NOT_REQUESTED } from './auth.js';
+import { setCapabilitiesForTest } from './capabilities.js';
 import { I18n } from './i18n.js';
 import { users } from '../proto/compiled_proto.js';
 
@@ -117,6 +118,55 @@ describe('Login nonce and callback security', () => {
         expect(ok).toBe(true);
         expect(auth.getLastAuthError()).toBeNull();
         expect(auth.getAuthToken()).toBe('valid.jwt.token');
+    });
+
+    afterEach(() => {
+        setCapabilitiesForTest(null);
+        vi.restoreAllMocks();
+    });
+
+    it('skips OIDC config fetch in local mode, establishes session, and returns empty auth headers', async () => {
+        const localUserBytes = users.UserProtoRow.encode(users.UserProtoRow.fromObject({
+            id: 'local-user',
+            name: 'Kristofer Tingdahl',
+        })).finish();
+
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+            const url = String(input);
+            if (url.endsWith('/api/v1/capabilities')) {
+                return new Response(JSON.stringify({
+                    mode: 'local',
+                    multi_user: false,
+                    auth_required: false,
+                }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+            }
+            if (url.endsWith('/api/v1/users/me')) {
+                return new Response(new Uint8Array(localUserBytes).buffer, { status: 200 });
+            }
+            throw new Error(`unexpected fetch URL: ${url}`);
+        });
+
+        const auth = new AuthManager();
+        await auth.init();
+
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(String(fetchSpy.mock.calls[0][0])).toContain('/api/v1/capabilities');
+
+        const ok = await auth.establishSession();
+        expect(ok).toBe(true);
+        expect(auth.getUser()?.name).toBe('Kristofer Tingdahl');
+        expect(await auth.getAuthHeaders()).toEqual({});
+    });
+
+    it('returns Bearer header when server token is present and empty when absent', async () => {
+        setCapabilitiesForTest({ mode: 'server', auth_required: true, multi_user: true });
+        const auth = new AuthManager();
+        expect(await auth.getAuthHeaders()).toEqual({});
+
+        const jwtPayload = btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }));
+        const token = `hdr.${jwtPayload}.sig`;
+        auth.setAuthToken(token);
+        expect(await auth.getAuthHeaders()).toEqual({ Authorization: `Bearer ${token}` });
     });
 
     it('decodes int64 tenantRoles map keys so getRole resolves company roles', async () => {

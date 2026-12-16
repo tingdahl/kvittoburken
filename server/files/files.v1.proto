@@ -7,6 +7,11 @@ enum ReferenceType {
   TRANSACTION = 1;
 }
 
+enum FileStatus {
+  FILE_STATUS_READY = 0;
+  FILE_STATUS_PENDING = 1;
+}
+
 message FileReferenceProto {
   ReferenceType type = 1;
   int32 id = 2; // e.g. transaction_id
@@ -23,6 +28,7 @@ message FileMetadataProto {
   int64 size_bytes = 7;            // File size in bytes
   bytes thumbnail = 8;             // Inlined micro-thumbnail (WebP/JPEG)
   FileReferenceProto reference = 9;
+  FileStatus status = 10;
 }
 
 message FilesCatalogProto {

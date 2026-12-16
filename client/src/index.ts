@@ -4,7 +4,6 @@ import { PageManager, PanelHandler } from "@tingdahl/tsutils/ui";
 import { HeaderHandler } from "./core/header.js";
 import { AuthManager } from "./core/auth.js";
 import { initTheme } from "./core/theme_manager.js";
-import { loadCapabilities } from "./core/capabilities.js";
 import { API_BASE_PATH } from "./core/common.js";
 import { CompanyManager } from "./features/company/company_manager.js";
 import { CacheSync, CACHE_DOMAIN_COMPANIES, CACHE_DOMAIN_USERS } from "./core/cache_sync.js";
@@ -138,10 +137,7 @@ async function init(): Promise<void> {
 
     try {
         initTheme();
-        const caps = await loadCapabilities();
-        if (caps.auth_required) {
-            await authManager.init();
-        }
+        await authManager.init();
         await I18n.load('sv'); // Default to Swedish as requested
         await headerHandler.init();
         await pageManager.init();
@@ -164,6 +160,7 @@ async function init(): Promise<void> {
         const isAuthenticated = await authManager.establishSession();
 
         if (isAuthenticated) {
+            await headerHandler.refresh();
             // Accept pending ?invite=<token> if user was already logged in
             const urlParams = new URLSearchParams(window.location.search);
             const pendingInvite = urlParams.get('invite');
@@ -227,6 +224,7 @@ async function init(): Promise<void> {
             }
         }
         else {
+            await headerHandler.refresh();
             // Not authenticated — show login button
             await pageManager.showPanel(signInPanelId);
         }
@@ -241,6 +239,7 @@ async function companySelectionChanged(companyId: string, targetPanelId?: string
     const companyDetails = companyManager.getCompanyDetails();
     if (!companyDetails) {
         applyExtensionState(null);
+        await headerHandler.refresh();
         pageManager.showPanel(companyManager.selectCompanyPanelId);
         return;
     }

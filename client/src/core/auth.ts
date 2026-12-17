@@ -22,6 +22,7 @@ import {
     HEADER_AUTHORIZATION,
     AUTH_CONFIG_PATH,
     API_USERS_ME_PATH,
+    API_BASE_URL,
 } from "./common.js";
 import { CacheSync, CACHE_DOMAIN_USERS, CACHE_DOMAIN_ALL } from "./cache_sync.js";
 import { getCapabilities, loadCapabilities } from "./capabilities.js";
@@ -67,7 +68,7 @@ export class AuthManager extends BaseAuthManager<users.IUserProtoRow> {
     constructor(onError?: (msg?: string) => void) {
         super({
             storageKey: 'auth_token',
-            loginPathPrefix: '/api/v1/auth',
+            loginPathPrefix: `${API_BASE_URL}/api/v1/auth`,
             authConfigUrl: AUTH_CONFIG_PATH,
             fetchUser: async (token: string) => {
                 const headers: Record<string, string> = {};

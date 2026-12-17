@@ -15,6 +15,7 @@ import (
 	"bokforing/banking"
 	"bokforing/common"
 	"bokforing/files"
+	"github.com/google/uuid"
 	"github.com/tingdahl/goutils/storage"
 
 	"google.golang.org/protobuf/proto"
@@ -67,6 +68,9 @@ func ImportCompanyData(ctx context.Context, payload ImportCompanyDataPayload) (*
 
 	// Update company row with newly allocated ID and active status
 	companyRow.Id = newID
+	if companyRow.Uuid == "" {
+		companyRow.Uuid = uuid.NewString()
+	}
 	companyRow.Status = CompanyProtoRow_COMPANY_STATUS_ACTIVE
 	companyRow.DeleteOnDateid = 0
 	companyRow.UpdatedAtUnixMs = time.Now().UnixMilli()

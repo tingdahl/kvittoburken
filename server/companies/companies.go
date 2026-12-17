@@ -19,6 +19,7 @@ import (
 	"bokforing/files"
 	"bokforing/i18n"
 	"bokforing/siteadmin"
+	"github.com/google/uuid"
 	"github.com/tingdahl/goutils/storage"
 	"github.com/tingdahl/goutils/storage/docstore"
 
@@ -190,6 +191,7 @@ func CreateCompany(ctx context.Context, name string, legalId string, companyType
 
 		data := &CompanyProtoRow{
 			Id:              newID,
+			Uuid:            uuid.NewString(),
 			Name:            name,
 			LegalId:         legalId,
 			CompanyType:     companyType,

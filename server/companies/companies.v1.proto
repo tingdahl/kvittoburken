@@ -28,6 +28,7 @@ message CompanyProtoRow {
     string vat_id = 10;
     string currency = 11;
     int32 delete_on_dateid = 12;
+    string uuid = 13;
 }
 
 message CompaniesProto {

@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"sync"
 	"syscall"
+	_ "time/tzdata"
 	"unicode/utf16"
 	"unsafe"
 
@@ -21,26 +22,26 @@ var (
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	comdlg32 = windows.NewLazySystemDLL("comdlg32.dll")
 
-	procRegisterClassExW  = user32.NewProc("RegisterClassExW")
-	procCreateWindowExW   = user32.NewProc("CreateWindowExW")
-	procShowWindow        = user32.NewProc("ShowWindow")
-	procUpdateWindow      = user32.NewProc("UpdateWindow")
-	procDestroyWindow     = user32.NewProc("DestroyWindow")
-	procGetMessageW       = user32.NewProc("GetMessageW")
-	procTranslateMessage  = user32.NewProc("TranslateMessage")
-	procDispatchMessageW  = user32.NewProc("DispatchMessageW")
-	procPostQuitMessage   = user32.NewProc("PostQuitMessage")
-	procPostMessageW      = user32.NewProc("PostMessageW")
-	procDefWindowProcW    = user32.NewProc("DefWindowProcW")
-	procGetSystemMetrics  = user32.NewProc("GetSystemMetrics")
-	procLoadCursorW       = user32.NewProc("LoadCursorW")
-	procSendMessageW      = user32.NewProc("SendMessageW")
-	procSetWindowTextW    = user32.NewProc("SetWindowTextW")
-	procMessageBoxW       = user32.NewProc("MessageBoxW")
-	procGetStockObject    = gdi32.NewProc("GetStockObject")
-	procGetModuleHandleW  = kernel32.NewProc("GetModuleHandleW")
-	procGetOpenFileNameW  = comdlg32.NewProc("GetOpenFileNameW")
-	procGetSaveFileNameW  = comdlg32.NewProc("GetSaveFileNameW")
+	procRegisterClassExW = user32.NewProc("RegisterClassExW")
+	procCreateWindowExW  = user32.NewProc("CreateWindowExW")
+	procShowWindow       = user32.NewProc("ShowWindow")
+	procUpdateWindow     = user32.NewProc("UpdateWindow")
+	procDestroyWindow    = user32.NewProc("DestroyWindow")
+	procGetMessageW      = user32.NewProc("GetMessageW")
+	procTranslateMessage = user32.NewProc("TranslateMessage")
+	procDispatchMessageW = user32.NewProc("DispatchMessageW")
+	procPostQuitMessage  = user32.NewProc("PostQuitMessage")
+	procPostMessageW     = user32.NewProc("PostMessageW")
+	procDefWindowProcW   = user32.NewProc("DefWindowProcW")
+	procGetSystemMetrics = user32.NewProc("GetSystemMetrics")
+	procLoadCursorW      = user32.NewProc("LoadCursorW")
+	procSendMessageW     = user32.NewProc("SendMessageW")
+	procSetWindowTextW   = user32.NewProc("SetWindowTextW")
+	procMessageBoxW      = user32.NewProc("MessageBoxW")
+	procGetStockObject   = gdi32.NewProc("GetStockObject")
+	procGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
+	procGetOpenFileNameW = comdlg32.NewProc("GetOpenFileNameW")
+	procGetSaveFileNameW = comdlg32.NewProc("GetSaveFileNameW")
 )
 
 const (

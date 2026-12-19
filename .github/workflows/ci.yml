@@ -108,6 +108,9 @@ jobs:
           sudo apt-get update && sudo apt-get install -y protobuf-compiler
           go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
 
+      - name: Download Go module dependencies (provides goutils users.v1.proto)
+        run: go -C server mod download
+
       - name: Install client dependencies
         working-directory: ./client
         run: npm ci && touch node_modules/.install-stamp
@@ -167,6 +170,9 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y protobuf-compiler
           go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+
+      - name: Download Go module dependencies (provides goutils users.v1.proto)
+        run: go -C server mod download
 
       - name: Install client dependencies
         working-directory: ./client

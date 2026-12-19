@@ -20,6 +20,7 @@ import (
 	"unsafe"
 )
 
+// Lock the OS thread for Cocoa UI
 func init() {
 	runtime.LockOSThread()
 }

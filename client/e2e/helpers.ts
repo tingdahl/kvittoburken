@@ -126,7 +126,10 @@ export async function navigateToPanel(page: Page, panelId: string): Promise<void
     }
 
     const link = page.locator(`.sidebar-item a[page="${panelId}"]`);
-    if (!(await link.isVisible())) {
+    // The app may still be auto-expanding the selected category (e.g. right after a reload);
+    // give it a moment so that toggling below doesn't collapse an already-expanding menu.
+    const alreadyVisible = await link.waitFor({ state: 'visible', timeout: 2_000 }).then(() => true, () => false);
+    if (!alreadyVisible) {
         // Expand its sibling .sidebar-item-container if collapsed
         const container = page.locator(`.sidebar-item-container:has(a[page="${panelId}"])`);
         await container.evaluate((el) => {

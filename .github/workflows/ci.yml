@@ -194,6 +194,9 @@ jobs:
         working-directory: ./client
         run: npx playwright install chromium
 
+      - name: Generate Go Protobufs
+        run: make build-proto-go
+
       - name: Run Server/OIDC Go Tests
         working-directory: ./server
         run: go test -tags testendpoints -count=1 ./app/...

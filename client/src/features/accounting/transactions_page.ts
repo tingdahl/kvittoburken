@@ -11,19 +11,30 @@ import { showAttachBankTransactionsModal } from "../banking/attach_bank_transact
 import { HTTP_EVENT_CLICK, CLASS_EXPANDED, CLASS_DRAGOVER } from "../../core/common.js";
 import { ExportDocumentsModal } from "./export_documents_modal.js";
 
+export interface TransactionPageOptions {
+    onTransactionSelected?: (transactionId: number | null, replace?: boolean) => void;
+    consumePendingTransactionId?: () => number | null;
+}
+
 export class TransactionPage extends PanelHandler {
     private accountingManager: AccountingManager;
     private pageManager?: PageManager;
+    private onTransactionSelected?: (transactionId: number | null, replace?: boolean) => void;
+    private consumePendingTransactionId?: () => number | null;
     private yearSelect: HTMLSelectElement;
     private filterTextInput: HTMLInputElement;
     private showDeletedToggle: HTMLInputElement;
     private transactionsTableBody: HTMLTableElement;
     private activeEditor: TransactionEditor | null = null;
+    private renderedTransactions = new Map<number, { transaction: accounting.ITransactionRowProto; isDeleted: boolean }>();
+    private pendingTxId: number | null = null;
 
-    constructor(accountingManager: AccountingManager, pageManager?: PageManager) {
+    constructor(accountingManager: AccountingManager, pageManager?: PageManager, options?: TransactionPageOptions) {
         super('transactions-panel');
         this.accountingManager = accountingManager;
         this.pageManager = pageManager;
+        this.onTransactionSelected = options?.onTransactionSelected;
+        this.consumePendingTransactionId = options?.consumePendingTransactionId;
         this.yearSelect = document.getElementById('transactions-year-select-dropdown') as HTMLSelectElement;
         this.filterTextInput = document.getElementById('transaction-filter-text-input') as HTMLInputElement;
         this.showDeletedToggle = document.getElementById('show-deleted-transactions-toggle') as HTMLInputElement;
@@ -100,9 +111,6 @@ export class TransactionPage extends PanelHandler {
         if (this.yearSelect.options.length === 0) {
             this.updateYearDropdown(transactions);
         }
-        const year = Number.parseInt(this.yearSelect.value);
-        const textFilter = this.filterTextInput.value.toLowerCase();
-        const showDeleted = this.showDeletedToggle ? this.showDeletedToggle.checked : false;
 
         // Build set of all cancelled transaction IDs
         const cancelledTransactionIds = new Set<number>();
@@ -113,7 +121,39 @@ export class TransactionPage extends PanelHandler {
             }
         }
 
+        if (this.pendingTxId != null) {
+            const target = transactions.find(
+                t => t.transactionId != null && Number(t.transactionId) === this.pendingTxId
+            );
+            if (target) {
+                const targetIsDeleted =
+                    (target.cancelsTransactionId ?? 0) > 0 || cancelledTransactionIds.has(this.pendingTxId);
+                if (targetIsDeleted && this.showDeletedToggle && !this.showDeletedToggle.checked) {
+                    this.showDeletedToggle.checked = true;
+                }
+                const targetYear = String(getYearFromDateNumber(target.dateId ?? 0));
+                const options = Array.from(this.yearSelect.options);
+                if (options.some(o => o.value === targetYear)) {
+                    this.yearSelect.value = targetYear;
+                } else if (options.some(o => o.value === '0')) {
+                    this.yearSelect.value = '0';
+                }
+                this.filterTextInput.value = '';
+            }
+        }
+
+        const year = Number.parseInt(this.yearSelect.value);
+        const textFilter = this.filterTextInput.value.toLowerCase();
+        const showDeleted = this.showDeletedToggle ? this.showDeletedToggle.checked : false;
+
+        const hadExpandedDetail = this.transactionsTableBody.querySelector('.transaction-detail-row') !== null;
+        this.collapseAllDetailRows();
+        if (hadExpandedDetail && this.pendingTxId == null) {
+            this.onTransactionSelected?.(null, true);
+        }
+
         // Clear table
+        this.renderedTransactions.clear();
         this.transactionsTableBody.innerHTML = '';
 
         // Sort transactions by date descending (tie-break by transactionId descending)
@@ -145,6 +185,11 @@ export class TransactionPage extends PanelHandler {
 
             const row = this.transactionsTableBody.insertRow();
             row.classList.add('transaction-row');
+            if (transaction.transactionId != null) {
+                const txId = Number(transaction.transactionId);
+                row.dataset.txId = String(txId);
+                this.renderedTransactions.set(txId, { transaction, isDeleted });
+            }
             if (isDeleted) {
                 row.classList.add('cancelled');
             }
@@ -225,22 +270,24 @@ export class TransactionPage extends PanelHandler {
             // Add click listener to toggle detail foldout
             row.addEventListener(HTTP_EVENT_CLICK, () => this.toggleDetailRow(row, transaction, isDeleted));
         }
+
+        if (this.pendingTxId != null) {
+            const targetId = this.pendingTxId;
+            this.pendingTxId = null;
+            const entry = this.renderedTransactions.get(targetId);
+            const row = this.transactionsTableBody.querySelector(
+                `tr.transaction-row[data-tx-id="${targetId}"]`
+            ) as HTMLTableRowElement | null;
+            if (entry && row) {
+                await this.toggleDetailRow(row, entry.transaction, entry.isDeleted, false);
+                row.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+            } else {
+                this.onTransactionSelected?.(null, true);
+            }
+        }
     }
 
-    private async toggleDetailRow(row: HTMLTableRowElement, transaction: accounting.ITransactionRowProto, isDeleted: boolean) {
-        const nextRow = row.nextElementSibling as HTMLTableRowElement | null;
-        if (nextRow && nextRow.classList.contains('transaction-detail-row')) {
-            // Already expanded, collapse it
-            if (this.activeEditor) {
-                this.activeEditor.unmount();
-                this.activeEditor = null;
-            }
-            nextRow.remove();
-            row.classList.remove(CLASS_EXPANDED);
-            return;
-        }
-
-        // Collapse any other expanded rows to keep it clean
+    private collapseAllDetailRows(): void {
         if (this.activeEditor) {
             this.activeEditor.unmount();
             this.activeEditor = null;
@@ -249,6 +296,51 @@ export class TransactionPage extends PanelHandler {
         expandedRows.forEach(r => r.remove());
         const rowElements = this.transactionsTableBody.querySelectorAll(`.transaction-row.${CLASS_EXPANDED}`);
         rowElements.forEach(r => r.classList.remove(CLASS_EXPANDED));
+    }
+
+    public async openTransaction(transactionId: number | null): Promise<void> {
+        if (transactionId == null) {
+            this.collapseAllDetailRows();
+            return;
+        }
+
+        const row = this.transactionsTableBody.querySelector(
+            `tr.transaction-row[data-tx-id="${transactionId}"]`
+        ) as HTMLTableRowElement | null;
+        if (row) {
+            if (row.classList.contains(CLASS_EXPANDED)) {
+                return;
+            }
+            const entry = this.renderedTransactions.get(transactionId);
+            if (entry) {
+                await this.toggleDetailRow(row, entry.transaction, entry.isDeleted, false);
+                row.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+                return;
+            }
+        }
+
+        this.pendingTxId = transactionId;
+        await this.refresh();
+    }
+
+    private async toggleDetailRow(
+        row: HTMLTableRowElement,
+        transaction: accounting.ITransactionRowProto,
+        isDeleted: boolean,
+        notify: boolean = true
+    ) {
+        const nextRow = row.nextElementSibling as HTMLTableRowElement | null;
+        if (nextRow && nextRow.classList.contains('transaction-detail-row')) {
+            // Already expanded, collapse it
+            this.collapseAllDetailRows();
+            if (notify) {
+                this.onTransactionSelected?.(null, false);
+            }
+            return;
+        }
+
+        // Collapse any other expanded rows to keep it clean
+        this.collapseAllDetailRows();
 
         // Insert new detail row directly below the clicked row
         row.classList.add(CLASS_EXPANDED);
@@ -258,6 +350,11 @@ export class TransactionPage extends PanelHandler {
         const detailCell = detailRow.insertCell();
         detailCell.colSpan = 5; // id, date, description, amount, account columns
         await this.renderReadOnlyDetail(detailCell, transaction, isDeleted);
+
+        if (notify) {
+            const txId = transaction.transactionId != null ? Number(transaction.transactionId) : null;
+            this.onTransactionSelected?.(txId, false);
+        }
     }
 
     private async renderReadOnlyDetail(
@@ -914,6 +1011,9 @@ export class TransactionPage extends PanelHandler {
     }
 
     async refresh(): Promise<void> {
+        if (this.pendingTxId == null && this.consumePendingTransactionId) {
+            this.pendingTxId = this.consumePendingTransactionId();
+        }
         if (this.activeEditor) {
             this.activeEditor.unmount();
             this.activeEditor = null;

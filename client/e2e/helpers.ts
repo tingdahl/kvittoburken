@@ -62,7 +62,7 @@ export async function waitForAppReady(page: Page): Promise<void> {
 export async function openDesktopApp(page: Page): Promise<DesktopRuntime> {
     const runtime = getDesktopRuntime();
     await page.goto(runtime.launchUrl);
-    await page.waitForURL((url) => url.origin === runtime.origin && url.pathname === '/');
+    await page.waitForURL((url) => url.origin === runtime.origin && url.pathname.startsWith('/app'));
     await waitForAppReady(page);
     await expect(page.locator('#user')).not.toHaveText('');
     return runtime;

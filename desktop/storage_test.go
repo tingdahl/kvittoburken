@@ -125,7 +125,7 @@ func TestInitDesktopStorageAndLocalHandler(t *testing.T) {
 
 	handler, err := app.BuildHandler(app.Options{
 		Mode:     app.ModeDesktopLocal,
-		StaticFS: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}},
+		StaticFS: fstest.MapFS{"app.html": {Data: []byte("<html></html>")}},
 	})
 	if err != nil {
 		t.Fatalf("BuildHandler failed: %v", err)
@@ -173,7 +173,7 @@ func TestDesktopLocalFileUploadAndDownloadFlow(t *testing.T) {
 
 	innerHandler, err := app.BuildHandler(app.Options{
 		Mode:     app.ModeDesktopLocal,
-		StaticFS: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}},
+		StaticFS: fstest.MapFS{"app.html": {Data: []byte("<html></html>")}},
 	})
 	if err != nil {
 		t.Fatalf("BuildHandler failed: %v", err)
@@ -392,7 +392,7 @@ func TestDesktopStorageManager_MoveAndOpenDatabase(t *testing.T) {
 	}
 	if _, err := app.BuildHandler(app.Options{
 		Mode:     app.ModeDesktopLocal,
-		StaticFS: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}},
+		StaticFS: fstest.MapFS{"app.html": {Data: []byte("<html></html>")}},
 	}); err != nil {
 		t.Fatalf("BuildHandler(seed) failed: %v", err)
 	}
@@ -411,7 +411,7 @@ func TestDesktopStorageManager_MoveAndOpenDatabase(t *testing.T) {
 
 	handler, err := app.BuildHandler(app.Options{
 		Mode:     app.ModeDesktopLocal,
-		StaticFS: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}},
+		StaticFS: fstest.MapFS{"app.html": {Data: []byte("<html></html>")}},
 	})
 	if err != nil {
 		t.Fatalf("BuildHandler(db1) failed: %v", err)

@@ -25,7 +25,7 @@ Do not pollute the code with hardcoded strings that act as keys, identifiers, or
 - Use git to rename or move files to preserve history
 
 ## 6. Modals & Dialogs
-- All modal dialogs must have their shell defined statically in `client/index.html`.
+- All modal dialogs must have their shell defined statically in `client/app.html`.
 - Do not dynamically create modal containers via JavaScript; query them by ID and toggle visibility using the `.hidden` class.
 
 ## 7. HTML Escaping & XSS Prevention

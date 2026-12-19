@@ -686,8 +686,7 @@ h3 {
 /* ==========================================================================
    Forms, Inputs & Toolbars
    ========================================================================== */
-label,
-#company-settings-panel span {
+label {
     display: block;
     font-size: 0.875rem;
     font-weight: 500;
@@ -696,6 +695,7 @@ label,
 }
 
 input[type="text"],
+input[type="email"],
 input[type="number"],
 input[type="date"],
 select,
@@ -909,24 +909,8 @@ button#delete-company-button:hover {
     box-shadow: var(--shadow-md);
 }
 
-.danger-zone-section {
-    margin-top: 2.5rem;
-    padding: 1.25rem 1.5rem;
-    border: 1px solid rgba(220, 38, 38, 0.35);
-    border-radius: var(--radius-md);
-    background: var(--surface-subtle);
-}
-
 .danger-zone-section h2 {
-    margin-top: 0;
-    margin-bottom: 0.5rem;
     color: var(--error);
-}
-
-.danger-zone-desc {
-    margin-bottom: 1rem;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
 }
 
 .btn-sm {
@@ -1295,10 +1279,6 @@ button#delete-company-button:hover {
 /* ==========================================================================
    Cards & Content Panels
    ========================================================================== */
-#load-company-section,
-#create-company-section,
-#import-company-section,
-#export-company-section,
 .storage-card,
 .transaction-workflow-form,
 .financial-report-card {
@@ -1309,11 +1289,54 @@ button#delete-company-button:hover {
     margin-bottom: 2rem;
 }
 
-#load-company-section,
-#create-company-section,
-#import-company-section,
-#export-company-section {
-    max-width: 500px;
+/* Unified Settings Panels */
+.settings-panel {
+    width: 100%;
+    max-width: 800px;
+}
+
+.settings-panel > .settings-section {
+    padding: 0 0 1.75rem 0;
+}
+
+.settings-panel > .settings-section:not(.hidden):not(:empty) ~ .settings-section:not(.hidden):not(:empty) {
+    padding-top: 1.75rem;
+    border-top: 1px solid var(--border);
+}
+
+.settings-section > h2 {
+    margin: 1.75rem 0 0.75rem;
+}
+
+.settings-section > h2:first-child {
+    margin-top: 0;
+}
+
+.settings-section > p:not(.settings-status) {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    line-height: 1.5;
+    max-width: 65ch;
+    margin-bottom: 1rem;
+}
+
+.settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.settings-section > .settings-status {
+    margin: 0.75rem 0 0;
+}
+
+.settings-section > .settings-status:empty {
+    display: none;
+}
+
+.settings-section .sie-settings-actions {
+    margin-top: 0;
 }
 
 .transaction-workflow-form {
@@ -3898,6 +3921,7 @@ button.btn-loading {
 
     /* Touch-friendly inputs with zoom prevention on iOS */
     input[type="text"],
+    input[type="email"],
     input[type="number"],
     input[type="date"],
     select,
@@ -3910,16 +3934,20 @@ button.btn-loading {
     }
 
     /* Form and content cards */
-    #load-company-section,
-    #create-company-section,
-    #import-company-section,
-    #export-company-section,
     .transaction-workflow-form,
     .financial-report-card {
         padding: 1.25rem 0.85rem;
         width: 100%;
         max-width: 100%;
         box-sizing: border-box;
+    }
+
+    .settings-panel > .settings-section {
+        padding-bottom: 1.25rem;
+    }
+
+    .settings-panel > .settings-section:not(.hidden):not(:empty) ~ .settings-section:not(.hidden):not(:empty) {
+        padding-top: 1.25rem;
     }
 
     /* Panel Headers & Actions */

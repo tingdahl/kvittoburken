@@ -19,6 +19,7 @@ const PANELS_TO_AUDIT = [
     'chart-of-accounts-panel',
     'bank-accounts-panel',
     'company-settings-panel',
+    'accounting-settings-panel',
     'audit-panel',
     'select-company-panel',
 ];

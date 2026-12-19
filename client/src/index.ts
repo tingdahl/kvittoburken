@@ -5,19 +5,87 @@ import { HeaderHandler } from "./core/header.js";
 import { AuthManager } from "./core/auth.js";
 import { initTheme } from "./core/theme_manager.js";
 import { API_BASE_PATH } from "./core/common.js";
-import { CompanyManager } from "./features/company/company_manager.js";
+import { CompanyManager, isCompanyDeleted } from "./features/company/company_manager.js";
 import { CacheSync, CACHE_DOMAIN_COMPANIES, CACHE_DOMAIN_USERS } from "./core/cache_sync.js";
 import * as proto from "./proto/compiled_proto.js";
 import { setupProtoLogging } from "@tingdahl/tsutils/proto";
 import { appExtension } from "@app-extension";
+import {
+    parseAppRoute,
+    buildAppPath,
+    hasPreservableDeepLink,
+    PANEL_SIGN_IN,
+    PANEL_SELECT_COMPANY,
+    PANEL_COMPANY_SUMMARY,
+    PANEL_TRANSACTIONS,
+    type ParsedRoute,
+    type HistoryRouteState,
+} from "./core/router.js";
 
 // Initialize protobuf debug logging
 setupProtoLogging(proto);
 
-const signInPanelId: string = 'sign-in-panel';
-
 //Global variables
 var companyManager = new CompanyManager(getToken, companySelectionChanged);
+let navigationMode: 'push' | 'replace' | 'pop' = 'replace';
+let activeTransactionId: number | null = null;
+let pendingTransactionId: number | null = null;
+let isUserAuthenticated = false;
+let transactionsPageInstance: { openTransaction: (id: number | null) => Promise<void> } | null = null;
+let initialRoute: ParsedRoute = parseAppRoute(window.location.pathname);
+
+function consumePendingTransactionId(): number | null {
+    const txId = pendingTransactionId;
+    pendingTransactionId = null;
+    return txId;
+}
+
+function syncHistory(
+    panelId: string,
+    companyId: string | null,
+    transactionId: number | null,
+    mode: 'push' | 'replace'
+): void {
+    if (typeof window === 'undefined' || !window.history) return;
+
+    let effectiveMode = mode;
+    let targetPath: string;
+    if (panelId === PANEL_SIGN_IN) {
+        const currentRoute = parseAppRoute(window.location.pathname);
+        targetPath = hasPreservableDeepLink(currentRoute)
+            ? window.location.pathname
+            : buildAppPath(PANEL_SIGN_IN);
+        effectiveMode = 'replace';
+    } else {
+        targetPath = buildAppPath(panelId, companyId, transactionId);
+    }
+
+    if (effectiveMode === 'push' && window.location.pathname === targetPath) {
+        return;
+    }
+
+    const search = effectiveMode === 'replace' ? window.location.search : '';
+    const targetUrl = `${targetPath}${search}`;
+    const state: HistoryRouteState = { panelId, companyId, transactionId };
+    try {
+        if (effectiveMode === 'replace') {
+            window.history.replaceState(state, '', targetUrl);
+        } else {
+            window.history.pushState(state, '', targetUrl);
+        }
+    } catch {
+        // Ignore SecurityError in restricted environments
+    }
+}
+
+function handleTransactionSelected(transactionId: number | null, replace: boolean = false): void {
+    activeTransactionId = transactionId;
+    const companyId = companyManager.getCompanyId();
+    if (!companyId || pageManager.getActivePanelId() !== PANEL_TRANSACTIONS) {
+        return;
+    }
+    syncHistory(PANEL_TRANSACTIONS, companyId, transactionId, replace ? 'replace' : 'push');
+}
 
 
 const authManager = new AuthManager(showError);
@@ -63,9 +131,14 @@ pageManager.registerPage('bank-accounts-panel', async () => {
     return new BankAccountsPage(companyManager.getBankingManager(), companyManager.getAccountingManager(), companyManager);
 });
 
-pageManager.registerPage('transactions-panel', async () => {
+pageManager.registerPage(PANEL_TRANSACTIONS, async () => {
     const { TransactionPage } = await import('./features/accounting/transactions_page.js');
-    return new TransactionPage(companyManager.getAccountingManager(), pageManager);
+    const page = new TransactionPage(companyManager.getAccountingManager(), pageManager, {
+        onTransactionSelected: handleTransactionSelected,
+        consumePendingTransactionId,
+    });
+    transactionsPageInstance = page;
+    return page;
 });
 
 
@@ -94,7 +167,7 @@ pageManager.registerPage('audit-panel', async () => {
     return new AuditPage(companyManager);
 });
 
-pageManager.registerPage(signInPanelId, async () => {
+pageManager.registerPage(PANEL_SIGN_IN, async () => {
     const { SignInPanelHandler } = await import('./core/auth.js');
     return new SignInPanelHandler(authManager);
 });
@@ -124,16 +197,108 @@ function hideStatusStates(): void {
     }
 }
 
+async function handlePopState(): Promise<void> {
+    menuManager.closeMobileMenu();
+
+    if (!isUserAuthenticated) {
+        navigationMode = 'replace';
+        activeTransactionId = null;
+        pendingTransactionId = null;
+        await pageManager.showPanel(PANEL_SIGN_IN);
+        return;
+    }
+
+    const route = parseAppRoute(window.location.pathname);
+    if (route.kind === 'companies') {
+        navigationMode = 'pop';
+        activeTransactionId = null;
+        pendingTransactionId = null;
+        await pageManager.showPanel(PANEL_SELECT_COMPANY);
+        return;
+    }
+
+    if (route.kind === 'company') {
+        try {
+            const companiesList = await companyManager.getCompanies(false);
+            const match = companiesList.find(
+                c => String(c.id) === route.companyId && !isCompanyDeleted(c)
+            );
+            if (!match) {
+                navigationMode = 'replace';
+                activeTransactionId = null;
+                pendingTransactionId = null;
+                await pageManager.showPanel(PANEL_SELECT_COMPANY);
+                return;
+            }
+        } catch {
+            navigationMode = 'replace';
+            activeTransactionId = null;
+            pendingTransactionId = null;
+            await pageManager.showPanel(PANEL_SELECT_COMPANY);
+            return;
+        }
+
+        activeTransactionId = route.panelId === PANEL_TRANSACTIONS ? route.transactionId : null;
+        if (String(companyManager.getCompanyId() ?? '') !== route.companyId) {
+            pendingTransactionId = activeTransactionId;
+            navigationMode = 'pop';
+            companyManager.selectCompany(route.companyId, route.panelId);
+            return;
+        }
+
+        if (
+            route.panelId === PANEL_TRANSACTIONS &&
+            pageManager.getActivePanelId() === PANEL_TRANSACTIONS &&
+            transactionsPageInstance
+        ) {
+            await transactionsPageInstance.openTransaction(route.transactionId);
+            return;
+        }
+
+        pendingTransactionId = activeTransactionId;
+        navigationMode = 'pop';
+        await pageManager.showPanel(route.panelId);
+        return;
+    }
+
+    navigationMode = 'replace';
+    activeTransactionId = null;
+    pendingTransactionId = null;
+    if (companyManager.getCompanyId() && companyManager.getCompanyDetails()) {
+        await pageManager.showPanel(PANEL_COMPANY_SUMMARY);
+    } else {
+        await pageManager.showPanel(PANEL_SELECT_COMPANY);
+    }
+}
+
 async function init(): Promise<void> {
     menuManager.init();
     menuManager.setMenuItemClickedCallback((pageId: string) => {
+        activeTransactionId = null;
+        pendingTransactionId = null;
         pageManager.showPanel(pageId);
     });
 
     pageManager.onPanelShown = (pageId: string) => {
         hideStatusStates();
         menuManager.setSelectedItem(pageId);
+
+        const mode = navigationMode;
+        navigationMode = 'push';
+        if (mode === 'pop') {
+            return;
+        }
+        if (pageId !== PANEL_TRANSACTIONS) {
+            activeTransactionId = null;
+        }
+        const companyId = companyManager.getCompanyId();
+        const txId = pageId === PANEL_TRANSACTIONS ? activeTransactionId : null;
+        syncHistory(pageId, companyId, txId, mode);
     };
+
+    window.addEventListener('popstate', () => {
+        void handlePopState();
+    });
 
     try {
         initTheme();
@@ -158,6 +323,8 @@ async function init(): Promise<void> {
 
         // Establish session (handles OIDC callback + existing sessions + fetches /api/v1/users/me)
         const isAuthenticated = await authManager.establishSession();
+        initialRoute = parseAppRoute(window.location.pathname);
+        isUserAuthenticated = isAuthenticated;
 
         if (isAuthenticated) {
             await headerHandler.refresh();
@@ -207,26 +374,55 @@ async function init(): Promise<void> {
             try {
                 const companiesList = await companyManager.getCompanies(true);
                 if (invitedCompanyId) {
-                    companyManager.selectCompany(invitedCompanyId);
-                }
-                const hasSelected = invitedCompanyId ? true : companyManager.initSavedCompany();
-
-                if (!companiesList || companiesList.length === 0 || !hasSelected || !companyManager.getCompanyDetails()) {
+                    const targetPanel =
+                        initialRoute.kind === 'company' && initialRoute.companyId === invitedCompanyId
+                            ? initialRoute.panelId
+                            : undefined;
+                    if (targetPanel === PANEL_TRANSACTIONS && initialRoute.kind === 'company') {
+                        activeTransactionId = initialRoute.transactionId;
+                        pendingTransactionId = activeTransactionId;
+                    }
+                    companyManager.selectCompany(invitedCompanyId, targetPanel);
+                } else if (initialRoute.kind === 'companies') {
                     menuManager.disableMenus(true);
-                    await pageManager.showPanel(companyManager.selectCompanyPanelId);
+                    await pageManager.showPanel(PANEL_SELECT_COMPANY);
                     return;
+                } else if (initialRoute.kind === 'company') {
+                    const targetCompanyId = initialRoute.companyId;
+                    const targetPanelId = initialRoute.panelId;
+                    const urlCompany = companiesList.find(
+                        c => String(c.id) === targetCompanyId && !isCompanyDeleted(c)
+                    );
+                    if (urlCompany) {
+                        activeTransactionId =
+                            targetPanelId === PANEL_TRANSACTIONS ? initialRoute.transactionId : null;
+                        pendingTransactionId = activeTransactionId;
+                        companyManager.selectCompany(targetCompanyId, targetPanelId);
+                    } else {
+                        menuManager.disableMenus(true);
+                        await pageManager.showPanel(PANEL_SELECT_COMPANY);
+                        return;
+                    }
+                } else {
+                    const hasSelected = companyManager.initSavedCompany();
+                    if (!companiesList || companiesList.length === 0 || !hasSelected || !companyManager.getCompanyDetails()) {
+                        menuManager.disableMenus(true);
+                        await pageManager.showPanel(PANEL_SELECT_COMPANY);
+                        return;
+                    }
                 }
             } catch (e) {
                 console.error("Error auto-fetching companies for redirect:", e);
                 menuManager.disableMenus(true);
-                await pageManager.showPanel(companyManager.selectCompanyPanelId);
+                await pageManager.showPanel(PANEL_SELECT_COMPANY);
                 return;
             }
         }
         else {
             await headerHandler.refresh();
             // Not authenticated — show login button
-            await pageManager.showPanel(signInPanelId);
+            navigationMode = 'replace';
+            await pageManager.showPanel(PANEL_SIGN_IN);
         }
 
     } catch (e: any) {

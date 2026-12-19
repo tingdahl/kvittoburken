@@ -30,6 +30,11 @@ func init() {
 	_ = mime.AddExtensionType(".svg", "image/svg+xml")
 }
 
+const (
+	appEntryFile = "app.html"
+	appEntryPath = "/app"
+)
+
 var (
 	cspHeaderValue   string
 	hashedAssetRegex = regexp.MustCompile(`[-.][0-9a-f]{24}\.(js|mjs|css|svg|json|js\.map|mjs\.map)$`)
@@ -217,12 +222,16 @@ func (s *webServer) handleSPA(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		s.serveStaticAsset(w, r, "index.html")
+		s.serveStaticAsset(w, r, appEntryFile)
 		return
 	}
 
 	if reqPath == "/" || relPath == "" {
-		s.serveStaticAsset(w, r, "index.html")
+		target := appEntryPath
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, http.StatusFound)
 		return
 	}
 

@@ -50,7 +50,7 @@ func TestBuildHandler_DesktopLocalMode_SQLiteAndStaticFS(t *testing.T) {
 	})
 
 	staticFS := fstest.MapFS{
-		"index.html": {Data: []byte("<html><body>Local App</body></html>")},
+		"app.html": {Data: []byte("<html><body>Local App</body></html>")},
 	}
 
 	handler, err := BuildHandler(Options{
@@ -76,12 +76,19 @@ func TestBuildHandler_DesktopLocalMode_SQLiteAndStaticFS(t *testing.T) {
 		t.Fatalf("unexpected capabilities: %+v", caps)
 	}
 
-	// 2. Embedded StaticFS serves SPA root
-	spaReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	// 2. Root redirects to /app and embedded StaticFS serves app.html
+	rootReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	rootRec := httptest.NewRecorder()
+	handler.ServeHTTP(rootRec, rootReq)
+	if rootRec.Code != http.StatusFound || rootRec.Header().Get("Location") != "/app" {
+		t.Fatalf("GET / failed: status=%d location=%q", rootRec.Code, rootRec.Header().Get("Location"))
+	}
+
+	spaReq := httptest.NewRequest(http.MethodGet, "/app", nil)
 	spaRec := httptest.NewRecorder()
 	handler.ServeHTTP(spaRec, spaReq)
 	if spaRec.Code != http.StatusOK || !strings.Contains(spaRec.Body.String(), "Local App") {
-		t.Fatalf("GET / failed: status=%d body=%q", spaRec.Code, spaRec.Body.String())
+		t.Fatalf("GET /app failed: status=%d body=%q", spaRec.Code, spaRec.Body.String())
 	}
 
 	// 3. /api/v1/users/me works without Authorization header

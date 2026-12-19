@@ -64,7 +64,7 @@ export class CompanySelectionPage extends PanelHandler {
         const dropdown = document.getElementById(this.companySelectDropdownId) as HTMLSelectElement | null;
 
         if (createSection) {
-            createSection.style.display = 'block';
+            createSection.classList.remove(CLASS_HIDDEN);
         }
         if (exportStatus) {
             exportStatus.textContent = '';
@@ -87,13 +87,13 @@ export class CompanySelectionPage extends PanelHandler {
 
             if (!companiesList || companiesList.length === 0) {
                 if (loadSection) {
-                    loadSection.style.display = 'none';
+                    loadSection.classList.add(CLASS_HIDDEN);
                 }
                 return;
             }
 
             if (loadSection) {
-                loadSection.style.display = 'block';
+                loadSection.classList.remove(CLASS_HIDDEN);
             }
 
             if (dropdown) {

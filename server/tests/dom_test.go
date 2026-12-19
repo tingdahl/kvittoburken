@@ -12,7 +12,7 @@ import (
 func TestDOMReferences(t *testing.T) {
 	// Read all HTML files from client directory (relative to project root)
 	htmlFiles := []string{
-		"../../client/index.html",
+		"../../client/app.html",
 		"../../client/viewfile.html",
 		"../../client/privacy.html",
 	}
@@ -62,7 +62,7 @@ func TestDOMReferences(t *testing.T) {
 			if len(call) > 1 {
 				id := call[1]
 				if !validIDs[id] {
-					t.Errorf("DOM mismatch in %s: ID '%s' is referenced via getElementById but does not exist in index.html", file, id)
+					t.Errorf("DOM mismatch in %s: ID '%s' is referenced via getElementById but does not exist in app.html", file, id)
 				}
 			}
 		}

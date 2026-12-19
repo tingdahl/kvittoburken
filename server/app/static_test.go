@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/tingdahl/goutils/storage"
 )
@@ -114,8 +115,8 @@ func TestServeStaticAsset_ZstdAndHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to compress html: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(tempDir, "index.html.zst"), htmlCompressed, 0644); err != nil {
-		t.Fatalf("Failed to write index.html.zst: %v", err)
+	if err := os.WriteFile(filepath.Join(tempDir, "app.html.zst"), htmlCompressed, 0644); err != nil {
+		t.Fatalf("Failed to write app.html.zst: %v", err)
 	}
 	initCSP(tempDir)
 	if cspHeaderValue == "" {
@@ -123,5 +124,47 @@ func TestServeStaticAsset_ZstdAndHeaders(t *testing.T) {
 	}
 	if !strings.Contains(cspHeaderValue, "'wasm-unsafe-eval'") {
 		t.Errorf("Expected CSP header to allow WebAssembly via 'wasm-unsafe-eval', got: %s", cspHeaderValue)
+	}
+}
+
+func TestHandleSPA_RootRedirectAndAppEntry(t *testing.T) {
+	srv := &webServer{
+		staticFS: fstest.MapFS{
+			"app.html": {Data: []byte("<html><body>Kvittoburken App</body></html>")},
+		},
+	}
+
+	// 1. GET / redirects to /app
+	reqRoot := httptest.NewRequest(http.MethodGet, "/", nil)
+	recRoot := httptest.NewRecorder()
+	srv.handleSPA(recRoot, reqRoot)
+	if recRoot.Code != http.StatusFound || recRoot.Header().Get("Location") != "/app" {
+		t.Errorf("GET /: status=%d location=%q, want 302 /app", recRoot.Code, recRoot.Header().Get("Location"))
+	}
+
+	// 2. GET /?invite=abc&foo=1 preserves query string on redirect
+	reqQuery := httptest.NewRequest(http.MethodGet, "/?invite=abc&foo=1", nil)
+	recQuery := httptest.NewRecorder()
+	srv.handleSPA(recQuery, reqQuery)
+	if recQuery.Code != http.StatusFound || recQuery.Header().Get("Location") != "/app?invite=abc&foo=1" {
+		t.Errorf("GET /?invite=abc&foo=1: status=%d location=%q, want 302 /app?invite=abc&foo=1", recQuery.Code, recQuery.Header().Get("Location"))
+	}
+
+	// 3. GET /app, /app.html, and deep-linked /app/<company-id>/... serve the app HTML
+	for _, path := range []string{"/app", "/app.html", "/app/42/transactions", "/app/42/transaction/7"} {
+		reqApp := httptest.NewRequest(http.MethodGet, path, nil)
+		recApp := httptest.NewRecorder()
+		srv.handleSPA(recApp, reqApp)
+		if recApp.Code != http.StatusOK || !strings.Contains(recApp.Body.String(), "Kvittoburken App") {
+			t.Errorf("GET %s: status=%d body=%q, want 200 with app HTML", path, recApp.Code, recApp.Body.String())
+		}
+	}
+
+	// 4. GET /index.html returns 404
+	reqLegacy := httptest.NewRequest(http.MethodGet, "/index.html", nil)
+	recLegacy := httptest.NewRecorder()
+	srv.handleSPA(recLegacy, reqLegacy)
+	if recLegacy.Code != http.StatusNotFound {
+		t.Errorf("GET /index.html: status=%d, want 404", recLegacy.Code)
 	}
 }

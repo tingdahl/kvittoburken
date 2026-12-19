@@ -19,7 +19,7 @@ This document specifies how to prepare `kvittoburken.se` so it can be published 
 │   ├── client/src/core/extension.ts       Typed AppExtension contract │
 │   ├── client/src/core/extension_noop.ts  Default OSS no-op addon     │
 │   ├── client/build.js                    @app-extension esbuild swap │
-│   └── client/index.html                  Empty placeholder slots     │
+│   └── client/app.html                    Empty placeholder slots     │
 └──────────────────────────────────────────────────────────────────────┘
                                  ▲
                                  │ imports server/app (Go module)
@@ -220,7 +220,7 @@ Currently `server/main.go`, `server/html.go`, `server/static.go`, `server/static
    ```
 
 ### 2.3 Add Empty Placeholder Slots in HTML & CSS
-1. **`client/index.html`**:
+1. **`client/app.html`**:
    - Inside `<div class="header-metadata-group">`:
      ```html
      <div id="header-extension-slot" class="extension-slot"></div>

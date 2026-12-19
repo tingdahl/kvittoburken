@@ -7,7 +7,7 @@
     <title>Kvittoburken</title>
     <link rel="stylesheet" href="/kvittoburken.css">
     <script src="/index.js" type="module"></script>
-    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 </head>
 
 <body class="site-wrapper">
@@ -20,7 +20,7 @@
                 <span class="hamburger-line"></span>
             </button>
             <h1><span id="company-name"></span> <a id="company-settings" class="main-load" href="#"
-                    page="company_settings"><img src="settings.svg" alt="Settings"></a></h1>
+                    page="company_settings"><img src="/settings.svg" alt="Settings"></a></h1>
         </div>
         <div class="header-metadata-group">
             <p><span data-i18n="USER"></span> <span id="user"></span></p>
@@ -158,14 +158,16 @@
                 </table>
             </div>
         </div>
-        <div id="select-company-panel" class="hidden">
+        <div id="select-company-panel" class="settings-panel hidden">
             <h1 data-i18n="LOAD_OR_CREATE_COMPANY"></h1>
-            <div id="load-company-section">
+            <section id="load-company-section" class="settings-section">
                 <h2 data-i18n="LOAD_COMPANY"></h2>
                 <select id="company-select-dropdown"></select>
-                <button id="load-company-button" data-i18n="LOAD_COMPANY"></button>
-            </div>
-            <div id="create-company-section">
+                <div class="settings-actions">
+                    <button type="button" id="load-company-button" class="btn btn-primary" data-i18n="LOAD_COMPANY"></button>
+                </div>
+            </section>
+            <section id="create-company-section" class="settings-section">
                 <h2 data-i18n="CREATE_COMPANY"></h2>
                 <label for="new-company-name-input" data-i18n="COMPANY_NAME"></label>
                 <input type="text" value="" id="new-company-name-input">
@@ -176,45 +178,53 @@
                     <input type="radio" id="corporation" name="company-type" value="corporation">
                     <label for="corporation" data-i18n="CORPORATION"></label>
                 </div>
-                <button id="create-company-button" data-i18n="CREATE_COMPANY"></button>
-            </div>
-            <div id="import-company-section">
+                <div class="settings-actions">
+                    <button type="button" id="create-company-button" class="btn btn-primary" data-i18n="CREATE_COMPANY"></button>
+                </div>
+            </section>
+            <section id="import-company-section" class="settings-section">
                 <h2 data-i18n="IMPORT_COMPANY"></h2>
                 <p data-i18n="IMPORT_COMPANY_DESC"></p>
                 <input type="file" id="import-company-file-input" accept=".zip,application/zip" class="hidden">
-                <button id="import-company-button" data-i18n="IMPORT_COMPANY_BUTTON"></button>
-            </div>
-            <div id="export-company-section" class="hidden">
+                <div class="settings-actions">
+                    <button type="button" id="import-company-button" class="btn btn-secondary" data-i18n="IMPORT_COMPANY_BUTTON"></button>
+                </div>
+            </section>
+            <section id="export-company-section" class="settings-section hidden">
                 <h2 data-i18n="EXPORT_COMPANY_HEADER"></h2>
                 <p data-i18n="EXPORT_COMPANY_HELP"></p>
-                <button id="export-company-button" class="btn btn-secondary" data-i18n="EXPORT_COMPANY"></button>
+                <div class="settings-actions">
+                    <button type="button" id="export-company-button" class="btn btn-secondary" data-i18n="EXPORT_COMPANY"></button>
+                </div>
                 <p id="export-company-status" class="settings-status"></p>
-            </div>
+            </section>
         </div>
-        <div id="company-settings-panel" class="hidden">
+        <div id="company-settings-panel" class="settings-panel hidden">
             <h1 data-i18n="COMPANY_SETTINGS"></h1>
-            <h2 data-i18n="COMPANY_DETAILS"></h2>
-            <span data-i18n="COMPANY_NAME"></span>
-            <input type="text" value="" id="company-name-input">
-            <span data-i18n="LEGAL_ID"></span>
-            <input type="text" value="" id="legal-id-input">
-            <span data-i18n="VAT"></span>
-            <input type="text" value="" id="vat-number-input">
-            <span data-i18n="COMPANY_TYPE"></span>
-            <select id="company-type-select">
-                <option value="0" data-i18n="TYPE_PRIVATE"></option>
-                <option value="1" data-i18n="TYPE_INCORPORATED"></option>
-            </select>
-            <div id="paid-until-container" class="hidden">
-                <span data-i18n="PAID_UNTIL"></span>
-                <input type="text" value="" id="paid-until-input" readonly disabled>
-            </div>
-            <div>
-                <button id="save-company-button" data-i18n="SAVE"></button>
-            </div>
-            <p id="company-settings-status" class="settings-status"></p>
-            <div id="company-settings-extension-slot" class="extension-slot"></div>
-            <div id="company-users-section">
+            <section id="company-details-section" class="settings-section">
+                <h2 data-i18n="COMPANY_DETAILS"></h2>
+                <label for="company-name-input" data-i18n="COMPANY_NAME"></label>
+                <input type="text" value="" id="company-name-input">
+                <label for="legal-id-input" data-i18n="LEGAL_ID"></label>
+                <input type="text" value="" id="legal-id-input">
+                <label for="vat-number-input" data-i18n="VAT"></label>
+                <input type="text" value="" id="vat-number-input">
+                <label for="company-type-select" data-i18n="COMPANY_TYPE"></label>
+                <select id="company-type-select">
+                    <option value="0" data-i18n="TYPE_PRIVATE"></option>
+                    <option value="1" data-i18n="TYPE_INCORPORATED"></option>
+                </select>
+                <div id="paid-until-container" class="hidden">
+                    <label for="paid-until-input" data-i18n="PAID_UNTIL"></label>
+                    <input type="text" value="" id="paid-until-input" readonly disabled>
+                </div>
+                <div class="settings-actions">
+                    <button type="button" id="save-company-button" class="btn btn-primary" data-i18n="SAVE"></button>
+                </div>
+                <p id="company-settings-status" class="settings-status"></p>
+            </section>
+            <div id="company-settings-extension-slot" class="extension-slot settings-section"></div>
+            <section id="company-users-section" class="settings-section">
                 <h2 data-i18n="USERS"></h2>
                 <div class="table-responsive">
                     <table id="company-users-table">
@@ -259,48 +269,53 @@
                             rel="noopener noreferrer" data-i18n="INVITE_OPEN_EMAIL"></a>
                     </div>
                 </div>
-            </div>
-            <div class="danger-zone-section">
+            </section>
+            <section class="settings-section danger-zone-section">
                 <h2 data-i18n="DELETE_COMPANY"></h2>
                 <p class="danger-zone-desc" data-i18n="DELETE_COMPANY_SECTION_DESC"></p>
-                <button id="delete-company-button" data-i18n="DELETE_COMPANY"></button>
-            </div>
+                <div class="settings-actions">
+                    <button type="button" id="delete-company-button" class="btn btn-danger" data-i18n="DELETE_COMPANY"></button>
+                </div>
+            </section>
         </div>
-        <div id="accounting-settings-panel" class="hidden">
-                    <h1 data-i18n="ACCOUNTING_SETTINGS"></h1>
-                    <h2 data-i18n="PERIOD_LOCKING"></h2>
-                    <p data-i18n="LOCKED_UNTIL_HELP"></p>
-                    <label for="locked-until-date-input" data-i18n="LOCKED_UNTIL_DATE"></label>
-                    <input type="date" id="locked-until-date-input">
-                    <h2 data-i18n="ACCOUNTING_METHOD"></h2>
-                    <p data-i18n="ACCOUNTING_METHOD_HELP"></p>
-                    <div class="radio-group mb-6">
-                        <input type="radio" id="accounting-method-accrual" name="accounting-method" value="accrual"
-                            checked>
-                        <label for="accounting-method-accrual" data-i18n="ACCRUAL_ACCOUNTING"></label>
-                        <input type="radio" id="accounting-method-cash" name="accounting-method" value="cash">
-                        <label for="accounting-method-cash" data-i18n="CASH_BASIS_ACCOUNTING"></label>
-                    </div>
-                    <div>
-                        <button id="clear-locked-until-button" data-i18n="CLEAR"></button>
-                        <button id="save-accounting-settings-button" data-i18n="SAVE"></button>
-                    </div>
-                    <p id="accounting-settings-status" class="settings-status"></p>
-
-                    <h2 data-i18n="SIE_SECTION_HEADER"></h2>
-                    <p data-i18n="SIE_SECTION_HELP"></p>
-                    <div class="sie-settings-actions">
-                        <div class="sie-export-controls">
-                            <select id="accounting-settings-sie-year-select"></select>
-                            <button type="button" id="export-sie-button" class="btn btn-secondary">
-                                <span class="btn-icon">⬇</span> <span data-i18n="EXPORT_SIE"></span>
-                            </button>
-                        </div>
-                        <button type="button" id="import-sie-button" class="btn btn-secondary">
-                            <span class="btn-icon">⬆</span> <span data-i18n="IMPORT_SIE"></span>
+        <div id="accounting-settings-panel" class="settings-panel hidden">
+            <h1 data-i18n="ACCOUNTING_SETTINGS"></h1>
+            <section class="settings-section">
+                <h2 data-i18n="PERIOD_LOCKING"></h2>
+                <p data-i18n="LOCKED_UNTIL_HELP"></p>
+                <label for="locked-until-date-input" data-i18n="LOCKED_UNTIL_DATE"></label>
+                <input type="date" id="locked-until-date-input">
+                <h2 data-i18n="ACCOUNTING_METHOD"></h2>
+                <p data-i18n="ACCOUNTING_METHOD_HELP"></p>
+                <div class="radio-group">
+                    <input type="radio" id="accounting-method-accrual" name="accounting-method" value="accrual"
+                        checked>
+                    <label for="accounting-method-accrual" data-i18n="ACCRUAL_ACCOUNTING"></label>
+                    <input type="radio" id="accounting-method-cash" name="accounting-method" value="cash">
+                    <label for="accounting-method-cash" data-i18n="CASH_BASIS_ACCOUNTING"></label>
+                </div>
+                <div class="settings-actions">
+                    <button type="button" id="clear-locked-until-button" class="btn btn-secondary" data-i18n="CLEAR"></button>
+                    <button type="button" id="save-accounting-settings-button" class="btn btn-primary" data-i18n="SAVE"></button>
+                </div>
+                <p id="accounting-settings-status" class="settings-status"></p>
+            </section>
+            <section class="settings-section">
+                <h2 data-i18n="SIE_SECTION_HEADER"></h2>
+                <p data-i18n="SIE_SECTION_HELP"></p>
+                <div class="sie-settings-actions">
+                    <div class="sie-export-controls">
+                        <select id="accounting-settings-sie-year-select"></select>
+                        <button type="button" id="export-sie-button" class="btn btn-secondary">
+                            <span class="btn-icon">⬇</span> <span data-i18n="EXPORT_SIE"></span>
                         </button>
                     </div>
+                    <button type="button" id="import-sie-button" class="btn btn-secondary">
+                        <span class="btn-icon">⬆</span> <span data-i18n="IMPORT_SIE"></span>
+                    </button>
                 </div>
+            </section>
+        </div>
                 <div id="chart-of-accounts-panel" class="hidden">
                     <div class="panel-header-row">
                         <h1 data-i18n="CHART_OF_ACCOUNTS"></h1>

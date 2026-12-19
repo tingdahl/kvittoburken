@@ -14,7 +14,8 @@ description: |
   statement import, and receipt management.
 # END:METADATA
 
-grade: devel
+# Must be "stable" to be releasable to the candidate/stable channels.
+grade: stable
 confinement: strict
 
 apps:
@@ -37,7 +38,12 @@ parts:
       - libgtk-3-dev
       - pkg-config
     override-build: |
-      VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo '0.0.0-dev')"
+      # CI writes the release version (e.g. 26.1219.7.0) to .release-version for prod builds.
+      if [ -f .release-version ]; then
+        VERSION="$(tr -d '[:space:]' < .release-version)"
+      else
+        VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo '0.0.0-dev')"
+      fi
       craftctl set version="$VERSION"
       mkdir -p "$CRAFT_PART_INSTALL/bin" "$CRAFT_PART_INSTALL/usr/share/applications"
       cp snap/gui/kvittoburken.desktop "$CRAFT_PART_INSTALL/usr/share/applications/kvittoburken.desktop"

@@ -1,0 +1,243 @@
+name: Release (prod)
+
+# Started by promote.yml (pushes made with GITHUB_TOKEN don't trigger workflows),
+# or manually for an existing version tag.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build, e.g. 26.1219.7.0 (tag v<version> must exist)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-assets:
+    name: Build Frontend Assets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v7
+        with:
+          ref: v${{ inputs.version }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: 'go.work'
+          cache-dependency-path: server/go.sum
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install client dependencies
+        working-directory: ./client
+        run: npm ci
+
+      - name: Install protobuf compiler and protoc-gen-go
+        run: |
+          sudo apt-get update && sudo apt-get install -y protobuf-compiler librsvg2-bin
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+
+      - name: Download Go module dependencies
+        env:
+          GOWORK: 'off'
+        run: go -C server mod download
+
+      - name: Build protobufs, BAS kontoplan, and frontend assets
+        env:
+          GOWORK: 'off'
+        run: |
+          touch client/node_modules/.install-stamp
+          make build-assets
+
+      - name: Render MSIX logos from SVG
+        run: |
+          mkdir -p msix-assets
+          for spec in Square44x44Logo:44 Square150x150Logo:150 StoreLogo:50; do
+            rsvg-convert -w "${spec#*:}" -h "${spec#*:}" snap/gui/kvittoburken.svg -o "msix-assets/${spec%%:*}.png"
+          done
+
+      - name: Upload built frontend assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: client-public
+          path: client/public
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload generated Go protobufs
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-protos
+          path: server/**/*.pb.go
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload MSIX logos
+        uses: actions/upload-artifact@v7
+        with:
+          name: msix-assets
+          path: msix-assets
+          if-no-files-found: error
+          retention-days: 1
+
+  build-windows:
+    name: Build Windows exe and MSIX
+    needs: build-assets
+    runs-on: windows-latest
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v7
+        with:
+          ref: v${{ inputs.version }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: 'go.work'
+          cache-dependency-path: desktop/go.sum
+
+      - name: Download frontend assets
+        uses: actions/download-artifact@v8
+        with:
+          name: client-public
+          path: desktop/embedded_assets
+
+      - name: Download generated Go protobufs
+        uses: actions/download-artifact@v8
+        with:
+          name: server-protos
+          path: server
+
+      - name: Download MSIX logos
+        uses: actions/download-artifact@v8
+        with:
+          name: msix-assets
+          path: msix-assets
+
+      - name: Build standalone Windows executable
+        shell: pwsh
+        env:
+          GOWORK: 'off'
+          CGO_ENABLED: '0'
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          go -C desktop build `
+            -tags="embed_assets" `
+            -ldflags="-H=windowsgui -w -s" `
+            -o ../dist/Kvittoburken-windows-amd64.exe .
+
+      - name: Package MSIX (Store-ready, unsigned)
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ secrets.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ secrets.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ secrets.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          ./desktop/packaging/windows/build_msix.ps1 `
+            -Version '${{ inputs.version }}' `
+            -Exe dist/Kvittoburken-windows-amd64.exe `
+            -AssetsDir msix-assets `
+            -Out dist/Kvittoburken-windows-amd64.msix
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: kvittoburken-windows-prod
+          path: dist/Kvittoburken-windows-amd64.*
+          retention-days: 7
+
+  build-snap:
+    name: Build Linux Snap
+    needs: build-assets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v7
+        with:
+          ref: v${{ inputs.version }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: 'go.work'
+          cache-dependency-path: desktop/go.sum
+
+      - name: Sync project metadata into snapcraft.yaml
+        env:
+          GOWORK: 'off'
+        run: go run scripts/sync_metadata.go
+
+      - name: Stamp release version
+        run: echo '${{ inputs.version }}' > .release-version
+
+      - name: Download frontend assets
+        uses: actions/download-artifact@v8
+        with:
+          name: client-public
+          path: desktop/embedded_assets
+
+      - name: Download generated Go protobufs
+        uses: actions/download-artifact@v8
+        with:
+          name: server-protos
+          path: server
+
+      - name: Build Snap package
+        id: snapcraft
+        uses: snapcore/action-build@v1
+
+      - name: Copy Snap package to stable filename
+        run: |
+          mkdir -p dist
+          cp "${{ steps.snapcraft.outputs.snap }}" dist/kvittoburken-linux-amd64.snap
+
+      - name: Upload Snap artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: kvittoburken-snap-prod
+          path: dist/kvittoburken-linux-amd64.snap
+          retention-days: 7
+
+  # Single final step: nothing is published unless every build succeeded.
+  publish:
+    name: Publish (GitHub Release + Snap Store latest/stable)
+    needs: [build-windows, build-snap]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: kvittoburken-windows-prod
+          path: release-assets
+
+      - name: Download Snap artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: kvittoburken-snap-prod
+          path: release-assets
+
+      - name: Publish Snap to Snap Store (latest/stable)
+        uses: snapcore/action-publish@v1
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          snap: release-assets/kvittoburken-linux-amd64.snap
+          release: stable
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ inputs.version }}
+          name: ${{ inputs.version }}
+          generate_release_notes: true
+          make_latest: true
+          files: release-assets/*

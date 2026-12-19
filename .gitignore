@@ -34,3 +34,4 @@ server/oidc-config.json
 # Common agent things
 .agents
 AGENTS.md
+.release-version

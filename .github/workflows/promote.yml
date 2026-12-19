@@ -1,0 +1,97 @@
+name: Promote main to prod
+
+# Manual promotion: fast-forwards `prod` to the tested tip of `main` and tags it
+# with a date based version (YY.MMDD.<run>.0, MSIX/Store compatible).
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit on main to promote (default: tip of main)'
+        required: false
+        default: ''
+
+concurrency:
+  group: promote-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  promote:
+    name: Fast-forward prod and tag version
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout main with full history
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Resolve commit to promote
+        id: target
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          SHA="$(git rev-parse "${INPUT_REF:-origin/main}^{commit}")"
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::$SHA is not on main"
+            exit 1
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Require passing CI on the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          RESULT="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${SHA}&event=push&status=completed" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
+          if [ "$RESULT" -lt 1 ]; then
+            echo "::error::No successful CI run found for $SHA"
+            exit 1
+          fi
+
+      - name: Compute version
+        id: version
+        run: |
+          # YY.MMDD.<run>.0 ; every part must be <= 65535 and the last part 0 for the Store.
+          RUN=$(( GITHUB_RUN_NUMBER % 65535 ))
+          YY=$(( 10#$(date -u +%y) ))
+          MMDD=$(( 10#$(date -u +%m%d) ))
+          VERSION="${YY}.${MMDD}.${RUN}.0"
+          if git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
+            echo "::error::Tag v${VERSION} already exists"
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Version: ${VERSION}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fast-forward prod and push tag
+        env:
+          SHA: ${{ steps.target.outputs.sha }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin prod >/dev/null 2>&1; then
+            git fetch origin prod
+            if ! git merge-base --is-ancestor origin/prod "$SHA"; then
+              echo "::error::prod has diverged from main; cannot fast-forward"
+              exit 1
+            fi
+          fi
+          git tag -a "v${VERSION}" "$SHA" -m "Release ${VERSION}"
+          git push origin "${SHA}:refs/heads/prod" "refs/tags/v${VERSION}"
+
+      # Pushes made with GITHUB_TOKEN do not trigger other workflows, so the
+      # prod build must be started explicitly once it exists.
+      - name: Trigger prod build
+        if: ${{ hashFiles('.github/workflows/release-prod.yml') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh workflow run release-prod.yml --ref prod -f version="${VERSION}"

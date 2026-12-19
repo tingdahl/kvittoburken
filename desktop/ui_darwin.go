@@ -20,6 +20,10 @@ import (
 	"unsafe"
 )
 
+func init() {
+	runtime.LockOSThread()
+}
+
 var (
 	darwinUIMu          sync.RWMutex
 	darwinOpenHandler   func()

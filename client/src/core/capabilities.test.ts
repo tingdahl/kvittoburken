@@ -18,6 +18,7 @@ describe('capabilities', () => {
             mode: 'server',
             multi_user: true,
             auth_required: true,
+            skattekonto_enabled: false,
         });
     });
 
@@ -28,6 +29,7 @@ describe('capabilities', () => {
                     mode: 'local',
                     multi_user: false,
                     auth_required: false,
+                    skattekonto_enabled: false,
                 }),
                 { status: 200, headers: { 'Content-Type': 'application/json' } }
             )
@@ -38,6 +40,7 @@ describe('capabilities', () => {
             mode: 'local',
             multi_user: false,
             auth_required: false,
+            skattekonto_enabled: false,
         });
         expect(getCapabilities()).toEqual(caps);
     });
@@ -61,6 +64,7 @@ describe('capabilities', () => {
             multi_user: true,
             auth_required: true,
             incoming_email_domain: 'email.kvittoburken.se',
+            skattekonto_enabled: false,
         });
 
         globalThis.fetch = vi.fn().mockResolvedValueOnce(
@@ -79,6 +83,23 @@ describe('capabilities', () => {
         expect('incoming_email_domain' in capsEmpty).toBe(false);
     });
 
+    it('parses skattekonto_enabled when true in server mode', async () => {
+        globalThis.fetch = vi.fn().mockResolvedValue(
+            new Response(
+                JSON.stringify({
+                    mode: 'server',
+                    multi_user: true,
+                    auth_required: true,
+                    skattekonto_enabled: true,
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } }
+            )
+        ) as any;
+
+        const caps = await loadCapabilities();
+        expect(caps.skattekonto_enabled).toBe(true);
+    });
+
     it('falls back to server defaults when endpoint fails', async () => {
         globalThis.fetch = vi.fn().mockRejectedValue(new Error('network error')) as any;
 
@@ -87,6 +108,7 @@ describe('capabilities', () => {
             mode: 'server',
             multi_user: true,
             auth_required: true,
+            skattekonto_enabled: false,
         });
     });
 });

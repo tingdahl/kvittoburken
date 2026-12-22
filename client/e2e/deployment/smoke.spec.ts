@@ -5,11 +5,12 @@ test.describe('Deployment Smoke Tests', () => {
         const capsResp = await request.get(getApiUrl('/api/v1/capabilities'));
         expect(capsResp.ok()).toBe(true);
         const caps = await capsResp.json();
-        expect(caps).toEqual({
+        expect(caps).toMatchObject({
             mode: 'server',
             multi_user: true,
             auth_required: true,
         });
+        expect(typeof caps.skattekonto_enabled).toBe('boolean');
 
         const unauthCompanies = await request.get(getApiUrl('/api/v1/companies'));
         expect(unauthCompanies.status()).toBe(401);

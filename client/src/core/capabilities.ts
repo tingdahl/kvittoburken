@@ -5,12 +5,14 @@ export interface AppCapabilities {
     multi_user: boolean;
     auth_required: boolean;
     incoming_email_domain?: string;
+    skattekonto_enabled: boolean;
 }
 
 const DEFAULT_CAPABILITIES: AppCapabilities = {
     mode: 'server',
     multi_user: true,
     auth_required: true,
+    skattekonto_enabled: false,
 };
 
 let currentCapabilities: AppCapabilities = { ...DEFAULT_CAPABILITIES };
@@ -29,6 +31,7 @@ export async function loadCapabilities(): Promise<AppCapabilities> {
                     mode: raw.mode === 'local' ? 'local' : 'server',
                     multi_user: typeof raw.multi_user === 'boolean' ? raw.multi_user : DEFAULT_CAPABILITIES.multi_user,
                     auth_required: typeof raw.auth_required === 'boolean' ? raw.auth_required : DEFAULT_CAPABILITIES.auth_required,
+                    skattekonto_enabled: typeof raw.skattekonto_enabled === 'boolean' ? raw.skattekonto_enabled : DEFAULT_CAPABILITIES.skattekonto_enabled,
                 };
                 if (typeof raw.incoming_email_domain === 'string' && raw.incoming_email_domain.trim() !== '') {
                     nextCaps.incoming_email_domain = raw.incoming_email_domain.trim();

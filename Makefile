@@ -1,7 +1,7 @@
 export PATH := $(shell go env GOPATH)/bin:$(PATH)
 ASSETS_BASE_URL ?=
 ASSETS_URL ?= $(ASSETS_BASE_URL)
-API_BASE_URL ?=
+API_URL ?=
 IMAGE_NAME ?= kvittoburken
 IMAGE_TAG ?= latest
 ENVIRONMENT ?= dev
@@ -63,7 +63,7 @@ generate-bas:
 
 build-assets: sync-metadata build-proto generate-bas $(CLIENT_NODE_MODULES)
 	@echo "Compiling and bundling frontend assets..."
-	cd client && ASSETS_URL="$(ASSETS_URL)" API_BASE_URL="$(API_BASE_URL)" EXTENSION_ENTRY="$(EXTENSION_ENTRY)" npm run build
+	cd client && ASSETS_URL="$(ASSETS_URL)" API_URL="$(API_URL)" EXTENSION_ENTRY="$(EXTENSION_ENTRY)" npm run build
 	@echo "Copying worker assets..."
 	mkdir -p client/public/vendor/pdfjs
 	cp client/node_modules/pdfjs-dist/build/pdf.worker.min.mjs client/public/vendor/pdfjs/pdf.worker.min.mjs
@@ -182,6 +182,6 @@ container:
 	docker build -t $(CONTAINER_IMAGE) \
 		--build-arg ENVIRONMENT="$(ENVIRONMENT)" \
 		--build-arg ASSETS_URL="$(ASSETS_URL)" \
-		--build-arg API_BASE_URL="$(API_BASE_URL)" .
+		--build-arg API_URL="$(API_URL)" .
 
 docker-build: container

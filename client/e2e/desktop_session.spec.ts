@@ -33,6 +33,7 @@ test.describe('Desktop Local Session & Security Gate', () => {
             mode: 'local',
             multi_user: false,
             auth_required: false,
+            skattekonto_enabled: false,
         });
 
         // Theme toggle switches data-theme on html and persists across reload

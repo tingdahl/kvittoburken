@@ -460,5 +460,17 @@
     "ERROR_IMPORT_NETWORK": "Nätverksfel vid import av företag.",
     "THEME_LIGHT": "Ljust",
     "THEME_DARK": "Mörkt",
-    "THEME_TOGGLE_TITLE": "Växla mellan ljust och mörkt tema"
+    "THEME_TOGGLE_TITLE": "Växla mellan ljust och mörkt tema",
+    "READ_SKATTEKONTO": "Hämta skattekonto",
+    "SKATTEKONTO_CONNECTING": "Ansluter till Skatteverket...",
+    "SKATTEKONTO_DISABLED_NO_CREDENTIALS": "Skatteverkets API-uppgifter är inte konfigurerade på servern.",
+    "SKATTEKONTO_DISABLED_NO_ORG_NR": "Organisationsnummer måste anges i företagsinställningarna.",
+    "SKATTEKONTO_DISABLED_NO_1630": "Konto 1630 (Skattekonto) saknas eller är inaktiverat i kontoplanen.",
+    "SKATTEKONTO_IMPORT_SUCCESS": "Skattekonto uppdaterat: {imported} nya transaktioner hämtade ({skipped} dubbletter hoppades över).",
+    "SKATTEKONTO_IMPORT_CANCELLED": "Hämtning från Skatteverket avbröts.",
+    "SKATTEKONTO_IMPORT_ERROR": "Kunde inte hämta transaktioner från Skatteverket.",
+    "SKATTEKONTO_ERROR_UNAUTHORIZED": "Behörighet saknas för företagets skattekonto hos Skatteverket.",
+    "SKATTEKONTO_ERROR_NOT_FOUND": "Inget registrerat skattekonto hittades för organisationsnumret.",
+    "SKATTEKONTO_ERROR_CLOSED": "Skattekontot är stängt hos Skatteverket.",
+    "SKATTEKONTO_ERROR_INVALID_ORG_NR": "Ogiltigt organisationsnummer."
 }

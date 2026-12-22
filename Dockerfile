@@ -41,13 +41,13 @@ COPY . ./
 WORKDIR /app
 ARG ASSETS_URL=""
 ARG ASSETS_BASE_URL=""
-ARG API_BASE_URL=""
+ARG API_URL=""
 ARG ENVIRONMENT="dev"
 
 RUN touch /app/client/node_modules/.install-stamp && \
     ASSET_URL="${ASSETS_URL:-$ASSETS_BASE_URL}" && \
     make build-proto && \
-    make build-assets ASSETS_URL="${ASSET_URL}" API_BASE_URL="${API_BASE_URL}" && \
+    make build-assets ASSETS_URL="${ASSET_URL}" API_URL="${API_URL}" && \
     make lint test
 
 # Symlink /app/dist to client/public for automated static asset extraction

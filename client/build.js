@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const assetsBaseUrl = (process.env.ASSETS_URL || process.env.ASSETS_BASE_URL || '').replace(/\/+$/, '');
-const apiBaseUrl = (process.env.API_BASE_URL || '').replace(/\/+$/, '');
+const apiBaseUrl = (process.env.API_URL || '').replace(/\/+$/, '');
 
-console.log(`Building frontend bundle (ASSETS_BASE_URL: "${assetsBaseUrl}", API_BASE_URL: "${apiBaseUrl}")...`);
+console.log(`Building frontend bundle (ASSETS_BASE_URL: "${assetsBaseUrl}", API_URL: "${apiBaseUrl}")...`);
 
 // Generate static public auth configuration from oidc-config.json at build time
 function generatePublicAuthConfig() {

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { InboxPage } from "./inbox_page.js";
-import { banking, files } from "../../proto/compiled_proto.js";
+import { banking, files, companies } from "../../proto/compiled_proto.js";
 import { setCapabilitiesForTest } from "../../core/capabilities.js";
+import { I18n } from "../../core/i18n.js";
 import * as thumbUtils from "./thumbnail_utils.js";
 import { appExtension } from "@app-extension";
 import { AddTransactionPage } from "../accounting/add_transaction/add_transaction_page.js";
@@ -69,9 +70,25 @@ describe("InboxPage", () => {
             addTransactions: vi.fn().mockResolvedValue({}),
         };
 
-        mockCompanyManager = {};
+        mockCompanyManager = {
+            getCompanyId: vi.fn().mockReturnValue("1"),
+            getCompanyDetails: vi.fn().mockReturnValue(
+                companies.CompanyProtoRow.create({
+                    id: 1,
+                    name: "Test AB",
+                    legalId: "556036-0793",
+                    companyType: companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_INCORPORATED,
+                })
+            ),
+            getAccountingManager: vi.fn().mockReturnValue({
+                getAccounts: vi.fn().mockResolvedValue([
+                    { number: 1630, name: "Skattekonto", disabled: false },
+                ]),
+            }),
+            getToken: vi.fn().mockResolvedValue("tok-test"),
+        };
         mockPageManager = {};
-        setCapabilitiesForTest(null);
+        setCapabilitiesForTest({ mode: "server", skattekonto_enabled: true });
 
         page = new InboxPage(
             mockFilesManager,
@@ -86,6 +103,7 @@ describe("InboxPage", () => {
         document.body.classList.remove("read-only");
         vi.restoreAllMocks();
         vi.unstubAllGlobals();
+        window.history.replaceState({}, "", "/");
     });
 
     it("renders unassociated transactions with checkboxes and delete selected button", async () => {
@@ -317,7 +335,6 @@ describe("InboxPage", () => {
     });
 
     it("disables upload, import, booking, matching, and delete controls while keeping preview enabled in read-only mode", async () => {
-        mockCompanyManager.getCompanyDetails = () => ({ id: 123456 });
         vi.spyOn(appExtension, "isReadOnly").mockReturnValue(true);
         mockFilesManager.getUnassignedFiles = vi.fn().mockResolvedValue([
             files.FileMetadataProto.create({
@@ -332,6 +349,7 @@ describe("InboxPage", () => {
         await page.refresh();
 
         expect((document.querySelector("#btn-read-bank-statement") as HTMLButtonElement).disabled).toBe(true);
+        expect((document.querySelector("#btn-read-skattekonto") as HTMLButtonElement).disabled).toBe(true);
         expect((document.querySelector("#inbox-file-input") as HTMLInputElement).disabled).toBe(true);
         expect((document.querySelector("#inbox-bank-statement-input") as HTMLInputElement).disabled).toBe(true);
         expect(document.querySelector("#inbox-dropzone")!.classList.contains("read-only-disabled")).toBe(true);
@@ -344,5 +362,121 @@ describe("InboxPage", () => {
 
         // Viewing remains enabled
         expect((document.querySelector(".inbox-view-btn") as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("hides skattekonto button in local mode and for private companies", async () => {
+        setCapabilitiesForTest({ mode: "local", skattekonto_enabled: true });
+        await page.init();
+        await page.refresh();
+        expect(document.querySelector("#btn-read-skattekonto")).toBeNull();
+
+        setCapabilitiesForTest({ mode: "server", skattekonto_enabled: true });
+        mockCompanyManager.getCompanyDetails = vi.fn().mockReturnValue(
+            companies.CompanyProtoRow.create({
+                id: 1,
+                name: "Privat",
+                companyType: companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_PRIVATE,
+            })
+        );
+        await page.refresh();
+        expect(document.querySelector("#btn-read-skattekonto")).toBeNull();
+    });
+
+    it("disables skattekonto button when credentials, orgnr, or account 1630 are missing", async () => {
+        await page.init();
+
+        // Missing credentials
+        setCapabilitiesForTest({ mode: "server", skattekonto_enabled: false });
+        await page.refresh();
+        let btn = document.querySelector("#btn-read-skattekonto") as HTMLButtonElement;
+        expect(btn).not.toBeNull();
+        expect(btn.disabled).toBe(true);
+
+        // Missing orgnr
+        setCapabilitiesForTest({ mode: "server", skattekonto_enabled: true });
+        mockCompanyManager.getCompanyDetails = vi.fn().mockReturnValue(
+            companies.CompanyProtoRow.create({
+                id: 1,
+                name: "Test AB",
+                legalId: "",
+                companyType: companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_INCORPORATED,
+            })
+        );
+        await page.refresh();
+        btn = document.querySelector("#btn-read-skattekonto") as HTMLButtonElement;
+        expect(btn.disabled).toBe(true);
+
+        // Missing/disabled account 1630
+        mockCompanyManager.getCompanyDetails = vi.fn().mockReturnValue(
+            companies.CompanyProtoRow.create({
+                id: 1,
+                name: "Test AB",
+                legalId: "556036-0793",
+                companyType: companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_INCORPORATED,
+            })
+        );
+        mockCompanyManager.getAccountingManager = vi.fn().mockReturnValue({
+            getAccounts: vi.fn().mockResolvedValue([
+                { number: 1630, name: "Skattekonto", disabled: true },
+            ]),
+        });
+        await page.refresh();
+        btn = document.querySelector("#btn-read-skattekonto") as HTMLButtonElement;
+        expect(btn.disabled).toBe(true);
+    });
+
+    it("enables skattekonto button when prerequisites are met and calls authorize endpoint", async () => {
+        const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+            new Response(JSON.stringify({ authorize_url: "https://peroauth2.test.skatteverket.se/authorize?state=s" }), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+            })
+        );
+        const assignSpy = vi.fn();
+        const origLocation = window.location;
+        Object.defineProperty(window, "location", {
+            configurable: true,
+            value: { ...origLocation, assign: assignSpy },
+        });
+
+        try {
+            await page.init();
+            await page.refresh();
+
+            const btn = document.querySelector("#btn-read-skattekonto") as HTMLButtonElement;
+            expect(btn).not.toBeNull();
+            expect(btn.disabled).toBe(false);
+
+            btn.click();
+            await new Promise((r) => setTimeout(r, 30));
+
+            expect(fetchSpy).toHaveBeenCalledWith(
+                "/api/v1/companies/1/skattekonto/authorize",
+                expect.objectContaining({
+                    method: "POST",
+                    headers: expect.objectContaining({ Authorization: "Bearer tok-test" }),
+                })
+            );
+            expect(assignSpy).toHaveBeenCalledWith("https://peroauth2.test.skatteverket.se/authorize?state=s");
+        } finally {
+            Object.defineProperty(window, "location", { configurable: true, value: origLocation });
+        }
+    });
+
+    it("renders skattekonto status banner from callback URL params and cleans URL", async () => {
+        I18n.setTranslations({
+            SKATTEKONTO_IMPORT_SUCCESS: "Skattekonto uppdaterat: {imported} nya transaktioner hämtade ({skipped} dubbletter hoppades över).",
+        });
+        window.history.replaceState({}, "", "/app/1/inbox?skattekonto_status=ok&skattekonto_imported=3&skattekonto_skipped=1");
+
+        await page.init();
+        await page.refresh();
+
+        const banner = document.querySelector("#inbox-skattekonto-banner") as HTMLElement;
+        expect(banner.classList.contains("hidden")).toBe(false);
+        expect(banner.textContent).toContain("3");
+        expect(banner.textContent).toContain("1");
+        expect(window.location.search).toBe("");
+        expect(mockBankingManager.getUnassociatedTransactions).toHaveBeenCalledWith(true);
     });
 });

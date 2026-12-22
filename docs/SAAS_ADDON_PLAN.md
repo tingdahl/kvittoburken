@@ -216,7 +216,7 @@ Currently `server/main.go`, `server/html.go`, `server/static.go`, `server/static
 3. **`client/vitest.config.ts`** (or `vite.config.ts`): Alias `@app-extension` to `src/core/extension_noop.ts` so Vitest resolves it cleanly and tests can mock it with `vi.mock('@app-extension', ...)`.
 4. **`Makefile`**: Pass `EXTENSION_ENTRY="$(EXTENSION_ENTRY)"` through `build-assets`:
    ```makefile
-   cd client && ASSETS_URL="$(ASSETS_URL)" API_BASE_URL="$(API_BASE_URL)" EXTENSION_ENTRY="$(EXTENSION_ENTRY)" npm run build
+   cd client && ASSETS_URL="$(ASSETS_URL)" API_URL="$(API_URL)" EXTENSION_ENTRY="$(EXTENSION_ENTRY)" npm run build
    ```
 
 ### 2.3 Add Empty Placeholder Slots in HTML & CSS

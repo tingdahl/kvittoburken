@@ -14,6 +14,7 @@ import (
 	"bokforing/api"
 	"bokforing/common"
 	"bokforing/invitations"
+	"bokforing/skattekonto"
 	"bokforing/users"
 
 	"github.com/gorilla/mux"
@@ -35,6 +36,7 @@ type capabilitiesResponse struct {
 	MultiUser           bool   `json:"multi_user"`
 	AuthRequired        bool   `json:"auth_required"`
 	IncomingEmailDomain string `json:"incoming_email_domain,omitempty"`
+	SkattekontoEnabled  bool   `json:"skattekonto_enabled"`
 }
 
 // setupRoutes initializes all HTTP handlers and routing for the application
@@ -104,17 +106,31 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 			MultiUser:           true,
 			AuthRequired:        true,
 			IncomingEmailDomain: strings.TrimSpace(common.Config().GetConfigString(common.EnvIncomingEmailDomain)),
+			SkattekontoEnabled:  !isLocal && skattekonto.LoadConfig().IsConfigured(),
 		}
 		if isLocal {
 			caps = capabilitiesResponse{
-				Mode:         "local",
-				MultiUser:    false,
-				AuthRequired: false,
+				Mode:               "local",
+				MultiUser:          false,
+				AuthRequired:       false,
+				SkattekontoEnabled: false,
 			}
 		}
 		w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
 		_ = json.NewEncoder(w).Encode(caps)
 	})
+
+	// Register Skattekonto OAuth2 routes only in server mode
+	if !isLocal {
+		stateSecret := ""
+		if sessionTokenManager != nil {
+			stateSecret = sessionTokenManager.Secret
+		}
+		if stateSecret == "" {
+			stateSecret = common.Config().GetConfigString("SESSION_JWT_SECRET")
+		}
+		api.HandleSkattekontoRoutes(mainMux, authMW, stateSecret)
+	}
 
 	// Register OIDC login and callback routes only in server mode
 	if !isLocal {

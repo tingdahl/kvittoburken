@@ -10,9 +10,19 @@ import { getCapabilities } from "../../core/capabilities.js";
 import { appExtension } from "@app-extension";
 import { showConfirmationDialog, dateStringFromDateNumber, getCurrencyString, escapeHtml } from "../../core/utils.js";
 import { AddTransactionPage } from "../accounting/add_transaction/add_transaction_page.js";
-import { files } from "../../proto/compiled_proto.js";
-import { HTTP_EVENT_CLICK, CLASS_HIDDEN, CLASS_DRAGOVER, CLASS_SELECTED } from "../../core/common.js";
+import { files, companies } from "../../proto/compiled_proto.js";
+import {
+    HTTP_EVENT_CLICK,
+    CLASS_HIDDEN,
+    CLASS_DRAGOVER,
+    CLASS_SELECTED,
+    HEADER_AUTHORIZATION,
+    getCompanyApiPath,
+    getAuthBearerString,
+} from "../../core/common.js";
 import { isReadOnlyMode, applyReadOnlyControlState } from "../../core/read_only.js";
+
+const SKATTEKONTO_ACCOUNT_NUMBER = 1630;
 
 /**
  * Inbox Page with Two Subsections:
@@ -95,6 +105,18 @@ export class InboxPage extends PanelHandler {
                 </div>
         ` : '';
 
+        const caps = getCapabilities();
+        const isDesktopLocal = caps.mode === 'local';
+        const company = typeof this.companyManager?.getCompanyDetails === 'function'
+            ? this.companyManager.getCompanyDetails()
+            : null;
+        const isCorporation =
+            company?.companyType === companies.CompanyProtoRow.CompanyType.COMPANY_TYPE_INCORPORATED;
+        const showSkattekontoButton = !isDesktopLocal && isCorporation;
+
+        const callbackState = this.consumeSkattekontoCallbackParams();
+        const forceRefreshBank = callbackState?.status === 'ok';
+
         this.panelElement.innerHTML = `
             <div class="panel-header-row">
                 <div>
@@ -148,10 +170,16 @@ export class InboxPage extends PanelHandler {
                         <button type="button" class="btn btn-primary" id="btn-read-bank-statement" data-write-action>
                             <span>📄</span> ${I18n.t('READ_BANK_STATEMENT')}
                         </button>
+                        ${showSkattekontoButton ? `
+                        <button type="button" class="btn btn-secondary" id="btn-read-skattekonto" data-write-action disabled>
+                            <span>🏛️</span> ${I18n.t('READ_SKATTEKONTO')}
+                        </button>` : ''}
                         <input type="file" id="inbox-bank-statement-input" class="hidden" accept=".csv,.txt,.xml,.camt,.ofx,.xlsx,*/*" data-write-action />
                     </div>
 
                 </div>
+
+                <div id="inbox-skattekonto-banner" class="skattekonto-banner hidden" role="status"></div>
 
                 <div id="inbox-bank-container" class="inbox-bank-container">
                     <div class="inbox-loading-state">
@@ -185,10 +213,15 @@ export class InboxPage extends PanelHandler {
         this.bindEmailCopyAction(inboxEmailAddress);
         this.bindDropzone();
         this.bindBankStatementActions();
+        this.renderSkattekontoBanner(callbackState);
+        if (showSkattekontoButton) {
+            this.bindSkattekontoAction();
+        }
 
         await Promise.all([
             this.loadGallery(true),
-            this.loadBankTransactions(),
+            this.loadBankTransactions(forceRefreshBank),
+            showSkattekontoButton ? this.updateSkattekontoButtonState(company) : Promise.resolve(),
         ]);
         this.applyReadOnlyState();
     }
@@ -210,6 +243,154 @@ export class InboxPage extends PanelHandler {
                 navigator.clipboard.writeText(emailAddress).then(markCopied).catch(() => {
                     // Clipboard write denied; address remains selectable in DOM
                 });
+            }
+        });
+    }
+
+    private consumeSkattekontoCallbackParams(): { status: string; imported: string; skipped: string; error: string } | null {
+        const params = new URLSearchParams(window.location.search);
+        const status = params.get('skattekonto_status');
+        if (!status) {
+            return null;
+        }
+        const result = {
+            status,
+            imported: params.get('skattekonto_imported') || '0',
+            skipped: params.get('skattekonto_skipped') || '0',
+            error: params.get('skattekonto_error') || '',
+        };
+        params.delete('skattekonto_status');
+        params.delete('skattekonto_imported');
+        params.delete('skattekonto_skipped');
+        params.delete('skattekonto_error');
+        const cleanSearch = params.toString();
+        window.history.replaceState({}, '', `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}`);
+        return result;
+    }
+
+    private renderSkattekontoBanner(state: { status: string; imported: string; skipped: string; error: string } | null): void {
+        const banner = this.panelElement?.querySelector('#inbox-skattekonto-banner') as HTMLElement | null;
+        if (!banner || !state) return;
+
+        let message = '';
+        let variantClass = 'skattekonto-banner-error';
+
+        if (state.status === 'ok') {
+            variantClass = 'skattekonto-banner-success';
+            message = I18n.t('SKATTEKONTO_IMPORT_SUCCESS')
+                .replace('{imported}', state.imported)
+                .replace('{skipped}', state.skipped);
+        } else if (state.status === 'cancelled') {
+            variantClass = 'skattekonto-banner-warning';
+            message = I18n.t('SKATTEKONTO_IMPORT_CANCELLED');
+        } else {
+            switch (state.error) {
+                case 'unauthorized':
+                    message = I18n.t('SKATTEKONTO_ERROR_UNAUTHORIZED');
+                    break;
+                case 'not_found':
+                    message = I18n.t('SKATTEKONTO_ERROR_NOT_FOUND');
+                    break;
+                case 'closed':
+                    message = I18n.t('SKATTEKONTO_ERROR_CLOSED');
+                    break;
+                case 'invalid_org_nr':
+                    message = I18n.t('SKATTEKONTO_ERROR_INVALID_ORG_NR');
+                    break;
+                case 'missing_1630':
+                    message = I18n.t('SKATTEKONTO_DISABLED_NO_1630');
+                    break;
+                default:
+                    message = I18n.t('SKATTEKONTO_IMPORT_ERROR');
+                    break;
+            }
+        }
+
+        banner.className = `skattekonto-banner ${variantClass}`;
+        banner.innerHTML = escapeHtml(message);
+    }
+
+    private async updateSkattekontoButtonState(company: companies.ICompanyProtoRow | null): Promise<void> {
+        const btn = this.panelElement?.querySelector('#btn-read-skattekonto') as HTMLButtonElement | null;
+        if (!btn) return;
+
+        const caps = getCapabilities();
+        if (!caps.skattekonto_enabled) {
+            btn.disabled = true;
+            btn.title = I18n.t('SKATTEKONTO_DISABLED_NO_CREDENTIALS');
+            return;
+        }
+        if (!company?.legalId?.trim()) {
+            btn.disabled = true;
+            btn.title = I18n.t('SKATTEKONTO_DISABLED_NO_ORG_NR');
+            return;
+        }
+
+        let has1630 = false;
+        try {
+            const accountingMgr = typeof this.companyManager?.getAccountingManager === 'function'
+                ? this.companyManager.getAccountingManager()
+                : null;
+            if (accountingMgr) {
+                const accounts = await accountingMgr.getAccounts();
+                has1630 = Array.isArray(accounts) && accounts.some(
+                    acc => acc.number === SKATTEKONTO_ACCOUNT_NUMBER && !acc.disabled
+                );
+            }
+        } catch (err) {
+            console.warn('Failed to verify BAS 1630 account for Skattekonto:', err);
+        }
+
+        if (!has1630) {
+            btn.disabled = true;
+            btn.title = I18n.t('SKATTEKONTO_DISABLED_NO_1630');
+            return;
+        }
+
+        btn.disabled = false;
+        btn.title = '';
+    }
+
+    private bindSkattekontoAction(): void {
+        const btn = this.panelElement?.querySelector('#btn-read-skattekonto') as HTMLButtonElement | null;
+        if (!btn) return;
+
+        btn.addEventListener(HTTP_EVENT_CLICK, async () => {
+            if (this.isReadOnly() || btn.disabled) return;
+            const companyId = typeof this.companyManager?.getCompanyId === 'function'
+                ? this.companyManager.getCompanyId()
+                : null;
+            if (!companyId) return;
+
+            const originalHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span>⏳</span> ${escapeHtml(I18n.t('SKATTEKONTO_CONNECTING'))}`;
+
+            try {
+                const token = typeof this.companyManager?.getToken === 'function'
+                    ? await this.companyManager.getToken()
+                    : null;
+                const headers: Record<string, string> = {};
+                if (token) {
+                    headers[HEADER_AUTHORIZATION] = getAuthBearerString(token);
+                }
+                const resp = await fetch(getCompanyApiPath(companyId, 'skattekonto/authorize'), {
+                    method: 'POST',
+                    headers,
+                });
+                if (!resp.ok) {
+                    throw new Error(I18n.t('SKATTEKONTO_IMPORT_ERROR'));
+                }
+                const data = await resp.json();
+                if (!data?.authorize_url) {
+                    throw new Error(I18n.t('SKATTEKONTO_IMPORT_ERROR'));
+                }
+                window.location.assign(data.authorize_url);
+            } catch (err: any) {
+                console.error('Failed to initiate Skattekonto authorization:', err);
+                alert(err?.message || I18n.t('SKATTEKONTO_IMPORT_ERROR'));
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
             }
         });
     }
@@ -680,12 +861,14 @@ export class InboxPage extends PanelHandler {
         }
     }
 
-    private async loadBankTransactions(): Promise<void> {
+    private async loadBankTransactions(forceRefresh: boolean = false): Promise<void> {
         const container = this.panelElement?.querySelector('#inbox-bank-container');
         if (!container) return;
 
         try {
-            const unassociated = await this.bankingManager.getUnassociatedTransactions();
+            const unassociated = forceRefresh
+                ? await this.bankingManager.getUnassociatedTransactions(true)
+                : await this.bankingManager.getUnassociatedTransactions();
 
             if (!unassociated || unassociated.length === 0) {
                 this.selectedBankTxKeys.clear();

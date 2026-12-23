@@ -21,6 +21,11 @@ server/coverage.out
 /client/playwright-report/
 /client/e2e/.runtime-state.json
 
+# Workers artifacts
+/workers/*/node_modules/
+/workers/*/.wrangler/
+/workers/*/.dev.vars
+
 # Service account key and local OIDC configs (never commit)
 sa-key.json
 oidc-config.json

@@ -31,9 +31,10 @@ type webServer struct {
 }
 
 type capabilitiesResponse struct {
-	Mode         string `json:"mode"`
-	MultiUser    bool   `json:"multi_user"`
-	AuthRequired bool   `json:"auth_required"`
+	Mode                string `json:"mode"`
+	MultiUser           bool   `json:"multi_user"`
+	AuthRequired        bool   `json:"auth_required"`
+	IncomingEmailDomain string `json:"incoming_email_domain,omitempty"`
 }
 
 // setupRoutes initializes all HTTP handlers and routing for the application
@@ -99,9 +100,10 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 	// Public capabilities endpoint so the SPA adapts to server vs local desktop mode
 	mainMux.HandleFunc("GET /api/v1/capabilities", func(w http.ResponseWriter, r *http.Request) {
 		caps := capabilitiesResponse{
-			Mode:         "server",
-			MultiUser:    true,
-			AuthRequired: true,
+			Mode:                "server",
+			MultiUser:           true,
+			AuthRequired:        true,
+			IncomingEmailDomain: strings.TrimSpace(common.Config().GetConfigString(common.EnvIncomingEmailDomain)),
 		}
 		if isLocal {
 			caps = capabilitiesResponse{

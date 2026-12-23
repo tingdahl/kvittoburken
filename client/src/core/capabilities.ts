@@ -4,6 +4,7 @@ export interface AppCapabilities {
     mode: 'server' | 'local';
     multi_user: boolean;
     auth_required: boolean;
+    incoming_email_domain?: string;
 }
 
 const DEFAULT_CAPABILITIES: AppCapabilities = {
@@ -24,11 +25,15 @@ export async function loadCapabilities(): Promise<AppCapabilities> {
         if (resp.ok) {
             const raw = await resp.json();
             if (raw && typeof raw === 'object') {
-                currentCapabilities = {
+                const nextCaps: AppCapabilities = {
                     mode: raw.mode === 'local' ? 'local' : 'server',
                     multi_user: typeof raw.multi_user === 'boolean' ? raw.multi_user : DEFAULT_CAPABILITIES.multi_user,
                     auth_required: typeof raw.auth_required === 'boolean' ? raw.auth_required : DEFAULT_CAPABILITIES.auth_required,
                 };
+                if (typeof raw.incoming_email_domain === 'string' && raw.incoming_email_domain.trim() !== '') {
+                    nextCaps.incoming_email_domain = raw.incoming_email_domain.trim();
+                }
+                currentCapabilities = nextCaps;
                 return currentCapabilities;
             }
         }

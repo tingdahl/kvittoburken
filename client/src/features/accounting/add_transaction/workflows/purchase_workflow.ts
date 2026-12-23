@@ -3,7 +3,7 @@ import { TransactionDraft, AccountMutation, AttachedBankTransaction } from "../t
 import { TransactionWorkflow, ValidationResult, WorkflowContext } from "./workflow.js";
 import { AccountCombobox, AccountItem } from "../account_combobox.js";
 import { I18n } from "../../../../core/i18n.js";
-import { dateStringFromDateNumber, getCurrencyString } from "../../../../core/utils.js";
+import { dateStringFromDateNumber, getCurrencyString, escapeHtml } from "../../../../core/utils.js";
 import { showUnassignedFilesModal } from "../../../files/unassigned_files_modal.js";
 import { showAttachBankTransactionsModal, AttachedBankTxItem } from "../../../banking/attach_bank_transactions_modal.js";
 import { thumbnailToDataUrl } from "../../../files/thumbnail_utils.js";
@@ -797,6 +797,10 @@ export class PurchaseWorkflow implements TransactionWorkflow {
             </div>
         `;
 
+        this.attachmentsGalleryEl = this.container.querySelector('#pw-attachments-gallery');
+        this.bankTxGalleryEl = this.container.querySelector('#pw-bank-tx-gallery');
+        this.draftSummaryEl = this.container.querySelector('#pw-draft-summary');
+
         this.mountComboboxes();
         this.renderAttachments();
         if (isBankMethod) {
@@ -1133,7 +1137,8 @@ export class PurchaseWorkflow implements TransactionWorkflow {
 
         this.attachmentsGalleryEl.innerHTML = filesList.map((file, idx) => {
             const isPending = file instanceof File;
-            const name = isPending ? (file as File).name : (file as files.IFileMetadataProto).name || 'Dokument';
+            const rawName = isPending ? (file as File).name : (file as files.IFileMetadataProto).name || 'Dokument';
+            const safeName = escapeHtml(rawName);
             const thumb = !isPending && (file as files.IFileMetadataProto).thumbnail
                 ? thumbnailToDataUrl((file as files.IFileMetadataProto).thumbnail!)
                 : '';
@@ -1141,7 +1146,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
             return `
                 <div class="workflow-attach-pill" data-idx="${idx}">
                     ${thumb ? `<img src="${thumb}" class="attach-mini-thumb" />` : `<span>📄</span>`}
-                    <span class="attach-pill-name" title="${name}">${name}</span>
+                    <span class="attach-pill-name" title="${safeName}">${safeName}</span>
                     <button type="button" class="btn-remove-attach" data-idx="${idx}">&times;</button>
                 </div>
             `;

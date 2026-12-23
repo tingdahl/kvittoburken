@@ -1,6 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { InboxPage } from "./inbox_page.js";
-import { banking } from "../../proto/compiled_proto.js";
+import { banking, files } from "../../proto/compiled_proto.js";
+import { setCapabilitiesForTest } from "../../core/capabilities.js";
+import * as thumbUtils from "./thumbnail_utils.js";
+import { appExtension } from "@app-extension";
+import { AddTransactionPage } from "../accounting/add_transaction/add_transaction_page.js";
 
 // Mock showConfirmationDialog
 vi.mock("../../core/utils.js", async (importOriginal) => {
@@ -27,6 +31,8 @@ describe("InboxPage", () => {
             getUnassignedFiles: vi.fn().mockResolvedValue([]),
             uploadFile: vi.fn().mockResolvedValue({}),
             deleteFile: vi.fn().mockResolvedValue({}),
+            getDownloadUrl: vi.fn().mockResolvedValue("https://mock-storage/file/1"),
+            updateFileThumbnail: vi.fn().mockResolvedValue(undefined),
             getViewFileUrl: vi.fn().mockReturnValue("/viewfile.html?company=1&file=1"),
         };
 
@@ -64,6 +70,7 @@ describe("InboxPage", () => {
 
         mockCompanyManager = {};
         mockPageManager = {};
+        setCapabilitiesForTest(null);
 
         page = new InboxPage(
             mockFilesManager,
@@ -71,6 +78,13 @@ describe("InboxPage", () => {
             mockCompanyManager,
             mockPageManager
         );
+    });
+
+    afterEach(() => {
+        setCapabilitiesForTest(null);
+        document.body.classList.remove("read-only");
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
     });
 
     it("renders unassociated transactions with checkboxes and delete selected button", async () => {
@@ -163,5 +177,106 @@ describe("InboxPage", () => {
         expect(mockFilesManager.uploadFile.mock.calls[0][0].name).toBe("first.pdf");
         expect(mockFilesManager.uploadFile.mock.calls[1][0].name).toBe("second.pdf");
         expect(mockFilesManager.getUnassignedFiles).toHaveBeenCalledWith(true);
+    });
+
+    it("shows inbox email banner with copy button when incoming_email_domain is configured", async () => {
+        setCapabilitiesForTest({ incoming_email_domain: "email.kvittoburken.se" });
+        mockCompanyManager.getCompanyDetails = () => ({ id: 123456 });
+
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, "clipboard", {
+            configurable: true,
+            value: { writeText },
+        });
+
+        await page.init();
+        await page.refresh();
+
+        expect(mockFilesManager.getUnassignedFiles).toHaveBeenCalledWith(true);
+
+        const addrEl = document.querySelector("#inbox-email-address");
+        expect(addrEl?.textContent).toBe("123456@email.kvittoburken.se");
+
+        const copyBtn = document.querySelector("#btn-copy-inbox-email") as HTMLButtonElement;
+        expect(copyBtn).not.toBeNull();
+        copyBtn.click();
+        expect(writeText).toHaveBeenCalledWith("123456@email.kvittoburken.se");
+    });
+
+    it("hides inbox email banner when incoming_email_domain is unset", async () => {
+        setCapabilitiesForTest(null);
+        mockCompanyManager.getCompanyDetails = () => ({ id: 123456 });
+
+        await page.init();
+        await page.refresh();
+
+        expect(document.querySelector("#inbox-email-banner")).toBeNull();
+    });
+
+    it("lazily backfills missing thumbnails and updates DOM in place", async () => {
+        mockCompanyManager.getCompanyDetails = () => ({ id: 123456 });
+        const thumbBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        vi.spyOn(thumbUtils, "generateMicroThumbnail").mockResolvedValue(thumbBytes);
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), { status: 200 })));
+
+        mockFilesManager.getUnassignedFiles = vi.fn().mockResolvedValue([
+            files.FileMetadataProto.create({
+                fileId: 42,
+                name: "emailed.pdf",
+                sizeBytes: 512,
+                reference: { type: files.ReferenceType.UNASSIGNED, id: 0 },
+            }),
+        ]);
+
+        await page.init();
+        await page.refresh();
+        await new Promise((r) => setTimeout(r, 50));
+
+        expect(mockFilesManager.getDownloadUrl).toHaveBeenCalledWith(42);
+        expect(mockFilesManager.updateFileThumbnail).toHaveBeenCalledWith(42, thumbBytes);
+        const img = document.querySelector('.unassigned-card[data-file-id="42"] .unassigned-card-thumb img') as HTMLImageElement | null;
+        expect(img).not.toBeNull();
+        expect(img?.src).toContain("data:image/png;base64,");
+    });
+
+    it("skips thumbnail backfill in read-only mode", async () => {
+        mockCompanyManager.getCompanyDetails = () => ({ id: 123456 });
+        vi.spyOn(appExtension, "isReadOnly").mockReturnValue(true);
+
+        mockFilesManager.getUnassignedFiles = vi.fn().mockResolvedValue([
+            files.FileMetadataProto.create({
+                fileId: 43,
+                name: "emailed.pdf",
+                sizeBytes: 512,
+                reference: { type: files.ReferenceType.UNASSIGNED, id: 0 },
+            }),
+        ]);
+
+        await page.init();
+        await page.refresh();
+        await new Promise((r) => setTimeout(r, 30));
+
+        expect(mockFilesManager.getDownloadUrl).not.toHaveBeenCalled();
+        expect(mockFilesManager.updateFileThumbnail).not.toHaveBeenCalled();
+    });
+
+    it("opens AddTransactionPage with the selected file attached when clicking Bokför", async () => {
+        const fileEntry = files.FileMetadataProto.create({
+            fileId: 55,
+            name: "busskvitto.pdf",
+            sizeBytes: 1024,
+            reference: { type: files.ReferenceType.UNASSIGNED, id: 0 },
+        });
+        mockFilesManager.getUnassignedFiles = vi.fn().mockResolvedValue([fileEntry]);
+        const openSpy = vi.spyOn(AddTransactionPage, "openWithContext").mockImplementation(() => {});
+
+        await page.init();
+        await page.refresh();
+
+        const bookBtn = document.querySelector('.unassigned-card[data-file-id="55"] .inbox-book-btn') as HTMLButtonElement | null;
+        expect(bookBtn).not.toBeNull();
+        bookBtn!.click();
+
+        expect(openSpy).toHaveBeenCalledWith(mockPageManager, { attachedFiles: [fileEntry] }, "purchase");
     });
 });

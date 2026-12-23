@@ -235,6 +235,41 @@ export class FilesManager {
         CacheSync.broadcastInvalidation(CACHE_DOMAIN_FILES, companyId);
     }
 
+    async updateFileThumbnail(fileId: number | string, thumbnail: Uint8Array): Promise<void> {
+        const companyId = this.companyManager.getCompanyDetails()?.id;
+        if (!companyId) {
+            throw new Error(ERROR_NO_COMPANY_SELECTED);
+        }
+
+        const headers = await this.companyManager.setAuthorizationHeaders({
+            [HEADER_CONTENT_TYPE]: CONTENT_TYPE_PROTOBUF
+        });
+
+        const reqMsg = files.UpdateFileThumbnailRequestProto.create({ thumbnail });
+        const reqBody = files.UpdateFileThumbnailRequestProto.encode(reqMsg).finish();
+        const bodyCopy = new ArrayBuffer(reqBody.byteLength);
+        new Uint8Array(bodyCopy).set(reqBody);
+
+        const url = getCompanyApiPath(companyId, `files/${fileId}/thumbnail`);
+        const response = await fetch(url, {
+            method: HTTP_METHOD_PUT,
+            headers,
+            body: bodyCopy
+        });
+
+        if (!response.ok) {
+            throw new Error(I18n.t('ERROR_INVALID_THUMBNAIL'));
+        }
+
+        if (this.cache?.files) {
+            const numId = Number(fileId);
+            const found = this.cache.files.find(f => f.fileId === numId);
+            if (found) {
+                found.thumbnail = thumbnail;
+            }
+        }
+    }
+
     async deleteFile(fileId: number | string): Promise<void> {
         const companyId = this.companyManager.getCompanyDetails()?.id;
         if (!companyId) {

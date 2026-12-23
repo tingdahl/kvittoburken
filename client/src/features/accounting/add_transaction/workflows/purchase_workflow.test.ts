@@ -392,6 +392,50 @@ describe("PurchaseWorkflow", () => {
         expect(draft.attachedUnassignedFiles).toHaveLength(1);
     });
 
+    it("renders attached files and bank transactions immediately on mount and across re-renders", async () => {
+        const container = document.createElement("div");
+        const workflow = new PurchaseWorkflow(mockAccountingManager);
+        const draft = new TransactionDraft();
+
+        workflow.initFromContext({
+            attachedFiles: [
+                {
+                    fileId: 101,
+                    name: "kvitto_lunch_2026.pdf",
+                }
+            ],
+            bankTransactions: [
+                {
+                    accountId: 1,
+                    accountName: "Företagskonto",
+                    bankName: "SEB",
+                    transaction: {
+                        transactionId: 77,
+                        text: "Lunchrestaurang",
+                        amount: -25000,
+                        dateId: 20260901,
+                    }
+                }
+            ]
+        }, draft);
+
+        await workflow.mount(container, draft, () => {});
+
+        const attachGallery = container.querySelector("#pw-attachments-gallery");
+        expect(attachGallery?.textContent).toContain("kvitto_lunch_2026.pdf");
+
+        const bankGallery = container.querySelector("#pw-bank-tx-gallery");
+        expect(bankGallery?.textContent).toContain("Lunchrestaurang");
+
+        // Trigger a re-render by switching seller origin and ensure attachment remains rendered
+        const euBtn = container.querySelector('.origin-pill-btn[data-origin="eu"]') as HTMLButtonElement | null;
+        expect(euBtn).not.toBeNull();
+        euBtn!.click();
+
+        const attachGalleryAfter = container.querySelector("#pw-attachments-gallery");
+        expect(attachGalleryAfter?.textContent).toContain("kvitto_lunch_2026.pdf");
+    });
+
     it("validates invalid draft entries", () => {
         const workflow = new PurchaseWorkflow(mockAccountingManager);
         const draft = new TransactionDraft();

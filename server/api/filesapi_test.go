@@ -7,11 +7,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 
+	"bokforing/common"
+	"bokforing/companies"
 	"bokforing/files"
 	"bokforing/users"
 
+	"github.com/tingdahl/goutils/storage"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -277,5 +282,228 @@ func TestFilesAPI_Validation(t *testing.T) {
 				t.Fatalf("Case %q: expected status %d, got %d: %s", tc.name, tc.expectedCode, w.Code, w.Body.String())
 			}
 		})
+	}
+}
+
+type countingIncomingStorageClient struct {
+	*mockStorageClient
+	mu                sync.Mutex
+	incomingListCalls int
+}
+
+func (c *countingIncomingStorageClient) ListObjects(ctx context.Context, prefix string) ([]storage.StorageObject, error) {
+	if strings.HasPrefix(prefix, common.IncomingAttachmentsPathPrefix+"/") {
+		c.mu.Lock()
+		c.incomingListCalls++
+		c.mu.Unlock()
+	}
+	return c.mockStorageClient.ListObjects(ctx, prefix)
+}
+
+func (c *countingIncomingStorageClient) getIncomingListCalls() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.incomingListCalls
+}
+
+type denyWriteAccessChecker struct {
+	AllowAllAccessChecker
+}
+
+func (denyWriteAccessChecker) CanWriteCompany(context.Context, *users.User, int64) (bool, error) {
+	return false, nil
+}
+
+func seedActiveCompany(t *testing.T, store storage.StorageClient, compID int64) {
+	t.Helper()
+	compData, err := proto.Marshal(&companies.CompanyProtoRow{
+		Id:     compID,
+		Name:   "Test AB",
+		Status: companies.CompanyProtoRow_COMPANY_STATUS_ACTIVE,
+	})
+	if err != nil {
+		t.Fatalf("marshal company failed: %v", err)
+	}
+	compObj := fmt.Sprintf("%s/company.v1.pb.zst", common.CompanyPathPrefix(fmt.Sprintf("%d", compID)))
+	if _, err := store.WriteObject(context.Background(), compObj, compData); err != nil {
+		t.Fatalf("write company failed: %v", err)
+	}
+}
+
+func TestFilesAPI_IncomingEmailIngestionGating(t *testing.T) {
+	baseStore := newMockStorageClient()
+	countingStore := &countingIncomingStorageClient{mockStorageClient: baseStore}
+	setupAPIEnv(baseStore)
+	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
+		return countingStore, nil
+	})
+	companies.SetStorageClientForTest(countingStore)
+
+	var compID int64 = 100020
+	compIDStr := fmt.Sprintf("%d", compID)
+	seedActiveCompany(t, baseStore, compID)
+
+	adminUser := &users.User{
+		ID: "admin-1",
+		CompanyRights: []users.CompanyRight{
+			{CompanyID: compID, Role: users.RoleAdmin},
+		},
+	}
+	readUser := &users.User{
+		ID: "reader-1",
+		CompanyRights: []users.CompanyRight{
+			{CompanyID: compID, Role: users.RoleReader},
+		},
+	}
+
+	mux := http.NewServeMux()
+	HandleFilesRoutes(mux, func(next http.Handler) http.Handler { return next })
+
+	incomingKey := common.IncomingAttachmentsPrefix(compIDStr) + "1766412345000_550e8400-e29b-41d4-a716-446655440000_emailed.pdf"
+	pdfBytes := []byte("%PDF-1.4\nemailed receipt\n%%EOF\n")
+	_, _ = baseStore.WriteRawObject(context.Background(), incomingKey, pdfBytes)
+
+	prevChecker := GetAccessChecker()
+	t.Cleanup(func() { SetAccessChecker(prevChecker) })
+
+	doGetCatalog := func(u *users.User) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/api/v1/companies/"+compIDStr+"/files", nil)
+		req.SetPathValue("compid", compIDStr)
+		req = req.WithContext(users.WithUser(context.Background(), u))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		return w
+	}
+
+	// 1. INCOMING_EMAIL_DOMAIN unset -> skips incoming check completely
+	t.Setenv(common.EnvIncomingEmailDomain, "")
+	if w := doGetCatalog(adminUser); w.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK when domain unset, got %d", w.Code)
+	}
+	if calls := countingStore.getIncomingListCalls(); calls != 0 {
+		t.Fatalf("expected 0 incoming ListObjects calls when domain unset, got %d", calls)
+	}
+
+	// 2. Domain set, inactive subscription (AccessChecker returns false) -> skips incoming check completely
+	t.Setenv(common.EnvIncomingEmailDomain, "email.kvittoburken.se")
+	SetAccessChecker(denyWriteAccessChecker{})
+	if w := doGetCatalog(adminUser); w.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK when subscription inactive, got %d", w.Code)
+	}
+	if calls := countingStore.getIncomingListCalls(); calls != 0 {
+		t.Fatalf("expected 0 incoming ListObjects calls when subscription inactive, got %d", calls)
+	}
+
+	// 3. Domain set, active subscription, read-only user -> skips incoming check completely
+	SetAccessChecker(AllowAllAccessChecker{})
+	if w := doGetCatalog(readUser); w.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for read-only user, got %d", w.Code)
+	}
+	if calls := countingStore.getIncomingListCalls(); calls != 0 {
+		t.Fatalf("expected 0 incoming ListObjects calls for read-only user, got %d", calls)
+	}
+
+	// 4. Domain set, active subscription, writable user -> ingests incoming attachment and deletes source object
+	if w := doGetCatalog(adminUser); w.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for admin user, got %d", w.Code)
+	}
+	if calls := countingStore.getIncomingListCalls(); calls != 1 {
+		t.Fatalf("expected 1 incoming ListObjects call, got %d", calls)
+	}
+
+	fc, err := files.CreateFilesClient(context.Background(), compIDStr)
+	if err != nil {
+		t.Fatalf("CreateFilesClient failed: %v", err)
+	}
+	ready := fc.GetFiles()
+	if len(ready) != 1 || ready[0].Name != "emailed.pdf" {
+		t.Fatalf("expected emailed.pdf ingested into catalog, got %+v", ready)
+	}
+	if _, _, err := baseStore.ReadRawObject(context.Background(), incomingKey); err == nil {
+		t.Fatalf("expected incoming object deleted after ingest")
+	}
+}
+
+func TestFilesAPI_UpdateThumbnail(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	var compID int64 = 100021
+	compIDStr := fmt.Sprintf("%d", compID)
+	adminUser := &users.User{
+		ID: "admin-1",
+		CompanyRights: []users.CompanyRight{
+			{CompanyID: compID, Role: users.RoleAdmin},
+		},
+	}
+	readUser := &users.User{
+		ID: "reader-1",
+		CompanyRights: []users.CompanyRight{
+			{CompanyID: compID, Role: users.RoleReader},
+		},
+	}
+
+	fc, _ := files.CreateFilesClient(context.Background(), compIDStr)
+	meta, _ := fc.AddFile(context.Background(), &files.FileMetadataProto{
+		Name:      "receipt.pdf",
+		SizeBytes: 512,
+		Status:    files.FileStatus_FILE_STATUS_READY,
+	}, []byte("admin-1"))
+	fileIDStr := fmt.Sprintf("%d", meta.FileId)
+
+	mux := http.NewServeMux()
+	HandleFilesRoutes(mux, func(next http.Handler) http.Handler { return next })
+
+	validPNG := append([]byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}, []byte("thumb")...)
+	body, _ := proto.Marshal(&files.UpdateFileThumbnailRequestProto{Thumbnail: validPNG})
+
+	// Read-only user rejected with 403
+	reqRO := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/files/"+fileIDStr+"/thumbnail", bytes.NewReader(body))
+	reqRO.SetPathValue("compid", compIDStr)
+	reqRO.SetPathValue("fileid", fileIDStr)
+	reqRO = reqRO.WithContext(users.WithUser(context.Background(), readUser))
+	wRO := httptest.NewRecorder()
+	mux.ServeHTTP(wRO, reqRO)
+	if wRO.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for read-only user, got %d", wRO.Code)
+	}
+
+	// Invalid thumbnail rejected with 422
+	badBody, _ := proto.Marshal(&files.UpdateFileThumbnailRequestProto{Thumbnail: []byte("bad")})
+	reqBad := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/files/"+fileIDStr+"/thumbnail", bytes.NewReader(badBody))
+	reqBad.SetPathValue("compid", compIDStr)
+	reqBad.SetPathValue("fileid", fileIDStr)
+	reqBad = reqBad.WithContext(users.WithUser(context.Background(), adminUser))
+	wBad := httptest.NewRecorder()
+	mux.ServeHTTP(wBad, reqBad)
+	if wBad.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 for invalid thumbnail, got %d", wBad.Code)
+	}
+
+	// Unknown file ID returns 404
+	reqMissing := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/files/9999/thumbnail", bytes.NewReader(body))
+	reqMissing.SetPathValue("compid", compIDStr)
+	reqMissing.SetPathValue("fileid", "9999")
+	reqMissing = reqMissing.WithContext(users.WithUser(context.Background(), adminUser))
+	wMissing := httptest.NewRecorder()
+	mux.ServeHTTP(wMissing, reqMissing)
+	if wMissing.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown file ID, got %d", wMissing.Code)
+	}
+
+	// Valid thumbnail returns 200 and updates catalog
+	reqOK := httptest.NewRequest("PUT", "/api/v1/companies/"+compIDStr+"/files/"+fileIDStr+"/thumbnail", bytes.NewReader(body))
+	reqOK.SetPathValue("compid", compIDStr)
+	reqOK.SetPathValue("fileid", fileIDStr)
+	reqOK = reqOK.WithContext(users.WithUser(context.Background(), adminUser))
+	wOK := httptest.NewRecorder()
+	mux.ServeHTTP(wOK, reqOK)
+	if wOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 for valid thumbnail, got %d: %s", wOK.Code, wOK.Body.String())
+	}
+
+	fcAfter, _ := files.CreateFilesClient(context.Background(), compIDStr)
+	if string(fcAfter.GetFile(meta.FileId).Thumbnail) != string(validPNG) {
+		t.Fatalf("expected thumbnail persisted in catalog")
 	}
 }

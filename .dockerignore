@@ -4,3 +4,4 @@
 .idea
 client/node_modules
 client/public
+workers

@@ -5,11 +5,13 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"path"
+	"strconv"
 	"strings"
 
 	"bokforing/common"
+	"bokforing/companies"
 	"bokforing/files"
+	"bokforing/users"
 	"github.com/tingdahl/goutils/httputil"
 	"github.com/tingdahl/goutils/storage"
 
@@ -28,6 +30,9 @@ func HandleFilesRoutes(mux *http.ServeMux, middleware func(http.Handler) http.Ha
 
 	// Update reference (link/unlink file to transaction)
 	mux.Handle("PUT /api/v1/companies/{compid}/files/{fileid}/reference", middleware(http.HandlerFunc(handleUpdateFileReference)))
+
+	// Update backfilled micro-thumbnail for an existing file
+	mux.Handle("PUT /api/v1/companies/{compid}/files/{fileid}/thumbnail", middleware(http.HandlerFunc(handleUpdateFileThumbnail)))
 
 	// Get download/view pre-signed URL for raw file
 	mux.Handle("GET /api/v1/companies/{compid}/files/{fileid}/download", middleware(http.HandlerFunc(handleGetFileDownloadLink)))
@@ -62,12 +67,40 @@ func createStorageClientHelper(w http.ResponseWriter) (storage.StorageClient, er
 	return storageClient, nil
 }
 
+func shouldIngestIncomingAttachments(ctx context.Context, compIDInt int64, user *users.User) bool {
+	if strings.TrimSpace(common.Config().GetConfigString(common.EnvIncomingEmailDomain)) == "" {
+		return false
+	}
+	if user == nil || !user.MayWriteCompany(compIDInt) {
+		return false
+	}
+	allowed, err := GetAccessChecker().CanWriteCompany(ctx, user, compIDInt)
+	if err != nil || !allowed {
+		return false
+	}
+	comp, err := companies.CreateCompanyClient(ctx, compIDInt)
+	if err != nil || !comp.IsWritable() {
+		return false
+	}
+	return true
+}
+
 func handleGetFilesCatalog(w http.ResponseWriter, r *http.Request) {
-	permitted, compid, _ := hasCompanyReadPermission(w, r)
+	permitted, compid, userid := hasCompanyReadPermission(w, r)
 	if !permitted {
 		return
 	}
 	ctx := r.Context()
+
+	if compIDInt, err := strconv.ParseInt(compid, 10, 64); err == nil {
+		if shouldIngestIncomingAttachments(ctx, compIDInt, users.GetUser(ctx)) {
+			if filesClient, err := files.CreateFilesClient(ctx, compid); err == nil {
+				if _, ingestErr := filesClient.IngestIncomingAttachments(ctx, compid, []byte(userid)); ingestErr != nil {
+					slog.WarnContext(ctx, "Failed to ingest incoming email attachments", "companyId", compid, "error", ingestErr)
+				}
+			}
+		}
+	}
 
 	storageClient, err := createStorageClientHelper(w)
 	if err != nil {
@@ -106,27 +139,7 @@ func isAllowedFileUploadExtension(name string) bool {
 
 // sanitizeFileName cleans and validates user-submitted file names to prevent path traversal and control character exploits.
 func sanitizeFileName(name string) (string, bool) {
-	clean := strings.TrimSpace(name)
-	// Normalize backslashes and pull base name
-	clean = strings.ReplaceAll(clean, "\\", "/")
-	for strings.Contains(clean, "//") {
-		clean = strings.ReplaceAll(clean, "//", "/")
-	}
-	clean = path.Base(clean)
-
-	if clean == "" || clean == "." || clean == "/" || clean == ".." {
-		return "", false
-	}
-	if len(clean) > 255 {
-		return "", false
-	}
-	// Check for non-printable control characters
-	for _, r := range clean {
-		if r < 32 || r == 127 {
-			return "", false
-		}
-	}
-	return clean, true
+	return files.SanitizeFileName(name)
 }
 
 func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
@@ -291,6 +304,51 @@ func handleUpdateFileReference(w http.ResponseWriter, r *http.Request) {
 		}
 		slog.Error("Failed to update file reference", "error", err)
 		http.Error(w, "Failed to update reference", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+
+func handleUpdateFileThumbnail(w http.ResponseWriter, r *http.Request) {
+	permitted, compid, userid := hasCompanyWritePermission(w, r)
+	if !permitted {
+		return
+	}
+	ctx := r.Context()
+	fileId, err := getFileIDFromRequest(r)
+	if err != nil {
+		http.Error(w, "Invalid file ID", http.StatusBadRequest)
+		return
+	}
+
+	body, err := httputil.ReadLimitedBody(w, r, int64(files.MaxThumbnailSizeBytes)+4096)
+	if err != nil {
+		return
+	}
+
+	var req files.UpdateFileThumbnailRequestProto
+	if err := proto.Unmarshal(body, &req); err != nil {
+		http.Error(w, common.InvalidProtobufMessage, http.StatusBadRequest)
+		return
+	}
+
+	filesClient := createFilesClientHelper(ctx, compid, w)
+	if filesClient == nil {
+		return
+	}
+
+	if err := filesClient.SetThumbnail(ctx, fileId, req.Thumbnail, []byte(userid)); err != nil {
+		if errors.Is(err, files.ErrFileNotFound) {
+			http.Error(w, common.FileNotFoundError, http.StatusNotFound)
+			return
+		}
+		if errors.Is(err, files.ErrInvalidThumbnail) {
+			WriteValidationError(w, "ERROR_INVALID_THUMBNAIL", "Invalid thumbnail image")
+			return
+		}
+		slog.Error("Failed to update file thumbnail", "error", err, "fileId", fileId)
+		http.Error(w, "Failed to update thumbnail", http.StatusInternalServerError)
 		return
 	}
 

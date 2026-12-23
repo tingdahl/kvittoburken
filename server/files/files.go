@@ -22,8 +22,9 @@ import (
 )
 
 var (
-	ErrFileNotFound    = errors.New("file not found")
-	ErrFileDataMissing = errors.New("file data missing in storage")
+	ErrFileNotFound     = errors.New("file not found")
+	ErrFileDataMissing  = errors.New("file data missing in storage")
+	ErrInvalidThumbnail = errors.New("invalid thumbnail image")
 )
 
 var initOnce sync.Once
@@ -50,8 +51,11 @@ func init() {
 }
 
 const (
-	SchemaMinor                int32 = 1
-	DefaultPendingUploadMinAge       = 15 * time.Minute
+	SchemaMinor                        int32 = 1
+	DefaultPendingUploadMinAge               = 15 * time.Minute
+	MaxIncomingAttachmentSizeBytes     int64 = 15 << 20
+	MaxThumbnailSizeBytes              int   = 256 << 10
+	DefaultIncomingAttachmentRetention       = 90 * 24 * time.Hour
 )
 
 func FilesCatalogObjectName(prefix string) string {
@@ -155,7 +159,7 @@ func GetFilesClient(ctx context.Context, companyId string) (*FilesClient, error)
 // WriteFileContent writes raw byte content for a file_id to the storage bucket.
 func (f *FilesClient) WriteFileContent(ctx context.Context, fileId int32, data []byte) error {
 	rawObj := FileRawObjectName(f.prefix, fileId)
-	_, err := f.Storage.WriteObject(ctx, rawObj, data)
+	_, err := f.Storage.WriteRawObject(ctx, rawObj, data)
 	return err
 }
 
@@ -304,6 +308,47 @@ func (f *FilesClient) ConfirmFileUpload(ctx context.Context, fileId int32, userI
 	}
 
 	return confirmed, nil
+}
+
+// SetThumbnail validates and stores a micro-thumbnail image for an existing file record.
+func (f *FilesClient) SetThumbnail(ctx context.Context, fileId int32, thumbnail []byte, userId []byte) error {
+	if len(thumbnail) == 0 || len(thumbnail) > MaxThumbnailSizeBytes || !isValidThumbnailImage(thumbnail) {
+		return ErrInvalidThumbnail
+	}
+
+	return f.Update(ctx, func(msg proto.Message) error {
+		doc := msg.(*FilesCatalogProto)
+		now := time.Now().UnixMilli()
+
+		for _, file := range doc.Files {
+			if file.FileId == fileId {
+				copied := make([]byte, len(thumbnail))
+				copy(copied, thumbnail)
+				file.Thumbnail = copied
+				file.UpdatedAtUnixMs = now
+				file.ModifiedBy = userId
+				return nil
+			}
+		}
+		return ErrFileNotFound
+	})
+}
+
+func isValidThumbnailImage(data []byte) bool {
+	if len(data) >= 12 &&
+		string(data[0:4]) == "RIFF" &&
+		string(data[8:12]) == "WEBP" {
+		return true
+	}
+	if len(data) >= 8 &&
+		data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47 &&
+		data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A {
+		return true
+	}
+	if len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF {
+		return true
+	}
+	return false
 }
 
 // SetReference updates the target entity reference for a file.

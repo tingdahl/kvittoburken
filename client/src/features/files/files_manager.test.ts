@@ -171,4 +171,39 @@ describe("FilesManager", () => {
         const unassigned = await manager.getUnassignedFiles(false);
         expect(unassigned.map(f => f.fileId)).toEqual([1]);
     });
+
+    it("updates thumbnail via PUT protobuf and refreshes cached metadata", async () => {
+        const catalogBuffer = encodeCatalogResponse([
+            {
+                fileId: 9,
+                name: "emailed.pdf",
+                sizeBytes: 250,
+                reference: { type: files.ReferenceType.UNASSIGNED, id: 0 },
+                status: files.FileStatus.FILE_STATUS_READY,
+            },
+        ]);
+        vi.spyOn(utils, "fetchSignedUrlData").mockResolvedValue(catalogBuffer);
+        await manager.getFiles(true);
+
+        const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true });
+        vi.stubGlobal("fetch", fetchMock);
+
+        const thumb = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        await manager.updateFileThumbnail(9, thumb);
+
+        expect(fetchMock).toHaveBeenCalledWith(
+            `/api/v1/companies/${companyId}/files/9/thumbnail`,
+            expect.objectContaining({
+                method: "PUT",
+                headers: expect.objectContaining({ "Content-Type": "application/x-protobuf" }),
+            })
+        );
+        const bodyBuf = fetchMock.mock.calls[0][1].body as ArrayBuffer;
+        const decoded = files.UpdateFileThumbnailRequestProto.decode(new Uint8Array(bodyBuf));
+        expect(Array.from(decoded.thumbnail)).toEqual(Array.from(thumb));
+
+        // Cache is updated in-place without triggering a catalog re-fetch/invalidation thrash
+        const refreshed = await manager.getFiles(false);
+        expect(Array.from(refreshed[0].thumbnail || [])).toEqual(Array.from(thumb));
+    });
 });

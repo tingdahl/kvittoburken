@@ -32,14 +32,14 @@ const (
 	EnvAPIBaseURL          = config.EnvAPIBaseURL
 	EnvTrustedProxies      = config.EnvTrustedProxies
 
-	// Aligned with fluent.church
-	EnvAppURL             = "APP_URL"
-	EnvAPIURL             = "API_URL"
-	EnvS3Bucket           = "S3_BUCKET"
-	EnvAWSAccessKeyID     = "AWS_ACCESS_KEY_ID"
-	EnvAWSSecretAccessKey = "AWS_SECRET_ACCESS_KEY"
-	EnvGCSBucket          = "GCS_BUCKET"
-	EnvGoogleCloudProject = "GOOGLE_CLOUD_PROJECT"
+	EnvAppURL              = "APP_URL"
+	EnvAPIURL              = "API_URL"
+	EnvIncomingEmailDomain = "INCOMING_EMAIL_DOMAIN"
+	EnvS3Bucket            = "S3_BUCKET"
+	EnvAWSAccessKeyID      = "AWS_ACCESS_KEY_ID"
+	EnvAWSSecretAccessKey  = "AWS_SECRET_ACCESS_KEY"
+	EnvGCSBucket           = "GCS_BUCKET"
+	EnvGoogleCloudProject  = "GOOGLE_CLOUD_PROJECT"
 )
 
 const (
@@ -51,11 +51,19 @@ const (
 
 	// CompaniesPathPrefix is the top-level object storage directory prefix for all company data.
 	CompaniesPathPrefix = "companies"
+
+	// IncomingAttachmentsPathPrefix is the top-level object storage directory prefix for incoming email attachments.
+	IncomingAttachmentsPathPrefix = "incoming_attachments"
 )
 
 // CompanyPathPrefix returns the storage prefix for a given company ID (e.g. "companies/123").
 func CompanyPathPrefix(companyId string) string {
 	return fmt.Sprintf("%s/%s", CompaniesPathPrefix, companyId)
+}
+
+// IncomingAttachmentsPrefix returns the storage prefix for incoming email attachments of a company.
+func IncomingAttachmentsPrefix(companyId string) string {
+	return fmt.Sprintf("%s/%s/", IncomingAttachmentsPathPrefix, companyId)
 }
 
 var (
@@ -105,7 +113,6 @@ func TimeFromDateNumber(dateNumber int32) time.Time {
 	day := int(dateNumber % 100)
 	return time.Date(year, month, day, 0, 0, 0, 0, DefaultLocation)
 }
-
 
 // AddDaysToDateNumber adds the specified number of days to a YYYYMMDD date integer.
 func AddDaysToDateNumber(dateNumber int32, days int) int32 {

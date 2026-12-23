@@ -1,0 +1,19 @@
+name = "kvittoburken-email-ingest"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = false
+
+[vars]
+INCOMING_EMAIL_DOMAIN = "email.kvittoburken.se"
+INCOMING_PREFIX = "incoming_attachments"
+MAX_ATTACHMENT_BYTES = "15728640"
+S3_ENDPOINT = "https://s3.nl-ams.scw.cloud"
+S3_REGION = "nl-ams"
+S3_BUCKET = "kvittoburken-appdata"
+# Optional: enable Browser Run REST API rendering for attachment-less receipt emails
+# CF_ACCOUNT_ID = "your-cloudflare-account-id"
+
+# Secrets (configure via `wrangler secret put <NAME>`):
+# - S3_ACCESS_KEY_ID
+# - S3_SECRET_ACCESS_KEY
+# - CF_BROWSER_RUN_API_TOKEN (Cloudflare API token with "Browser Run - Edit" permission)

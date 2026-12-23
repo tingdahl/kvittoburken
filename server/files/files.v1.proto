@@ -53,3 +53,7 @@ message UpdateFileReferenceRequestProto {
   ReferenceType type = 1;
   int32 id = 2;
 }
+
+message UpdateFileThumbnailRequestProto {
+  bytes thumbnail = 1;
+}

@@ -4,7 +4,9 @@ import { FilesManager } from "./files_manager.js";
 import { BankingManager } from "../banking/banking_manager.js";
 import { CompanyManager } from "../company/company_manager.js";
 import { BankStatementInterpreter, matchBankAccount, ParsedBankStatement } from "../banking/bank_statement_interpreter.js";
-import { thumbnailToDataUrl } from "./thumbnail_utils.js";
+import { thumbnailToDataUrl, generateMicroThumbnail } from "./thumbnail_utils.js";
+import { getCapabilities } from "../../core/capabilities.js";
+import { appExtension } from "@app-extension";
 import { showConfirmationDialog, dateStringFromDateNumber, getCurrencyString, escapeHtml } from "../../core/utils.js";
 import { AddTransactionPage } from "../accounting/add_transaction/add_transaction_page.js";
 import { files } from "../../proto/compiled_proto.js";
@@ -23,6 +25,8 @@ export class InboxPage extends PanelHandler {
     private bankStatementInterpreter: BankStatementInterpreter;
     private panelElement: HTMLElement | null = null;
     private selectedBankTxKeys: Set<string> = new Set();
+    private attemptedThumbnailBackfillIds: Set<number> = new Set();
+    private backfillCompanyId: string | null = null;
 
     constructor(
         filesManager: FilesManager,
@@ -43,10 +47,40 @@ export class InboxPage extends PanelHandler {
         this.panelElement = document.getElementById(this.id);
     }
 
+    private getInboxEmailAddress(): string | null {
+        const domain = getCapabilities().incoming_email_domain?.trim();
+        const companyId = this.companyManager.getCompanyDetails?.()?.id;
+        if (!domain || !companyId) {
+            return null;
+        }
+        return `${String(companyId)}@${domain}`;
+    }
+
     async refresh(): Promise<void> {
         if (!this.panelElement) return;
 
         this.selectedBankTxKeys.clear();
+        const currentCompId = this.companyManager.getCompanyDetails?.()?.id;
+        const currentCompIdStr = currentCompId != null ? String(currentCompId) : null;
+        if (currentCompIdStr !== this.backfillCompanyId) {
+            this.attemptedThumbnailBackfillIds.clear();
+            this.backfillCompanyId = currentCompIdStr;
+        }
+
+        const inboxEmailAddress = this.getInboxEmailAddress();
+        const emailBannerHtml = inboxEmailAddress ? `
+                <div class="inbox-email-banner write-only-action" id="inbox-email-banner">
+                    <span class="inbox-email-icon" aria-hidden="true">✉️</span>
+                    <div class="inbox-email-banner-info">
+                        <div class="inbox-email-banner-label">${I18n.t('INBOX_EMAIL_LABEL')}</div>
+                        <code class="inbox-email-address" id="inbox-email-address">${escapeHtml(inboxEmailAddress)}</code>
+                        <p class="inbox-email-hint">${I18n.t('INBOX_EMAIL_HINT')}</p>
+                    </div>
+                    <button type="button" class="btn btn-secondary inbox-email-copy-btn" id="btn-copy-inbox-email">
+                        ${I18n.t('INBOX_EMAIL_COPY')}
+                    </button>
+                </div>
+        ` : '';
 
         this.panelElement.innerHTML = `
             <div class="panel-header-row">
@@ -64,6 +98,8 @@ export class InboxPage extends PanelHandler {
                         <p class="panel-subtitle">${I18n.t('INBOX_FILES_SECTION_SUBTITLE')}</p>
                     </div>
                 </div>
+
+                ${emailBannerHtml}
 
                 <div class="inbox-dropzone" id="inbox-dropzone">
                     <span class="inbox-dropzone-icon">📥</span>
@@ -133,13 +169,35 @@ export class InboxPage extends PanelHandler {
             </div>
         `;
 
+        this.bindEmailCopyAction(inboxEmailAddress);
         this.bindDropzone();
         this.bindBankStatementActions();
 
         await Promise.all([
-            this.loadGallery(),
+            this.loadGallery(true),
             this.loadBankTransactions(),
         ]);
+    }
+
+    private bindEmailCopyAction(emailAddress: string | null): void {
+        if (!emailAddress) return;
+        const copyBtn = this.panelElement?.querySelector('#btn-copy-inbox-email') as HTMLButtonElement | null;
+        if (!copyBtn) return;
+
+        copyBtn.addEventListener(HTTP_EVENT_CLICK, () => {
+            const markCopied = () => {
+                const originalText = I18n.t('INBOX_EMAIL_COPY');
+                copyBtn.textContent = I18n.t('INBOX_EMAIL_COPIED');
+                setTimeout(() => {
+                    copyBtn.textContent = originalText;
+                }, 2000);
+            };
+            if (navigator.clipboard?.writeText) {
+                navigator.clipboard.writeText(emailAddress).then(markCopied).catch(() => {
+                    // Clipboard write denied; address remains selectable in DOM
+                });
+            }
+        });
     }
 
     private bindDropzone(): void {
@@ -518,6 +576,8 @@ export class InboxPage extends PanelHandler {
                     };
                 }
             });
+
+            void this.backfillMissingThumbnails(filesList);
         } catch (err: any) {
             console.error("Failed to load inbox gallery:", err);
             container.innerHTML = `
@@ -525,6 +585,70 @@ export class InboxPage extends PanelHandler {
                     <p class="text-danger">${escapeHtml(err?.message) || I18n.t('FAILED_TO_LOAD_COMPANIES')}</p>
                 </div>
             `;
+        }
+    }
+
+    private async backfillMissingThumbnails(filesList: files.IFileMetadataProto[]): Promise<void> {
+        const companyId = this.companyManager.getCompanyDetails?.()?.id;
+        const companyIdStr = companyId != null ? String(companyId) : null;
+        if (!companyIdStr) return;
+
+        if (appExtension.isReadOnly(companyIdStr) || document.body.classList.contains('read-only')) {
+            return;
+        }
+
+        const missing = filesList.filter(
+            (f) => f.fileId != null &&
+                (!f.thumbnail || f.thumbnail.length === 0) &&
+                !this.attemptedThumbnailBackfillIds.has(Number(f.fileId))
+        );
+        if (missing.length === 0) return;
+
+        for (const file of missing) {
+            const fileId = Number(file.fileId);
+            if (!Number.isFinite(fileId)) continue;
+
+            // Abort if the user switched companies while backfilling
+            const activeCompId = this.companyManager.getCompanyDetails?.()?.id;
+            if (activeCompId == null || String(activeCompId) !== companyIdStr) {
+                return;
+            }
+
+            this.attemptedThumbnailBackfillIds.add(fileId);
+
+            try {
+                const downloadUrl = await this.filesManager.getDownloadUrl(fileId);
+                const resp = await fetch(downloadUrl);
+                if (!resp.ok) continue;
+
+                const blob = await resp.blob();
+                const fileObj = new File([blob], file.name || 'file', { type: blob.type });
+                const thumb = await generateMicroThumbnail(fileObj);
+                if (!thumb || thumb.length === 0) continue;
+
+                await this.filesManager.updateFileThumbnail(fileId, thumb);
+
+                const dataUrl = thumbnailToDataUrl(thumb);
+                if (!dataUrl) continue;
+
+                const cardThumb = this.panelElement?.querySelector(
+                    `.unassigned-card[data-file-id="${fileId}"] .unassigned-card-thumb`
+                );
+                if (cardThumb) {
+                    const fallback = cardThumb.querySelector('.unassigned-card-fallback-icon');
+                    const existingImg = cardThumb.querySelector('img');
+                    if (existingImg) {
+                        existingImg.src = dataUrl;
+                    } else if (fallback) {
+                        const img = document.createElement('img');
+                        img.src = dataUrl;
+                        img.alt = file.name || 'Dokument';
+                        fallback.replaceWith(img);
+                    }
+                }
+            } catch (err) {
+                console.warn(`Failed to backfill thumbnail for file ${fileId}:`, err);
+            }
         }
     }
 

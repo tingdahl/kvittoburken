@@ -19,6 +19,8 @@ func TestLoadConfig(t *testing.T) {
 	t.Setenv(EnvSkatteverketEnv, "")
 	t.Setenv(EnvSkatteverketClientID, "")
 	t.Setenv(EnvSkatteverketClientSecret, "")
+	t.Setenv(EnvSkatteverketAPIGWClientID, "")
+	t.Setenv(EnvSkatteverketAPIGWClientSecret, "")
 	t.Setenv("API_URL", "https://api.example.com/")
 	t.Setenv("APP_URL", "https://app.example.com")
 
@@ -36,12 +38,33 @@ func TestLoadConfig(t *testing.T) {
 		t.Fatalf("unexpected redirect URI: %s", cfg.RedirectURI)
 	}
 
+	// Only OAuth2 pair set -> still not configured
+	t.Setenv(EnvSkatteverketClientID, "cid")
+	t.Setenv(EnvSkatteverketClientSecret, "csecret")
+	if LoadConfig().IsConfigured() {
+		t.Fatal("expected IsConfigured false when APIgw credentials missing")
+	}
+
+	// Only APIgw pair set -> still not configured
+	t.Setenv(EnvSkatteverketClientID, "")
+	t.Setenv(EnvSkatteverketClientSecret, "")
+	t.Setenv(EnvSkatteverketAPIGWClientID, "apigw-cid")
+	t.Setenv(EnvSkatteverketAPIGWClientSecret, "apigw-csecret")
+	if LoadConfig().IsConfigured() {
+		t.Fatal("expected IsConfigured false when OAuth2 credentials missing")
+	}
+
 	t.Setenv(EnvSkatteverketEnv, "prod")
 	t.Setenv(EnvSkatteverketClientID, "cid")
 	t.Setenv(EnvSkatteverketClientSecret, "csecret")
+	t.Setenv(EnvSkatteverketAPIGWClientID, "apigw-cid")
+	t.Setenv(EnvSkatteverketAPIGWClientSecret, "apigw-csecret")
 	cfg = LoadConfig()
 	if !cfg.IsConfigured() {
-		t.Fatal("expected IsConfigured true")
+		t.Fatal("expected IsConfigured true when both OAuth2 and APIgw credentials are set")
+	}
+	if cfg.ClientID != "cid" || cfg.ClientSecret != "csecret" || cfg.APIGWClientID != "apigw-cid" || cfg.APIGWClientSecret != "apigw-csecret" {
+		t.Fatalf("unexpected loaded credentials: %+v", cfg)
 	}
 	if cfg.OAuthBaseURL != oauthBaseURLProd || cfg.APIBaseURL != apiBaseURLProd {
 		t.Fatalf("unexpected prod URLs: oauth=%s api=%s", cfg.OAuthBaseURL, cfg.APIBaseURL)
@@ -167,12 +190,14 @@ func TestHTTPClient(t *testing.T) {
 	defer srv.Close()
 
 	cfg := Config{
-		Env:          EnvTest,
-		ClientID:     "my-client-id",
-		ClientSecret: "my-client-secret",
-		OAuthBaseURL: srv.URL + "/oauth2/v1/per",
-		APIBaseURL:   srv.URL + "/beskattning/skattekonto/v2",
-		RedirectURI:  "https://app.example.com/api/v1/skattekonto/callback",
+		Env:               EnvTest,
+		ClientID:          "my-oauth-client-id",
+		ClientSecret:      "my-oauth-client-secret",
+		APIGWClientID:     "my-apigw-client-id",
+		APIGWClientSecret: "my-apigw-client-secret",
+		OAuthBaseURL:      srv.URL + "/oauth2/v1/per",
+		APIBaseURL:        srv.URL + "/beskattning/skattekonto/v2",
+		RedirectURI:       "https://app.example.com/api/v1/skattekonto/callback",
 	}
 	client := NewHTTPClient(cfg)
 
@@ -181,7 +206,7 @@ func TestHTTPClient(t *testing.T) {
 		t.Fatalf("BuildAuthorizeURL failed: %v", err)
 	}
 	parsedAuth, _ := url.Parse(authURL)
-	if parsedAuth.Query().Get("client_id") != "my-client-id" ||
+	if parsedAuth.Query().Get("client_id") != "my-oauth-client-id" ||
 		parsedAuth.Query().Get("response_type") != "code" ||
 		parsedAuth.Query().Get("scope") != ScopeSkattekonto ||
 		parsedAuth.Query().Get("state") != "state-abc" ||
@@ -197,7 +222,8 @@ func TestHTTPClient(t *testing.T) {
 		t.Fatalf("unexpected access token: %q", tok.AccessToken)
 	}
 	if capturedTokenForm.Get("grant_type") != "authorization_code" ||
-		capturedTokenForm.Get("client_secret") != "my-client-secret" ||
+		capturedTokenForm.Get("client_id") != "my-oauth-client-id" ||
+		capturedTokenForm.Get("client_secret") != "my-oauth-client-secret" ||
 		capturedTokenForm.Get("code") != "code-xyz" {
 		t.Fatalf("unexpected token form: %v", capturedTokenForm)
 	}
@@ -206,16 +232,16 @@ func TestHTTPClient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchTransactions failed: %v", err)
 	}
-	if capturedPath != "/beskattning/skattekonto/v2/165560360793/transaktioner" {
+	if capturedPath != "/beskattning/skattekonto/v2/skattekonton/165560360793/transaktioner" {
 		t.Fatalf("unexpected path: %s", capturedPath)
 	}
 	if capturedQuery != "datumFrom=2026-01-01" {
 		t.Fatalf("unexpected query: %s", capturedQuery)
 	}
 	if capturedHeaders.Get(headerAuthorization) != "Bearer tok-123" ||
-		capturedHeaders.Get(headerClientID) != "my-client-id" ||
-		capturedHeaders.Get(headerClientSecret) != "my-client-secret" {
-		t.Fatalf("missing required headers: %v", capturedHeaders)
+		capturedHeaders.Get(headerClientID) != "my-apigw-client-id" ||
+		capturedHeaders.Get(headerClientSecret) != "my-apigw-client-secret" {
+		t.Fatalf("missing or wrong APIgw headers: %v", capturedHeaders)
 	}
 	corrID := capturedHeaders.Get(headerCorrelationID)
 	if corrID == "" || len(corrID) > 36 {

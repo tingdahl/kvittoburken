@@ -178,7 +178,7 @@ func (c *HTTPClient) FetchTransactions(ctx context.Context, accessToken string, 
 	if accessToken == "" {
 		return nil, ErrUnauthorized
 	}
-	endpoint := fmt.Sprintf("%s/%s/transaktioner", strings.TrimRight(c.cfg.APIBaseURL, "/"), url.PathEscape(omfragad))
+	endpoint := fmt.Sprintf("%s/skattekonton/%s/transaktioner", strings.TrimRight(c.cfg.APIBaseURL, "/"), url.PathEscape(omfragad))
 	u, err := url.Parse(endpoint)
 	if err != nil {
 		return nil, err
@@ -195,8 +195,8 @@ func (c *HTTPClient) FetchTransactions(ctx context.Context, accessToken string, 
 	}
 	req.Header.Set(headerAccept, contentTypeJSON)
 	req.Header.Set(headerAuthorization, "Bearer "+accessToken)
-	req.Header.Set(headerClientID, c.cfg.ClientID)
-	req.Header.Set(headerClientSecret, c.cfg.ClientSecret)
+	req.Header.Set(headerClientID, c.cfg.APIGWClientID)
+	req.Header.Set(headerClientSecret, c.cfg.APIGWClientSecret)
 	req.Header.Set(headerCorrelationID, uuid.NewString())
 
 	resp, err := c.httpClient.Do(req)

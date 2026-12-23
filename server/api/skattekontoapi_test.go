@@ -96,6 +96,8 @@ func TestSkattekontoAuthorizeAndCallback(t *testing.T) {
 	t.Setenv(skattekonto.EnvSkatteverketEnv, "test")
 	t.Setenv(skattekonto.EnvSkatteverketClientID, "")
 	t.Setenv(skattekonto.EnvSkatteverketClientSecret, "")
+	t.Setenv(skattekonto.EnvSkatteverketAPIGWClientID, "")
+	t.Setenv(skattekonto.EnvSkatteverketAPIGWClientSecret, "")
 
 	const secret = "test-state-secret"
 	fake := &fakeSkattekontoClient{
@@ -142,9 +144,20 @@ func TestSkattekontoAuthorizeAndCallback(t *testing.T) {
 		t.Fatalf("expected 503 when unconfigured, got %d", rr.Code)
 	}
 
-	// Enable credentials for remaining checks
+	// 1b. Only OAuth2 pair configured (APIgw missing) -> 503
 	t.Setenv(skattekonto.EnvSkatteverketClientID, "cid")
 	t.Setenv(skattekonto.EnvSkatteverketClientSecret, "csec")
+	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/v1/companies/%s/skattekonto/authorize", compID), nil)
+	req = req.WithContext(users.WithUser(req.Context(), user))
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, req)
+	if rr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 when APIgw credentials missing, got %d", rr.Code)
+	}
+
+	// Enable both OAuth2 and APIgw credentials for remaining checks
+	t.Setenv(skattekonto.EnvSkatteverketAPIGWClientID, "apigw-cid")
+	t.Setenv(skattekonto.EnvSkatteverketAPIGWClientSecret, "apigw-csec")
 
 	// 2. Private company -> 422
 	privUser, privCompID := setupSkattekontoAPITest(t, companies.CompanyProtoRow_COMPANY_TYPE_PRIVATE, "556036-0793", true)

@@ -7,9 +7,11 @@ import (
 )
 
 const (
-	EnvSkatteverketEnv          = "SKATTEVERKET_ENV"
-	EnvSkatteverketClientID     = "SKATTEVERKET_CLIENT_ID"
-	EnvSkatteverketClientSecret = "SKATTEVERKET_CLIENT_SECRET"
+	EnvSkatteverketEnv               = "SKATTEVERKET_ENV"
+	EnvSkatteverketClientID          = "SKATTEVERKET_CLIENT_ID"
+	EnvSkatteverketClientSecret      = "SKATTEVERKET_CLIENT_SECRET"
+	EnvSkatteverketAPIGWClientID     = "SKATTEVERKET_APIGW_CLIENT_ID"
+	EnvSkatteverketAPIGWClientSecret = "SKATTEVERKET_APIGW_CLIENT_SECRET"
 
 	EnvTest   = "test"
 	EnvProd   = "prod"
@@ -36,12 +38,14 @@ const (
 
 // Config holds Skatteverket Skattekonto Partner API settings loaded from goutils config.
 type Config struct {
-	Env          string
-	ClientID     string
-	ClientSecret string
-	OAuthBaseURL string
-	APIBaseURL   string
-	RedirectURI  string
+	Env               string
+	ClientID          string
+	ClientSecret      string
+	APIGWClientID     string
+	APIGWClientSecret string
+	OAuthBaseURL      string
+	APIBaseURL        string
+	RedirectURI       string
 }
 
 // LoadConfig reads Skatteverket settings through common.Config() and resolves environment URLs.
@@ -50,6 +54,8 @@ func LoadConfig() Config {
 	env := strings.ToLower(strings.TrimSpace(cfgMgr.GetConfigString(EnvSkatteverketEnv)))
 	clientID := strings.TrimSpace(cfgMgr.GetConfigString(EnvSkatteverketClientID))
 	clientSecret := strings.TrimSpace(cfgMgr.GetConfigString(EnvSkatteverketClientSecret))
+	apigwClientID := strings.TrimSpace(cfgMgr.GetConfigString(EnvSkatteverketAPIGWClientID))
+	apigwClientSecret := strings.TrimSpace(cfgMgr.GetConfigString(EnvSkatteverketAPIGWClientSecret))
 
 	var oauthBase, apiBase string
 	switch env {
@@ -76,16 +82,18 @@ func LoadConfig() Config {
 	}
 
 	return Config{
-		Env:          env,
-		ClientID:     clientID,
-		ClientSecret: clientSecret,
-		OAuthBaseURL: oauthBase,
-		APIBaseURL:   apiBase,
-		RedirectURI:  redirectURI,
+		Env:               env,
+		ClientID:          clientID,
+		ClientSecret:      clientSecret,
+		APIGWClientID:     apigwClientID,
+		APIGWClientSecret: apigwClientSecret,
+		OAuthBaseURL:      oauthBase,
+		APIBaseURL:        apiBase,
+		RedirectURI:       redirectURI,
 	}
 }
 
-// IsConfigured reports whether both API client credentials are present.
+// IsConfigured reports whether both OAuth2 and API Gateway (APIgw) credential pairs are present.
 func (c Config) IsConfigured() bool {
-	return c.ClientID != "" && c.ClientSecret != ""
+	return c.ClientID != "" && c.ClientSecret != "" && c.APIGWClientID != "" && c.APIGWClientSecret != ""
 }

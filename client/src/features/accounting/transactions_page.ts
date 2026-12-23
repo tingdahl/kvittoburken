@@ -9,6 +9,7 @@ import { thumbnailToDataUrl } from "../files/thumbnail_utils.js";
 import { showUnassignedFilesModal } from "../files/unassigned_files_modal.js";
 import { showAttachBankTransactionsModal } from "../banking/attach_bank_transactions_modal.js";
 import { HTTP_EVENT_CLICK, CLASS_EXPANDED, CLASS_DRAGOVER } from "../../core/common.js";
+import { isReadOnlyMode, applyReadOnlyControlState } from "../../core/read_only.js";
 import { ExportDocumentsModal } from "./export_documents_modal.js";
 
 export interface TransactionPageOptions {
@@ -54,6 +55,7 @@ export class TransactionPage extends PanelHandler {
         const createBtn = document.getElementById('create-transaction-button');
         if (createBtn) {
             createBtn.addEventListener(HTTP_EVENT_CLICK, () => {
+                if (this.isReadOnly()) return;
                 if (this.pageManager) {
                     this.pageManager.showPanel('add-transaction-panel');
                 }
@@ -63,6 +65,17 @@ export class TransactionPage extends PanelHandler {
         const exportDocsBtn = document.getElementById('export-documents-button');
         if (exportDocsBtn) {
             exportDocsBtn.addEventListener(HTTP_EVENT_CLICK, () => this.exportDocuments());
+        }
+    }
+
+    private isReadOnly(): boolean {
+        return isReadOnlyMode(this.accountingManager.companyManager?.getCompanyId?.() ?? undefined);
+    }
+
+    private applyReadOnlyState(): void {
+        const panel = document.getElementById(this.id);
+        if (panel) {
+            applyReadOnlyControlState(panel, this.isReadOnly());
         }
     }
 
@@ -285,6 +298,7 @@ export class TransactionPage extends PanelHandler {
                 this.onTransactionSelected?.(null, true);
             }
         }
+        this.applyReadOnlyState();
     }
 
     private collapseAllDetailRows(): void {
@@ -410,6 +424,9 @@ export class TransactionPage extends PanelHandler {
             }
 
             const isLocked = await accountingManager.isDateLocked(transaction.dateId ?? 0);
+            const readOnly = this.isReadOnly();
+            const isActionDisabled = isLocked || readOnly;
+            const disableReason = readOnly ? I18n.t('ERROR_SUBSCRIPTION_REQUIRED') : I18n.t('ERROR_DATE_LOCKED');
             const txFiles = transaction.transactionId ? await filesManager.getFilesForTransaction(transaction.transactionId) : [];
             const bankingManager = this.accountingManager.companyManager.getBankingManager();
             const bankAccounts = await bankingManager.getAccounts();
@@ -443,7 +460,7 @@ export class TransactionPage extends PanelHandler {
                                 <span class="attachment-size">${sizeText}</span>
                             </div>
                             ${!isDeleted && !isLocked ? `
-                                <button type="button" class="attachment-delete-btn attachment-detach-btn" title="${I18n.t('DETACH_FILE')}">✕</button>
+                                <button type="button" class="attachment-delete-btn attachment-detach-btn" title="${I18n.t('DETACH_FILE')}" data-write-action>✕</button>
                             ` : ''}
                         </div>
                     `;
@@ -478,7 +495,7 @@ export class TransactionPage extends PanelHandler {
                             <td class="col-amount text-right ${amountClass}">${signPrefix}${amountFormatted}</td>
                             ${!isDeleted && !isLocked ? `
                                 <td class="col-actions">
-                                    <button type="button" class="attachment-delete-btn bank-tx-detach-btn" title="${I18n.t('DETACH_BANK_TRANSACTION') || 'Ta bort koppling'}">✕</button>
+                                    <button type="button" class="attachment-delete-btn bank-tx-detach-btn" title="${I18n.t('DETACH_BANK_TRANSACTION') || 'Ta bort koppling'}" data-write-action>✕</button>
                                 </td>
                             ` : ''}
                         </tr>
@@ -530,7 +547,7 @@ export class TransactionPage extends PanelHandler {
                         <div class="attachments-header">
                             <h4>💳 ${I18n.t('COUPLED_BANK_TRANSACTIONS') || 'Kopplade bankhändelser'} (${coupledBankTx.length})</h4>
                             ${!isDeleted && !isLocked && linkedBankAccounts.length > 0 ? `
-                                <button type="button" class="btn btn-secondary btn-sm btn-attach-bank-tx">
+                                <button type="button" class="btn btn-secondary btn-sm btn-attach-bank-tx" data-write-action>
                                     <span>💳</span> ${I18n.t('COUPLE_BANK_TRANSACTIONS') || 'Koppla bankhändelser'}
                                 </button>
                             ` : ''}
@@ -544,7 +561,7 @@ export class TransactionPage extends PanelHandler {
                         <div class="attachments-header">
                             <h4>📎 ${I18n.t('ATTACHMENTS')} (${txFiles.length})</h4>
                             ${!isDeleted && !isLocked ? `
-                                <button type="button" class="btn btn-secondary btn-sm attach-unassigned-btn">
+                                <button type="button" class="btn btn-secondary btn-sm attach-unassigned-btn" data-write-action>
                                     <span>📎</span> ${I18n.t('ATTACH_UNASSIGNED_RECEIPT')}
                                 </button>
                             ` : ''}
@@ -553,19 +570,19 @@ export class TransactionPage extends PanelHandler {
                             ${attachmentsHtml}
                         </div>
                         ${!isDeleted && !isLocked ? `
-                            <div class="attachment-upload-box">
+                            <div class="attachment-upload-box" data-write-action>
                                 <span>➕ ${I18n.t('DROP_FILES_HERE')}</span>
-                                <input type="file" class="attachment-file-input hidden" multiple accept="image/*,application/pdf" />
+                                <input type="file" class="attachment-file-input hidden" multiple accept="image/*,application/pdf" data-write-action />
                             </div>
                         ` : ''}
                     </div>
 
                     ${!isDeleted ? `
                         <div class="transaction-detail-actions">
-                            <button type="button" class="btn btn-secondary btn-sm tx-edit-btn" ${isLocked ? `disabled title="${I18n.t('ERROR_DATE_LOCKED')}"` : ''}>
+                            <button type="button" class="btn btn-secondary btn-sm tx-edit-btn" data-write-action ${isActionDisabled ? `disabled title="${disableReason}"` : ''}>
                                 <span class="btn-icon">✏️</span> <span>${I18n.t('EDIT')}</span>
                             </button>
-                            <button type="button" class="btn btn-danger btn-sm tx-delete-btn" ${isLocked ? `disabled title="${I18n.t('ERROR_DATE_LOCKED')}"` : ''}>
+                            <button type="button" class="btn btn-danger btn-sm tx-delete-btn" data-write-action ${isActionDisabled ? `disabled title="${disableReason}"` : ''}>
                                 <span class="btn-icon">🗑️</span> <span>${I18n.t('DELETE')}</span>
                             </button>
                         </div>
@@ -600,6 +617,7 @@ export class TransactionPage extends PanelHandler {
                 if (deleteBtn) {
                     deleteBtn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
                         e.stopPropagation();
+                        if (this.isReadOnly()) return;
                         const confirmed = await showConfirmationDialog({
                             title: I18n.t('DETACH_FILE'),
                             message: I18n.t('CONFIRM_DETACH_FILE'),
@@ -627,22 +645,38 @@ export class TransactionPage extends PanelHandler {
             bankDetachBtns.forEach(btn => {
                 btn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
                     e.stopPropagation();
+                    if (this.isReadOnly()) return;
                     const row = btn.closest('tr');
                     if (!row) return;
                     const accountId = Number(row.getAttribute('data-account-id') ?? 0);
                     const txId = Number(row.getAttribute('data-tx-id') ?? 0);
                     if (!txId) return;
 
+                    const sameAccountCoupled = coupledBankTx.filter(
+                        item => item.accountId === accountId && item.transaction.transactionId != null
+                    );
+                    const clickedItem = sameAccountCoupled.find(item => item.transaction.transactionId === txId);
+                    const multiGlCount = clickedItem?.transaction.transactionIds?.length ?? 0;
+
+                    let message = I18n.t('CONFIRM_DETACH_BANK_TRANSACTION') || 'Är du säker på att du vill ta bort kopplingen till denna bankhändelse?';
+                    let idsToUnlink = [txId];
+                    if (sameAccountCoupled.length > 1) {
+                        message = I18n.t('CONFIRM_DETACH_BANK_TRANSACTIONS_GROUP', { count: sameAccountCoupled.length });
+                        idsToUnlink = sameAccountCoupled.map(item => item.transaction.transactionId!);
+                    } else if (multiGlCount > 1) {
+                        message = I18n.t('CONFIRM_DETACH_BANK_TRANSACTION_MULTI_GL', { count: multiGlCount });
+                    }
+
                     const confirmed = await showConfirmationDialog({
                         title: I18n.t('DETACH_BANK_TRANSACTION') || 'Ta bort koppling',
-                        message: I18n.t('CONFIRM_DETACH_BANK_TRANSACTION') || 'Är du säker på att du vill ta bort kopplingen till denna bankhändelse?',
+                        message,
                         confirmText: I18n.t('DETACH_BANK_TRANSACTION') || 'Ta bort koppling',
                         cancelText: I18n.t('CANCEL')
                     });
                     if (!confirmed) return;
 
                     try {
-                        await bankingManager.unreconcile(accountId, [txId]);
+                        await bankingManager.unreconcile(accountId, idsToUnlink);
                         await this.renderReadOnlyDetail(detailCell, transaction, isDeleted);
                     } catch (err: any) {
                         console.error("Failed to detach bank transaction:", err);
@@ -656,6 +690,7 @@ export class TransactionPage extends PanelHandler {
             if (attachBankBtn) {
                 attachBankBtn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
                     e.stopPropagation();
+                    if (this.isReadOnly()) return;
                     const targets = linkedBankAccounts.map(acc => {
                         const val = transactionColumns[acc.accountingAccountNumber!];
                         const targetAmount = typeof val === 'number' ? val : (val as any)?.toNumber() || 0;
@@ -744,6 +779,7 @@ export class TransactionPage extends PanelHandler {
                     if (attachUnassignedBtn) {
                         attachUnassignedBtn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
                             e.stopPropagation();
+                            if (this.isReadOnly()) return;
                             await showUnassignedFilesModal(filesManager, async (fileId) => {
                                 await filesManager.setFileReference(fileId, {
                                     type: files.ReferenceType.TRANSACTION,
@@ -756,6 +792,7 @@ export class TransactionPage extends PanelHandler {
 
                     if (uploadBox && fileInput) {
                         const handleFiles = async (filesList: FileList | null) => {
+                            if (this.isReadOnly()) return;
                             if (!filesList || filesList.length === 0) return;
                             uploadBox.textContent = `⏳ ${I18n.t('UPLOADING')}...`;
 
@@ -776,17 +813,23 @@ export class TransactionPage extends PanelHandler {
 
                         uploadBox.addEventListener(HTTP_EVENT_CLICK, (e) => {
                             e.stopPropagation();
+                            if (this.isReadOnly()) return;
                             fileInput.click();
                         });
 
                         fileInput.addEventListener('change', (e) => {
                             e.stopPropagation();
+                            if (this.isReadOnly()) {
+                                fileInput.value = '';
+                                return;
+                            }
                             handleFiles(fileInput.files);
                         });
 
                         uploadBox.addEventListener('dragover', (e) => {
                             e.preventDefault();
                             e.stopPropagation();
+                            if (this.isReadOnly()) return;
                             uploadBox.classList.add(CLASS_DRAGOVER);
                         });
 
@@ -800,6 +843,7 @@ export class TransactionPage extends PanelHandler {
                             e.preventDefault();
                             e.stopPropagation();
                             uploadBox.classList.remove(CLASS_DRAGOVER);
+                            if (this.isReadOnly()) return;
                             if (e.dataTransfer?.files) {
                                 handleFiles(e.dataTransfer.files);
                             }
@@ -815,6 +859,7 @@ export class TransactionPage extends PanelHandler {
                 if (deleteBtn) {
                     deleteBtn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
                         e.stopPropagation();
+                        if (this.isReadOnly()) return;
                         const confirmed = await showConfirmationDialog({
                             title: I18n.t('DELETE_TRANSACTION_CONFIRM_TITLE'),
                             message: I18n.t('DELETE_TRANSACTION_CONFIRM_MESSAGE'),
@@ -836,10 +881,12 @@ export class TransactionPage extends PanelHandler {
                 if (editBtn) {
                     editBtn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
                         e.stopPropagation();
+                        if (this.isReadOnly()) return;
                         await this.startEditingTransaction(detailCell, transaction, isDeleted);
                     });
                 }
             }
+            applyReadOnlyControlState(detailCell, readOnly);
         } catch (error) {
             console.error("Failed to load transaction details:", error);
             detailCell.innerHTML = `<div class="transaction-detail-container error"><p>Kunde inte ladda detaljer.</p></div>`;
@@ -875,6 +922,7 @@ export class TransactionPage extends PanelHandler {
         transaction: accounting.ITransactionRowProto,
         isDeleted: boolean
     ): Promise<void> {
+        if (this.isReadOnly()) return;
         if (this.activeEditor) {
             this.activeEditor.unmount();
             this.activeEditor = null;
@@ -924,41 +972,54 @@ export class TransactionPage extends PanelHandler {
                         txId = updatedRow?.transactionId || transaction.transactionId!;
                     }
 
-                    // Handle unreconciling any previously linked transactions that were removed
-                    const currentIds = new Set(savedDraft.attachedBankTransactions.map(t => t.transaction.transactionId).filter(id => id != null));
-                    const toUnlinkByAccount = new Map<number, number[]>();
+                    // Compare attached bank transactions per account against the original linked set.
+                    // When accounting columns changed and bank links are unchanged, the backend's
+                    // OnAccountingTransactionUpdated already migrated (or unlinked) 1:1, N:1, and 1:N links.
+                    const prevByAccount = new Map<number, Set<number>>();
                     for (const prev of existingLinked) {
-                        if (prev.transaction.transactionId != null && !currentIds.has(prev.transaction.transactionId)) {
+                        if (prev.transaction.transactionId != null) {
                             const accId = prev.accountId ?? 0;
-                            const list = toUnlinkByAccount.get(accId) || [];
-                            list.push(prev.transaction.transactionId);
-                            toUnlinkByAccount.set(accId, list);
+                            const set = prevByAccount.get(accId) || new Set<number>();
+                            set.add(prev.transaction.transactionId);
+                            prevByAccount.set(accId, set);
                         }
                     }
-                    for (const [accId, txIds] of toUnlinkByAccount.entries()) {
-                        if (txIds.length > 0) {
+
+                    const currByAccount = new Map<number, Set<number>>();
+                    for (const curr of savedDraft.attachedBankTransactions) {
+                        if (curr.transaction.transactionId != null) {
+                            const accId = curr.accountId ?? 0;
+                            const set = currByAccount.get(accId) || new Set<number>();
+                            set.add(curr.transaction.transactionId);
+                            currByAccount.set(accId, set);
+                        }
+                    }
+
+                    const involvedAccounts = new Set<number>([
+                        ...Array.from(prevByAccount.keys()),
+                        ...Array.from(currByAccount.keys()),
+                    ]);
+
+                    for (const accId of involvedAccounts) {
+                        const prevSet = prevByAccount.get(accId) || new Set<number>();
+                        const currSet = currByAccount.get(accId) || new Set<number>();
+                        const unchanged = prevSet.size === currSet.size && Array.from(prevSet).every(id => currSet.has(id));
+                        if (unchanged && hasAccChanges) {
+                            continue;
+                        }
+
+                        const toUnlink = Array.from(prevSet).filter(id => !currSet.has(id));
+                        if (toUnlink.length > 0) {
                             try {
-                                await bankingManager.unreconcile(accId, txIds);
+                                await bankingManager.unreconcile(accId, toUnlink);
                             } catch (unreconcileErr) {
                                 console.error("Failed to unreconcile bank transactions:", unreconcileErr);
                             }
                         }
-                    }
 
-                    // Handle reconciling current linked transactions
-                    const toLinkByAccount = new Map<number, number[]>();
-                    for (const curr of savedDraft.attachedBankTransactions) {
-                        if (curr.transaction.transactionId != null) {
-                            const accId = curr.accountId ?? 0;
-                            const list = toLinkByAccount.get(accId) || [];
-                            list.push(curr.transaction.transactionId);
-                            toLinkByAccount.set(accId, list);
-                        }
-                    }
-                    for (const [accId, txIds] of toLinkByAccount.entries()) {
-                        if (txIds.length > 0) {
+                        if (!unchanged && currSet.size > 0) {
                             try {
-                                await bankingManager.reconcile(accId, txIds, [txId]);
+                                await bankingManager.reconcile(accId, Array.from(currSet), [txId]);
                             } catch (reconcileErr) {
                                 console.error("Failed to reconcile bank transactions:", reconcileErr);
                             }

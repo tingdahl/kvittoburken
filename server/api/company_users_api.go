@@ -152,8 +152,11 @@ func (h *Handler) handleListCompanyUsers(w http.ResponseWriter, r *http.Request)
 }
 
 func (h *Handler) handleUpdateCompanyUserRole(w http.ResponseWriter, r *http.Request) {
-	ok, compID, _ := hasCompanyAdminPermission(w, r)
+	ok, compID, caller := hasCompanyAdminPermission(w, r)
 	if !ok {
+		return
+	}
+	if !checkCompanyWriteAccess(w, r, caller, compID) {
 		return
 	}
 	targetUserID := strings.TrimSpace(r.PathValue("userid"))
@@ -193,8 +196,11 @@ func (h *Handler) handleUpdateCompanyUserRole(w http.ResponseWriter, r *http.Req
 }
 
 func (h *Handler) handleRemoveCompanyUser(w http.ResponseWriter, r *http.Request) {
-	ok, compID, _ := hasCompanyAdminPermission(w, r)
+	ok, compID, caller := hasCompanyAdminPermission(w, r)
 	if !ok {
+		return
+	}
+	if !checkCompanyWriteAccess(w, r, caller, compID) {
 		return
 	}
 	targetUserID := strings.TrimSpace(r.PathValue("userid"))
@@ -239,6 +245,9 @@ func (h *Handler) handleListCompanyInvitations(w http.ResponseWriter, r *http.Re
 func (h *Handler) handleCreateCompanyInvitation(w http.ResponseWriter, r *http.Request) {
 	ok, compID, caller := hasCompanyAdminPermission(w, r)
 	if !ok {
+		return
+	}
+	if !checkCompanyWriteAccess(w, r, caller, compID) {
 		return
 	}
 	svc := getInvitationService()
@@ -305,8 +314,11 @@ func (h *Handler) handleCreateCompanyInvitation(w http.ResponseWriter, r *http.R
 }
 
 func (h *Handler) handleRevokeCompanyInvitation(w http.ResponseWriter, r *http.Request) {
-	ok, compID, _ := hasCompanyAdminPermission(w, r)
+	ok, compID, caller := hasCompanyAdminPermission(w, r)
 	if !ok {
+		return
+	}
+	if !checkCompanyWriteAccess(w, r, caller, compID) {
 		return
 	}
 	svc := getInvitationService()

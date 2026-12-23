@@ -5,6 +5,7 @@ import { CompanyManager } from "../company/company_manager.js";
 import { banking, accounting } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
 import { HTTP_EVENT_CLICK } from "../../core/common.js";
+import { isReadOnlyMode, applyReadOnlyControlState } from "../../core/read_only.js";
 
 const bankAccountsPanelId = 'bank-accounts-panel';
 const MIN_BANKING_ACCOUNT_NUMBER = 1900;
@@ -66,8 +67,20 @@ export class BankAccountsPage extends PanelHandler {
 
             this.populateAccountingDropdown();
             this.renderTable();
+            this.applyReadOnlyState();
         } catch (error) {
             console.error("Error refreshing bank accounts:", error);
+        }
+    }
+
+    private isReadOnly(): boolean {
+        return isReadOnlyMode(this.companyManager.getCompanyId?.() ?? undefined);
+    }
+
+    private applyReadOnlyState(): void {
+        const panel = document.getElementById(bankAccountsPanelId);
+        if (panel) {
+            applyReadOnlyControlState(panel, this.isReadOnly());
         }
     }
 
@@ -140,6 +153,7 @@ export class BankAccountsPage extends PanelHandler {
             const editBtn = document.createElement('button');
             editBtn.type = 'button';
             editBtn.className = 'account-action-btn';
+            editBtn.dataset.writeAction = 'true';
             editBtn.title = I18n.t('EDIT_BANK_ACCOUNT');
             editBtn.textContent = '✏️ ' + I18n.t('EDIT');
             editBtn.addEventListener(HTTP_EVENT_CLICK, () => this.openEditModal(account));
@@ -149,6 +163,7 @@ export class BankAccountsPage extends PanelHandler {
             const deleteBtn = document.createElement('button');
             deleteBtn.type = 'button';
             deleteBtn.className = 'account-action-btn';
+            deleteBtn.dataset.writeAction = 'true';
             deleteBtn.title = I18n.t('DELETE_BANK_ACCOUNT');
             deleteBtn.textContent = '🗑️ ' + I18n.t('DELETE');
             deleteBtn.addEventListener(HTTP_EVENT_CLICK, () => this.deleteAccountClicked(account));
@@ -156,9 +171,11 @@ export class BankAccountsPage extends PanelHandler {
 
             actionsCell.appendChild(actionsContainer);
         });
+        this.applyReadOnlyState();
     }
 
     private openAddModal(): void {
+        if (this.isReadOnly()) return;
         this.isEditing = false;
         this.editingAccountId = -1;
 
@@ -190,6 +207,7 @@ export class BankAccountsPage extends PanelHandler {
     }
 
     private openEditModal(account: banking.IBankAccountProto): void {
+        if (this.isReadOnly()) return;
         this.isEditing = true;
         this.editingAccountId = account.accountId ?? -1;
 
@@ -228,6 +246,7 @@ export class BankAccountsPage extends PanelHandler {
     }
 
     private async saveAccountClicked(): Promise<void> {
+        if (this.isReadOnly()) return;
         const bankInput = document.getElementById('bank-account-modal-bank-input') as HTMLInputElement | null;
         const nameInput = document.getElementById('bank-account-modal-name-input') as HTMLInputElement | null;
         const clearingInput = document.getElementById('bank-account-modal-clearing-input') as HTMLInputElement | null;
@@ -307,6 +326,7 @@ export class BankAccountsPage extends PanelHandler {
     }
 
     private async deleteAccountClicked(account: banking.IBankAccountProto): Promise<void> {
+        if (this.isReadOnly()) return;
         if (account.accountId == null) return;
         const details: string[] = [];
         if (account.bankName) details.push(account.bankName);

@@ -16,6 +16,7 @@ import {
 import { Role, roleToString, type AuthManager } from "../../core/auth.js";
 import { CacheSync, CACHE_DOMAIN_USERS } from "../../core/cache_sync.js";
 import { getCapabilities } from "../../core/capabilities.js";
+import { isReadOnlyMode, applyReadOnlyControlState } from "../../core/read_only.js";
 import { companies, siteadmin } from "../../proto/compiled_proto.js";
 
 interface CompanyUserItem {
@@ -78,9 +79,21 @@ export class CompanySettingsPage extends PanelHandler {
         copyBtn?.addEventListener(HTTP_EVENT_CLICK, () => this.copyInviteLinkClicked());
     }
 
+    private isReadOnly(companyId?: string | null): boolean {
+        const cid = companyId !== undefined ? companyId : (this.companyManager.getCompanyId?.() ?? undefined);
+        return isReadOnlyMode(cid);
+    }
+
+    private applyReadOnlyState(companyId?: string | null): void {
+        const panel = document.getElementById(this.id);
+        if (panel) {
+            applyReadOnlyControlState(panel, this.isReadOnly(companyId));
+        }
+    }
+
     async deleteCompanyClicked(): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
-        if (!companyId) return;
+        if (!companyId || this.isReadOnly(companyId)) return;
 
         const companyDetails = this.companyManager.getCompanyDetails();
         const companyName = companyDetails?.name || "";
@@ -122,6 +135,7 @@ export class CompanySettingsPage extends PanelHandler {
     }
 
     async saveCompanyClicked(): Promise<void> {
+        if (this.isReadOnly()) return;
         const companyNameHtmlElement = document.getElementById(this.companyNameInputId) as HTMLInputElement;
         const companyLegalIdHtmlElement = document.getElementById(this.companyLegalIdInputId) as HTMLInputElement;
         const companyVatIdHtmlElement = document.getElementById(this.companyVatIdInputId) as HTMLInputElement;
@@ -223,7 +237,7 @@ export class CompanySettingsPage extends PanelHandler {
 
     async addUserClicked(): Promise<void> {
         const companyId = this.companyManager.getCompanyId();
-        if (!companyId) return;
+        if (!companyId || this.isReadOnly(companyId)) return;
 
         const emailInput = document.getElementById(this.newUserEmailInputId) as HTMLInputElement | null;
         const roleSelect = document.getElementById(this.newUserRoleInputId) as HTMLSelectElement | null;
@@ -335,6 +349,7 @@ export class CompanySettingsPage extends PanelHandler {
             if (isAdmin && !isOnlyAdmin) {
                 const select = document.createElement('select');
                 select.className = 'company-user-role-select';
+                select.dataset.writeAction = 'true';
                 for (const r of [Role.ADMIN, Role.CONTRIBUTOR, Role.READER, Role.EMPLOYEE]) {
                     const opt = document.createElement('option');
                     opt.value = String(r);
@@ -343,6 +358,7 @@ export class CompanySettingsPage extends PanelHandler {
                     select.appendChild(opt);
                 }
                 select.addEventListener('change', async () => {
+                    if (this.isReadOnly(companyId)) return;
                     const newRole = Number.parseInt(select.value, 10);
                     select.disabled = true;
                     try {
@@ -373,8 +389,10 @@ export class CompanySettingsPage extends PanelHandler {
                 const removeBtn = document.createElement('button');
                 removeBtn.type = 'button';
                 removeBtn.className = 'btn btn-secondary btn-sm';
+                removeBtn.dataset.writeAction = 'true';
                 removeBtn.textContent = I18n.t('REMOVE_USER');
                 removeBtn.addEventListener(HTTP_EVENT_CLICK, async () => {
+                    if (this.isReadOnly(companyId)) return;
                     const confirmed = await showConfirmationDialog({
                         title: I18n.t('REMOVE_USER'),
                         message: I18n.t('REMOVE_USER_CONFIRM', { email: u.email }),
@@ -436,8 +454,10 @@ export class CompanySettingsPage extends PanelHandler {
             const revokeBtn = document.createElement('button');
             revokeBtn.type = 'button';
             revokeBtn.className = 'btn btn-secondary btn-sm';
+            revokeBtn.dataset.writeAction = 'true';
             revokeBtn.textContent = I18n.t('INVITE_REVOKE');
             revokeBtn.addEventListener(HTTP_EVENT_CLICK, async () => {
+                if (this.isReadOnly(companyId)) return;
                 revokeBtn.disabled = true;
                 try {
                     const delResp = await fetch(getCompanyApiPath(companyId, `invitations/${encodeURIComponent(inv.id)}`), {
@@ -458,6 +478,7 @@ export class CompanySettingsPage extends PanelHandler {
             tr.appendChild(tdActions);
             tbody.appendChild(tr);
         }
+        this.applyReadOnlyState(companyId);
     }
 
     async refresh(): Promise<void> {
@@ -536,5 +557,6 @@ export class CompanySettingsPage extends PanelHandler {
                 // If billing endpoint fails or is omitted in deployment, leave container hidden
             }
         }
+        this.applyReadOnlyState(companyId);
     }
 }

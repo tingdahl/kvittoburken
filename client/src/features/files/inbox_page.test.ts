@@ -5,6 +5,7 @@ import { setCapabilitiesForTest } from "../../core/capabilities.js";
 import * as thumbUtils from "./thumbnail_utils.js";
 import { appExtension } from "@app-extension";
 import { AddTransactionPage } from "../accounting/add_transaction/add_transaction_page.js";
+import * as matchModal from "../banking/match_accounting_transactions_modal.js";
 
 // Mock showConfirmationDialog
 vi.mock("../../core/utils.js", async (importOriginal) => {
@@ -278,5 +279,70 @@ describe("InboxPage", () => {
         bookBtn!.click();
 
         expect(openSpy).toHaveBeenCalledWith(mockPageManager, { attachedFiles: [fileEntry] }, "purchase");
+    });
+
+    it("opens match modal and reconciles bank transaction to selected GL transactions", async () => {
+        const bankAccount = {
+            accountId: 1,
+            bankName: "Handelsbanken",
+            accountName: "Företagskonto",
+            accountingAccountNumber: 1930,
+        };
+        const mockAccountingManager = { getTransactions: vi.fn().mockResolvedValue([]) };
+        mockBankingManager.getAccounts = vi.fn().mockResolvedValue([bankAccount]);
+        mockBankingManager.reconcile = vi.fn().mockResolvedValue(undefined);
+        mockCompanyManager.getAccountingManager = vi.fn().mockReturnValue(mockAccountingManager);
+
+        const modalSpy = vi
+            .spyOn(matchModal, "showMatchAccountingTransactionsModal")
+            .mockImplementation(async (opts) => {
+                await opts.onConfirm([10, 11]);
+            });
+
+        await page.init();
+        await page.refresh();
+
+        const matchBtn = document.querySelector(
+            'tr[data-account-id="1"][data-tx-id="101"] .btn-match-bank-tx'
+        ) as HTMLButtonElement | null;
+        expect(matchBtn).not.toBeNull();
+        matchBtn!.click();
+
+        await new Promise((r) => setTimeout(r, 30));
+
+        expect(modalSpy).toHaveBeenCalledTimes(1);
+        expect(modalSpy.mock.calls[0][0].bankAccount).toEqual(bankAccount);
+        expect(modalSpy.mock.calls[0][0].bankTransaction.transactionId).toBe(101);
+        expect(mockBankingManager.reconcile).toHaveBeenCalledWith(1, [101], [10, 11]);
+    });
+
+    it("disables upload, import, booking, matching, and delete controls while keeping preview enabled in read-only mode", async () => {
+        mockCompanyManager.getCompanyDetails = () => ({ id: 123456 });
+        vi.spyOn(appExtension, "isReadOnly").mockReturnValue(true);
+        mockFilesManager.getUnassignedFiles = vi.fn().mockResolvedValue([
+            files.FileMetadataProto.create({
+                fileId: 77,
+                name: "readonly-receipt.pdf",
+                sizeBytes: 1024,
+                reference: { type: files.ReferenceType.UNASSIGNED, id: 0 },
+            }),
+        ]);
+
+        await page.init();
+        await page.refresh();
+
+        expect((document.querySelector("#btn-read-bank-statement") as HTMLButtonElement).disabled).toBe(true);
+        expect((document.querySelector("#inbox-file-input") as HTMLInputElement).disabled).toBe(true);
+        expect((document.querySelector("#inbox-bank-statement-input") as HTMLInputElement).disabled).toBe(true);
+        expect(document.querySelector("#inbox-dropzone")!.classList.contains("read-only-disabled")).toBe(true);
+        expect((document.querySelector(".inbox-book-btn") as HTMLButtonElement).disabled).toBe(true);
+        expect((document.querySelector(".inbox-delete-btn") as HTMLButtonElement).disabled).toBe(true);
+        expect((document.querySelector(".btn-book-bank-tx") as HTMLButtonElement).disabled).toBe(true);
+        expect((document.querySelector(".btn-match-bank-tx") as HTMLButtonElement).disabled).toBe(true);
+        expect((document.querySelector(".btn-delete-bank-tx") as HTMLButtonElement).disabled).toBe(true);
+        expect((document.querySelector("#inbox-select-all-tx") as HTMLInputElement).disabled).toBe(true);
+
+        // Viewing remains enabled
+        expect((document.querySelector(".inbox-view-btn") as HTMLButtonElement).disabled).toBe(false);
     });
 });

@@ -5,6 +5,7 @@ import { dateStringFromDateNumber, getYearFromDateNumber } from "../../core/util
 import { HTTP_EVENT_CLICK } from "../../core/common.js";
 import { SieHandler } from "./sie.js";
 import { ImportSieModal } from "./import_sie_modal.js";
+import { isReadOnlyMode, applyReadOnlyControlState } from "../../core/read_only.js";
 
 export class AccountingSettingsPage extends PanelHandler {
     private dateInputId = 'locked-until-date-input';
@@ -56,13 +57,26 @@ export class AccountingSettingsPage extends PanelHandler {
         }
     }
 
+    private isReadOnly(): boolean {
+        return isReadOnlyMode(this.accountingManager.companyManager?.getCompanyId?.() ?? undefined);
+    }
+
+    private applyReadOnlyState(): void {
+        const panel = document.getElementById(this.id);
+        if (panel) {
+            applyReadOnlyControlState(panel, this.isReadOnly());
+        }
+    }
+
     importSieClicked(): void {
+        if (this.isReadOnly()) return;
         ImportSieModal.open(this.accountingManager, async () => {
             await this.refresh();
         });
     }
 
     clearDateClicked(): void {
+        if (this.isReadOnly()) return;
         const dateInput = document.getElementById(this.dateInputId) as HTMLInputElement;
         if (dateInput) {
             dateInput.value = '';
@@ -75,6 +89,7 @@ export class AccountingSettingsPage extends PanelHandler {
     }
 
     async saveSettingsClicked(): Promise<void> {
+        if (this.isReadOnly()) return;
         const dateInput = document.getElementById(this.dateInputId) as HTMLInputElement;
         const cashRadio = document.getElementById(this.cashRadioId) as HTMLInputElement;
         const statusEl = document.getElementById(this.statusId) as HTMLParagraphElement;
@@ -143,6 +158,7 @@ export class AccountingSettingsPage extends PanelHandler {
         } catch (error) {
             console.error("Error loading accounting settings:", error);
         }
+        this.applyReadOnlyState();
     }
 
     private async populateSieYearSelect(): Promise<void> {

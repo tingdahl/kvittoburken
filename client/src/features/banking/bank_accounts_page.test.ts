@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { appExtension } from "@app-extension";
 import { BankAccountsPage } from "./bank_accounts_page.js";
 import { banking, accounting } from "../../proto/compiled_proto.js";
 
@@ -75,9 +76,15 @@ describe("BankAccountsPage", () => {
 
         mockCompanyManager = {
             getCurrency: vi.fn().mockReturnValue("SEK"),
+            getCompanyId: vi.fn().mockReturnValue("123"),
         };
 
         page = new BankAccountsPage(mockBankingManager, mockAccountingManager, mockCompanyManager);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        document.body.className = "";
     });
 
     it("initializes and renders accounts in table", async () => {
@@ -196,5 +203,26 @@ describe("BankAccountsPage", () => {
         expect(optionValues).not.toContain("1510");
         expect(optionValues).not.toContain("2081");
         expect(optionValues).not.toContain("3001");
+    });
+
+    it("disables add, edit, and delete controls and ignores clicks in read-only mode", async () => {
+        vi.spyOn(appExtension, "isReadOnly").mockReturnValue(true);
+
+        const addBtn = document.getElementById("add-bank-account-button") as HTMLButtonElement;
+        addBtn.setAttribute("data-write-action", "");
+
+        await page.init();
+        await page.refresh();
+
+        expect(addBtn.disabled).toBe(true);
+        const rowBtns = document.querySelectorAll(".account-action-btn") as NodeListOf<HTMLButtonElement>;
+        expect(rowBtns).toHaveLength(2);
+        expect(rowBtns[0].disabled).toBe(true);
+        expect(rowBtns[1].disabled).toBe(true);
+
+        addBtn.click();
+        expect(document.getElementById("bank-account-modal")!.style.display).toBe("none");
+        expect(mockBankingManager.createAccount).not.toHaveBeenCalled();
+        expect(mockBankingManager.deleteAccount).not.toHaveBeenCalled();
     });
 });

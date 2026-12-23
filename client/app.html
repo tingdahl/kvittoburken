@@ -127,7 +127,7 @@
                     <button type="button" id="export-documents-button" class="btn btn-secondary">
                         <span class="btn-icon">📦</span> <span data-i18n="EXPORT_DOCUMENTS"></span>
                     </button>
-                    <button type="button" id="create-transaction-button" class="btn btn-primary">
+                    <button type="button" id="create-transaction-button" class="btn btn-primary" data-write-action>
                         <span class="btn-icon">+</span> <span data-i18n="ADD_TRANSACTION"></span>
                     </button>
                 </div>
@@ -170,24 +170,24 @@
             <section id="create-company-section" class="settings-section">
                 <h2 data-i18n="CREATE_COMPANY"></h2>
                 <label for="new-company-name-input" data-i18n="COMPANY_NAME"></label>
-                <input type="text" value="" id="new-company-name-input">
+                <input type="text" value="" id="new-company-name-input" data-write-action>
                 <div class="radio-group">
                     <input type="radio" id="sole-proprietorship" name="company-type" value="sole-proprietorship"
-                        checked>
+                        checked data-write-action>
                     <label for="sole-proprietorship" data-i18n="SOLE_PROPRIETORSHIP"></label>
-                    <input type="radio" id="corporation" name="company-type" value="corporation">
+                    <input type="radio" id="corporation" name="company-type" value="corporation" data-write-action>
                     <label for="corporation" data-i18n="CORPORATION"></label>
                 </div>
                 <div class="settings-actions">
-                    <button type="button" id="create-company-button" class="btn btn-primary" data-i18n="CREATE_COMPANY"></button>
+                    <button type="button" id="create-company-button" class="btn btn-primary" data-i18n="CREATE_COMPANY" data-write-action></button>
                 </div>
             </section>
             <section id="import-company-section" class="settings-section">
                 <h2 data-i18n="IMPORT_COMPANY"></h2>
                 <p data-i18n="IMPORT_COMPANY_DESC"></p>
-                <input type="file" id="import-company-file-input" accept=".zip,application/zip" class="hidden">
+                <input type="file" id="import-company-file-input" accept=".zip,application/zip" class="hidden" data-write-action>
                 <div class="settings-actions">
-                    <button type="button" id="import-company-button" class="btn btn-secondary" data-i18n="IMPORT_COMPANY_BUTTON"></button>
+                    <button type="button" id="import-company-button" class="btn btn-secondary" data-i18n="IMPORT_COMPANY_BUTTON" data-write-action></button>
                 </div>
             </section>
             <section id="export-company-section" class="settings-section hidden">
@@ -204,13 +204,13 @@
             <section id="company-details-section" class="settings-section">
                 <h2 data-i18n="COMPANY_DETAILS"></h2>
                 <label for="company-name-input" data-i18n="COMPANY_NAME"></label>
-                <input type="text" value="" id="company-name-input">
+                <input type="text" value="" id="company-name-input" data-write-action>
                 <label for="legal-id-input" data-i18n="LEGAL_ID"></label>
-                <input type="text" value="" id="legal-id-input">
+                <input type="text" value="" id="legal-id-input" data-write-action>
                 <label for="vat-number-input" data-i18n="VAT"></label>
-                <input type="text" value="" id="vat-number-input">
+                <input type="text" value="" id="vat-number-input" data-write-action>
                 <label for="company-type-select" data-i18n="COMPANY_TYPE"></label>
-                <select id="company-type-select">
+                <select id="company-type-select" data-write-action>
                     <option value="0" data-i18n="TYPE_PRIVATE"></option>
                     <option value="1" data-i18n="TYPE_INCORPORATED"></option>
                 </select>
@@ -219,7 +219,7 @@
                     <input type="text" value="" id="paid-until-input" readonly disabled>
                 </div>
                 <div class="settings-actions">
-                    <button type="button" id="save-company-button" class="btn btn-primary" data-i18n="SAVE"></button>
+                    <button type="button" id="save-company-button" class="btn btn-primary" data-i18n="SAVE" data-write-action></button>
                 </div>
                 <p id="company-settings-status" class="settings-status"></p>
             </section>
@@ -240,10 +240,10 @@
                             <tr class="company-users-input-row">
                                 <td>
                                     <input type="email" value="" id="new-user-email-input"
-                                        data-i18n="INVITE_EMAIL_PLACEHOLDER">
+                                        data-i18n="INVITE_EMAIL_PLACEHOLDER" data-write-action>
                                 </td>
                                 <td>
-                                    <select id="new-user-role-input">
+                                    <select id="new-user-role-input" data-write-action>
                                         <option value="0" data-i18n="ROLE_ADMIN"></option>
                                         <option value="1" data-i18n="ROLE_CONTRIBUTOR"></option>
                                         <option value="2" data-i18n="ROLE_READER"></option>
@@ -252,7 +252,7 @@
                                 </td>
                                 <td>
                                     <button type="button" id="add-user-button" class="btn btn-primary btn-sm"
-                                        data-i18n="INVITE_USER"></button>
+                                        data-i18n="INVITE_USER" data-write-action></button>
                                 </td>
                             </tr>
                         </tfoot>
@@ -274,7 +274,7 @@
                 <h2 data-i18n="DELETE_COMPANY"></h2>
                 <p class="danger-zone-desc" data-i18n="DELETE_COMPANY_SECTION_DESC"></p>
                 <div class="settings-actions">
-                    <button type="button" id="delete-company-button" class="btn btn-danger" data-i18n="DELETE_COMPANY"></button>
+                    <button type="button" id="delete-company-button" class="btn btn-danger" data-i18n="DELETE_COMPANY" data-write-action></button>
                 </div>
             </section>
         </div>
@@ -284,19 +284,19 @@
                 <h2 data-i18n="PERIOD_LOCKING"></h2>
                 <p data-i18n="LOCKED_UNTIL_HELP"></p>
                 <label for="locked-until-date-input" data-i18n="LOCKED_UNTIL_DATE"></label>
-                <input type="date" id="locked-until-date-input">
+                <input type="date" id="locked-until-date-input" data-write-action>
                 <h2 data-i18n="ACCOUNTING_METHOD"></h2>
                 <p data-i18n="ACCOUNTING_METHOD_HELP"></p>
                 <div class="radio-group">
                     <input type="radio" id="accounting-method-accrual" name="accounting-method" value="accrual"
-                        checked>
+                        checked data-write-action>
                     <label for="accounting-method-accrual" data-i18n="ACCRUAL_ACCOUNTING"></label>
-                    <input type="radio" id="accounting-method-cash" name="accounting-method" value="cash">
+                    <input type="radio" id="accounting-method-cash" name="accounting-method" value="cash" data-write-action>
                     <label for="accounting-method-cash" data-i18n="CASH_BASIS_ACCOUNTING"></label>
                 </div>
                 <div class="settings-actions">
-                    <button type="button" id="clear-locked-until-button" class="btn btn-secondary" data-i18n="CLEAR"></button>
-                    <button type="button" id="save-accounting-settings-button" class="btn btn-primary" data-i18n="SAVE"></button>
+                    <button type="button" id="clear-locked-until-button" class="btn btn-secondary" data-i18n="CLEAR" data-write-action></button>
+                    <button type="button" id="save-accounting-settings-button" class="btn btn-primary" data-i18n="SAVE" data-write-action></button>
                 </div>
                 <p id="accounting-settings-status" class="settings-status"></p>
             </section>
@@ -310,7 +310,7 @@
                             <span class="btn-icon">⬇</span> <span data-i18n="EXPORT_SIE"></span>
                         </button>
                     </div>
-                    <button type="button" id="import-sie-button" class="btn btn-secondary">
+                    <button type="button" id="import-sie-button" class="btn btn-secondary" data-write-action>
                         <span class="btn-icon">⬆</span> <span data-i18n="IMPORT_SIE"></span>
                     </button>
                 </div>
@@ -319,7 +319,7 @@
                 <div id="chart-of-accounts-panel" class="hidden">
                     <div class="panel-header-row">
                         <h1 data-i18n="CHART_OF_ACCOUNTS"></h1>
-                        <button type="button" id="add-account-button" class="btn btn-primary">
+                        <button type="button" id="add-account-button" class="btn btn-primary" data-write-action>
                             <span class="btn-icon">+</span> <span data-i18n="ADD_ACCOUNT"></span>
                         </button>
                     </div>
@@ -373,7 +373,7 @@
                 <div id="bank-accounts-panel" class="hidden">
                     <div class="panel-header-row">
                         <h1 data-i18n="BANK_ACCOUNTS"></h1>
-                        <button type="button" id="add-bank-account-button" class="btn btn-primary">
+                        <button type="button" id="add-bank-account-button" class="btn btn-primary" data-write-action>
                             <span class="btn-icon">+</span> <span data-i18n="ADD_BANK_ACCOUNT"></span>
                         </button>
                     </div>
@@ -471,6 +471,30 @@
                                 <button type="button" id="attach-bank-tx-modal-cancel" class="btn btn-secondary"
                                     data-i18n="CANCEL"></button>
                                 <button type="button" id="attach-bank-tx-modal-confirm" class="btn btn-primary" disabled
+                                    data-i18n="ATTACH_SELECTED"></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="match-accounting-transactions-modal" class="modal-overlay hidden">
+                    <div class="modal-card modal-card-lg">
+                        <div class="modal-header">
+                            <h2 id="match-acc-tx-modal-title" data-i18n="MATCH_ACCOUNTING_TRANSACTIONS"></h2>
+                            <button type="button" id="match-acc-tx-modal-close"
+                                class="modal-close-btn">&times;</button>
+                        </div>
+                        <div class="modal-body" id="match-acc-tx-modal-body">
+                            <!-- Dynamic accounting transactions table & matcher -->
+                        </div>
+                        <div class="modal-footer flex-between" id="match-acc-tx-modal-footer">
+                            <div class="attach-bank-tx-summary" id="match-acc-tx-summary">
+                                <!-- Target amount, selected amount, diff badge -->
+                            </div>
+                            <div class="modal-footer-actions">
+                                <button type="button" id="match-acc-tx-modal-cancel" class="btn btn-secondary"
+                                    data-i18n="CANCEL"></button>
+                                <button type="button" id="match-acc-tx-modal-confirm" class="btn btn-primary" disabled
                                     data-i18n="ATTACH_SELECTED"></button>
                             </div>
                         </div>

@@ -609,4 +609,21 @@ describe("PurchaseWorkflow", () => {
         expect(seExclGroup.classList.contains('hidden')).toBe(true);
         expect(workflow.grossAmountCents).toBe(899900); // Still 899900!
     });
+
+    it("clears amountInclVatCents and amountExclVatCents when reset while unmounted", () => {
+        const workflow = new PurchaseWorkflow(mockAccountingManager);
+        workflow.sellerOrigin = 'se';
+        workflow.amountInclVatCents = 247100;
+        workflow.amountExclVatCents = 197680;
+        workflow.vatRate = 6;
+        workflow.customVatAmountCents = 1234;
+
+        workflow.unmount();
+        workflow.reset();
+
+        expect(workflow.amountInclVatCents).toBe(0);
+        expect(workflow.amountExclVatCents).toBe(0);
+        expect(workflow.vatRate).toBe(25);
+        expect(workflow.customVatAmountCents).toBe(0);
+    });
 });

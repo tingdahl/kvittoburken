@@ -59,7 +59,8 @@ export class AccountCombobox {
                            class="form-input combobox-input"
                            placeholder="${I18n.t('SEARCH_ACCOUNT_PLACEHOLDER')}"
                            autocomplete="off"
-                           spellcheck="false" />
+                           spellcheck="false"
+                           data-write-action />
                     <span class="combobox-arrow">▼</span>
                 </div>
                 <div class="combobox-dropdown hidden">

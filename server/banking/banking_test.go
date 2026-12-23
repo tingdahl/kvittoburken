@@ -426,3 +426,124 @@ func TestAccountingUpdateReconciliationMigration(t *testing.T) {
 		t.Errorf("Expected link removed after mismatching update, got %v", linkedIds)
 	}
 }
+
+func TestUnreconcileExpandsNTo1Group(t *testing.T) {
+	ctx := context.Background()
+	bc, companyId := setupTestBankingClient(t)
+	ac := setupTestAccountingClient(t, companyId)
+	userId := "user-1"
+
+	acc, _ := bc.AddAccount(ctx, &BankAccountProto{
+		BankName:                "Handelsbanken",
+		AccountNumber:           "470373628",
+		Currency:                "SEK",
+		AccountingAccountNumber: 1930,
+	}, "SEK", userId)
+
+	added, _ := bc.AddTransactions(ctx, acc.AccountId, []*BankTransactionProto{
+		{DateId: 20260802, Amount: -20000, BalanceAfter: 480000, Text: "Del 1"},
+		{DateId: 20260802, Amount: -30000, BalanceAfter: 450000, Text: "Del 2"},
+	}, userId)
+
+	txs, _ := ac.AddTransactionRows(ctx, []*accounting.TransactionRowProto{
+		{
+			DateId:      20260802,
+			Description: "Fika N:1",
+			Columns:     map[int32]int64{1930: -50000, 6110: 50000},
+		},
+	}, userId)
+
+	if err := bc.Reconcile(ctx, &ReconcileTransactionsRequestProto{
+		AccountId:                acc.AccountId,
+		BankTransactionIds:       []int32{added[0].TransactionId, added[1].TransactionId},
+		AccountingTransactionIds: []int32{txs[0].TransactionId},
+	}, ac, userId); err != nil {
+		t.Fatalf("Failed N:1 reconcile: %v", err)
+	}
+
+	// Unreconciling only one sibling must unlink the entire N:1 group.
+	if err := bc.Unreconcile(ctx, &UnlinkBankTransactionsRequestProto{
+		AccountId:          acc.AccountId,
+		BankTransactionIds: []int32{added[0].TransactionId},
+	}, userId); err != nil {
+		t.Fatalf("Failed N:1 unreconcile: %v", err)
+	}
+
+	for i, tx := range bc.GetAccount(acc.AccountId).Transactions {
+		if len(tx.TransactionIds) != 0 {
+			t.Errorf("Expected bank tx %d unlinked after N:1 sibling unreconcile, got %v", i, tx.TransactionIds)
+		}
+	}
+}
+
+func TestAccountingUpdateReconciliationMigration_1ToN(t *testing.T) {
+	ctx := context.Background()
+	bc, companyId := setupTestBankingClient(t)
+	ac := setupTestAccountingClient(t, companyId)
+	userId := "user-1"
+
+	acc, _ := bc.AddAccount(ctx, &BankAccountProto{
+		BankName:                "Handelsbanken",
+		AccountNumber:           "470373628",
+		Currency:                "SEK",
+		AccountingAccountNumber: 1930,
+	}, "SEK", userId)
+
+	added, _ := bc.AddTransactions(ctx, acc.AccountId, []*BankTransactionProto{
+		{DateId: 20260806, Amount: -1548000, BalanceAfter: 500000, Text: "Pension & Spar AB"},
+	}, userId)
+
+	txRows, _ := ac.AddTransactionRows(ctx, []*accounting.TransactionRowProto{
+		{DateId: 20260806, Description: "Pension del 1", Columns: map[int32]int64{1930: -1000000, 7410: 1000000}},
+		{DateId: 20260806, Description: "Pension del 2", Columns: map[int32]int64{1930: -548000, 7410: 548000}},
+	}, userId)
+	txA, txB := txRows[0], txRows[1]
+
+	if err := bc.Reconcile(ctx, &ReconcileTransactionsRequestProto{
+		AccountId:                acc.AccountId,
+		BankTransactionIds:       []int32{added[0].TransactionId},
+		AccountingTransactionIds: []int32{txA.TransactionId, txB.TransactionId},
+	}, ac, userId); err != nil {
+		t.Fatalf("Failed 1:N reconcile: %v", err)
+	}
+
+	// Replace txA with txA2 keeping the same bank amount (-1000000) -> link migrates to [txA2, txB].
+	txA2 := &accounting.TransactionRowProto{
+		TransactionId: 20260999,
+		DateId:        20260806,
+		Columns:       map[int32]int64{1930: -1000000, 7410: 1000000},
+	}
+	if err := bc.OnAccountingTransactionUpdated(ctx, txA.TransactionId, txA2, ac, userId); err != nil {
+		t.Fatalf("Failed OnAccountingTransactionUpdated (same amount): %v", err)
+	}
+
+	gotIds := bc.GetAccount(acc.AccountId).Transactions[0].TransactionIds
+	hasA2, hasB, hasOldA := false, false, false
+	for _, id := range gotIds {
+		if id == txA2.TransactionId {
+			hasA2 = true
+		}
+		if id == txB.TransactionId {
+			hasB = true
+		}
+		if id == txA.TransactionId {
+			hasOldA = true
+		}
+	}
+	if !hasA2 || !hasB || hasOldA || len(gotIds) != 2 {
+		t.Fatalf("Expected migrated 1:N links [%d, %d], got %v", txA2.TransactionId, txB.TransactionId, gotIds)
+	}
+
+	// Replace txA2 with a different bank amount -> bank link is cleared.
+	txA3 := &accounting.TransactionRowProto{
+		TransactionId: 20261000,
+		DateId:        20260806,
+		Columns:       map[int32]int64{1930: -900000, 7410: 900000},
+	}
+	if err := bc.OnAccountingTransactionUpdated(ctx, txA2.TransactionId, txA3, ac, userId); err != nil {
+		t.Fatalf("Failed OnAccountingTransactionUpdated (changed amount): %v", err)
+	}
+	if remaining := bc.GetAccount(acc.AccountId).Transactions[0].TransactionIds; len(remaining) != 0 {
+		t.Errorf("Expected 1:N links cleared after amount mismatch, got %v", remaining)
+	}
+}

@@ -6,6 +6,7 @@ import { TransactionWorkflow, WorkflowContext } from "./workflows/workflow.js";
 import { ManualWorkflow } from "./workflows/manual_workflow.js";
 import { PurchaseWorkflow } from "./workflows/purchase_workflow.js";
 import { HTTP_EVENT_CLICK, CLASS_ACTIVE, CLASS_HIDDEN } from "../../../core/common.js";
+import { isReadOnlyMode, applyReadOnlyControlState } from "../../../core/read_only.js";
 
 export class AddTransactionPage extends PanelHandler {
     private static pendingContext: { context: WorkflowContext; workflowId?: string } | null = null;
@@ -61,23 +62,28 @@ export class AddTransactionPage extends PanelHandler {
         this.clearStatus();
         this.isPickerOpen = false;
         this.pickerSearchQuery = '';
+        if (this.saveButton) {
+            this.saveButton.textContent = I18n.t('BOOK_TRANSACTION');
+        }
+
+        // Unmount before resetting all workflows so stale internal fields (e.g. PurchaseWorkflow amounts)
+        // never leak into the next visit or trigger renders while unmounted.
+        this.activeWorkflow.unmount();
+        for (const wf of this.workflows) {
+            wf.reset();
+        }
+        this.draft.reset();
 
         if (AddTransactionPage.pendingContext) {
             const { context, workflowId } = AddTransactionPage.pendingContext;
             AddTransactionPage.pendingContext = null;
 
-            this.draft.reset();
             const targetWorkflow = this.workflows.find(w => w.id === workflowId) || this.workflows[0];
-            if (this.activeWorkflow.id !== targetWorkflow.id) {
-                this.activeWorkflow.unmount();
-                this.activeWorkflow = targetWorkflow;
-            }
+            this.activeWorkflow = targetWorkflow;
 
             if (this.activeWorkflow.initFromContext) {
                 this.activeWorkflow.initFromContext(context, this.draft);
             }
-        } else {
-            this.draft.reset();
         }
 
         this.renderWorkflowPicker();
@@ -313,6 +319,10 @@ export class AddTransactionPage extends PanelHandler {
         });
     }
 
+    private isReadOnly(): boolean {
+        return isReadOnlyMode(this.accountingManager.companyManager?.getCompanyId?.() ?? undefined);
+    }
+
     private async mountActiveWorkflow(): Promise<void> {
         if (!this.workflowMountContainer) return;
         await this.activeWorkflow.mount(
@@ -320,6 +330,7 @@ export class AddTransactionPage extends PanelHandler {
             this.draft,
             () => this.updateSummary()
         );
+        applyReadOnlyControlState(this.workflowMountContainer, this.isReadOnly());
     }
 
     private updateSummary(): void {
@@ -349,11 +360,18 @@ export class AddTransactionPage extends PanelHandler {
         }
 
         if (this.saveButton) {
-            this.saveButton.disabled = !validation.valid;
+            const readOnly = this.isReadOnly();
+            this.saveButton.disabled = readOnly || !validation.valid;
+            if (readOnly) {
+                this.saveButton.title = I18n.t('ERROR_SUBSCRIPTION_REQUIRED');
+            } else {
+                this.saveButton.removeAttribute('title');
+            }
         }
     }
 
     private async handleSave(): Promise<void> {
+        if (this.isReadOnly()) return;
         const validation = this.activeWorkflow.validate();
         if (!validation.valid) {
             this.showStatus(validation.error || I18n.t('ERROR_INVALID_TRANSACTION'), true);
@@ -425,6 +443,9 @@ export class AddTransactionPage extends PanelHandler {
 
             this.showStatus(I18n.t('TRANSACTION_SAVED_SUCCESS'), false);
             this.draft.reset();
+            if (this.saveButton) {
+                this.saveButton.textContent = I18n.t('BOOK_TRANSACTION');
+            }
 
             // Redirect back to transactions panel after short delay
             setTimeout(() => {

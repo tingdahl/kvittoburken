@@ -323,6 +323,9 @@ func (h *Handler) handleDeleteCompany(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, common.Forbidden, http.StatusForbidden)
 		return
 	}
+	if !checkCompanyWriteAccess(w, r, user, id) {
+		return
+	}
 
 	if err := companies.SoftDeleteCompany(r.Context(), id); err != nil {
 		slog.Error("Failed to delete company", "id", id, "error", err)

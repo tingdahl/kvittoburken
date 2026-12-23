@@ -881,6 +881,29 @@ button:disabled,
     filter: grayscale(0.8);
 }
 
+input:disabled,
+select:disabled,
+textarea:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.read-only-disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    filter: grayscale(0.8);
+}
+
+.inbox-dropzone.read-only-disabled:hover,
+.inbox-dropzone.read-only-disabled.dragover,
+.attachment-upload-box.read-only-disabled:hover,
+.attachment-upload-box.read-only-disabled.dragover,
+.workflow-mini-dropzone.read-only-disabled:hover,
+.workflow-mini-dropzone.read-only-disabled.dragover {
+    border-color: var(--border);
+    background-color: var(--surface-subtle);
+}
+
 /* Button Variants */
 .btn-secondary,
 button#clear-locked-until-button {
@@ -890,7 +913,7 @@ button#clear-locked-until-button {
 }
 
 .btn-secondary:hover:not(:disabled),
-button#clear-locked-until-button:hover {
+button#clear-locked-until-button:hover:not(:disabled) {
     background-color: var(--btn-secondary-hover);
     color: var(--text-primary);
     border-color: var(--border-hover);
@@ -1628,6 +1651,7 @@ tr:hover td {
     border-radius: var(--radius-lg);
     width: 90%;
     max-width: 480px;
+    max-height: 90vh;
     box-shadow: var(--shadow-modal);
     display: flex;
     flex-direction: column;
@@ -1650,6 +1674,7 @@ tr:hover td {
     justify-content: space-between;
     padding: 1.25rem 1.5rem;
     border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
 }
 
 .modal-header h2 {
@@ -1677,6 +1702,9 @@ tr:hover td {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    overflow-y: auto;
+    flex: 1 1 auto;
+    min-height: 0;
 }
 
 .modal-body label,
@@ -1700,6 +1728,7 @@ tr:hover td {
     padding: 1rem 1.5rem;
     border-top: 1px solid var(--border);
     background: rgba(0, 0, 0, 0.15);
+    flex-shrink: 0;
 }
 
 .confirm-modal-actions {
@@ -2714,10 +2743,6 @@ body.read-only .write-only-action {
 
 .extension-slot:empty {
     display: none;
-}
-
-body.read-only .write-only-action {
-    display: none !important;
 }
 
 .text-danger {

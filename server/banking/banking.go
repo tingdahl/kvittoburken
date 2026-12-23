@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -600,6 +601,7 @@ func (b *BankingClient) Unreconcile(
 	userId string,
 ) error {
 	rawUserId := []byte(userId)
+	var unlinkedIds []int32
 	err := b.Update(ctx, func(msg proto.Message) error {
 		doc := msg.(*BankingProto)
 
@@ -620,15 +622,40 @@ func (b *BankingClient) Unreconcile(
 		}
 
 		now := time.Now().UnixMilli()
+		affectedAccountingIds := make(map[int32]bool)
+		toUnlink := make(map[int32]*BankTransactionProto)
 		for _, bTxId := range req.BankTransactionIds {
 			bTx, exists := bankTxMap[bTxId]
 			if !exists {
 				return ErrTransactionNotFound
 			}
+			toUnlink[bTx.TransactionId] = bTx
+			for _, glId := range bTx.TransactionIds {
+				affectedAccountingIds[glId] = true
+			}
+		}
+
+		// Expand to include all sibling bank transactions in this account sharing any affected
+		// accounting transaction ID so unlinking never leaves a broken partial N:1 group.
+		if len(affectedAccountingIds) > 0 {
+			for _, tx := range targetAcc.Transactions {
+				for _, glId := range tx.TransactionIds {
+					if affectedAccountingIds[glId] {
+						toUnlink[tx.TransactionId] = tx
+						break
+					}
+				}
+			}
+		}
+
+		unlinkedIds = make([]int32, 0, len(toUnlink))
+		for id, bTx := range toUnlink {
 			bTx.TransactionIds = nil
 			bTx.UpdatedAtUnixMs = now
 			bTx.ModifiedBy = rawUserId
+			unlinkedIds = append(unlinkedIds, id)
 		}
+		sort.Slice(unlinkedIds, func(i, j int) bool { return unlinkedIds[i] < unlinkedIds[j] })
 
 		targetAcc.UpdatedAtUnixMs = now
 		targetAcc.ModifiedBy = rawUserId
@@ -638,15 +665,15 @@ func (b *BankingClient) Unreconcile(
 		return err
 	}
 
-	bTxIDs := make([]string, len(req.BankTransactionIds))
-	for i, id := range req.BankTransactionIds {
+	bTxIDs := make([]string, len(unlinkedIds))
+	for i, id := range unlinkedIds {
 		bTxIDs[i] = strconv.Itoa(int(id))
 	}
 
 	_ = audit.Log(ctx, b.companyId, audit.AuditEntry{
 		Module:       audit.ModuleBanking,
 		Action:       "BANK_UNRECONCILE",
-		HumanSummary: i18n.T(i18n.MsgAuditBankUnreconcile, len(req.BankTransactionIds), strings.Join(bTxIDs, ", #"), req.AccountId),
+		HumanSummary: i18n.T(i18n.MsgAuditBankUnreconcile, len(unlinkedIds), strings.Join(bTxIDs, ", #"), req.AccountId),
 		TechnicalDetails: map[string]string{
 			"account_id":           strconv.Itoa(int(req.AccountId)),
 			"bank_transaction_ids": strings.Join(bTxIDs, ","),

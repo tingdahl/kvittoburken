@@ -2,6 +2,7 @@ import { PanelHandler, PageManager } from "@tingdahl/tsutils/ui";
 import { I18n } from "../../core/i18n.js";
 import { FilesManager } from "./files_manager.js";
 import { BankingManager } from "../banking/banking_manager.js";
+import { showMatchAccountingTransactionsModal } from "../banking/match_accounting_transactions_modal.js";
 import { CompanyManager } from "../company/company_manager.js";
 import { BankStatementInterpreter, matchBankAccount, ParsedBankStatement } from "../banking/bank_statement_interpreter.js";
 import { thumbnailToDataUrl, generateMicroThumbnail } from "./thumbnail_utils.js";
@@ -11,6 +12,7 @@ import { showConfirmationDialog, dateStringFromDateNumber, getCurrencyString, es
 import { AddTransactionPage } from "../accounting/add_transaction/add_transaction_page.js";
 import { files } from "../../proto/compiled_proto.js";
 import { HTTP_EVENT_CLICK, CLASS_HIDDEN, CLASS_DRAGOVER, CLASS_SELECTED } from "../../core/common.js";
+import { isReadOnlyMode, applyReadOnlyControlState } from "../../core/read_only.js";
 
 /**
  * Inbox Page with Two Subsections:
@@ -45,6 +47,17 @@ export class InboxPage extends PanelHandler {
     async init(): Promise<void> {
         await super.init();
         this.panelElement = document.getElementById(this.id);
+    }
+
+    private isReadOnly(): boolean {
+        const companyId = this.companyManager.getCompanyDetails?.()?.id;
+        return isReadOnlyMode(companyId != null ? String(companyId) : undefined);
+    }
+
+    private applyReadOnlyState(): void {
+        if (this.panelElement) {
+            applyReadOnlyControlState(this.panelElement, this.isReadOnly());
+        }
     }
 
     private getInboxEmailAddress(): string | null {
@@ -101,13 +114,13 @@ export class InboxPage extends PanelHandler {
 
                 ${emailBannerHtml}
 
-                <div class="inbox-dropzone" id="inbox-dropzone">
+                <div class="inbox-dropzone" id="inbox-dropzone" data-write-action>
                     <span class="inbox-dropzone-icon">📥</span>
                     <div class="inbox-dropzone-text">
                         <strong>${I18n.t('UPLOAD_TO_INBOX')}</strong>
                         <p>${I18n.t('DROP_FILES_HERE')}</p>
                     </div>
-                    <input type="file" id="inbox-file-input" class="inbox-file-input hidden" multiple accept="image/*,application/pdf" />
+                    <input type="file" id="inbox-file-input" class="inbox-file-input hidden" multiple accept="image/*,application/pdf" data-write-action />
                 </div>
 
                 <div id="inbox-gallery-container" class="inbox-gallery-container">
@@ -126,16 +139,16 @@ export class InboxPage extends PanelHandler {
                         <p class="panel-subtitle">${I18n.t('INBOX_BANK_SECTION_SUBTITLE')}</p>
                     </div>
                     <div class="inbox-bank-actions">
-                        <button type="button" class="btn btn-primary hidden" id="btn-book-selected-tx">
+                        <button type="button" class="btn btn-primary hidden" id="btn-book-selected-tx" data-write-action>
                             <span>📝</span> ${I18n.t('BOOK_SELECTED_TRANSACTIONS')}
                         </button>
-                        <button type="button" class="btn btn-danger hidden" id="btn-delete-selected-tx">
+                        <button type="button" class="btn btn-danger hidden" id="btn-delete-selected-tx" data-write-action>
                             <span>🗑️</span> ${I18n.t('DELETE_SELECTED')}
                         </button>
-                        <button type="button" class="btn btn-primary" id="btn-read-bank-statement">
+                        <button type="button" class="btn btn-primary" id="btn-read-bank-statement" data-write-action>
                             <span>📄</span> ${I18n.t('READ_BANK_STATEMENT')}
                         </button>
-                        <input type="file" id="inbox-bank-statement-input" class="hidden" accept=".csv,.txt,.xml,.camt,.ofx,.xlsx,*/*" />
+                        <input type="file" id="inbox-bank-statement-input" class="hidden" accept=".csv,.txt,.xml,.camt,.ofx,.xlsx,*/*" data-write-action />
                     </div>
 
                 </div>
@@ -177,6 +190,7 @@ export class InboxPage extends PanelHandler {
             this.loadGallery(true),
             this.loadBankTransactions(),
         ]);
+        this.applyReadOnlyState();
     }
 
     private bindEmailCopyAction(emailAddress: string | null): void {
@@ -207,6 +221,7 @@ export class InboxPage extends PanelHandler {
         if (!dropzone || !fileInput) return;
 
         const handleFiles = async (filesList: FileList | File[] | null) => {
+            if (this.isReadOnly()) return;
             const filesToUpload = filesList ? Array.from(filesList) : [];
             if (filesToUpload.length === 0) return;
 
@@ -230,6 +245,7 @@ export class InboxPage extends PanelHandler {
         };
 
         dropzone.addEventListener(HTTP_EVENT_CLICK, () => {
+            if (this.isReadOnly()) return;
             fileInput.click();
         });
 
@@ -242,6 +258,7 @@ export class InboxPage extends PanelHandler {
         dropzone.addEventListener('dragover', (e) => {
             e.preventDefault();
             e.stopPropagation();
+            if (this.isReadOnly()) return;
             dropzone.classList.add(CLASS_DRAGOVER);
         });
 
@@ -255,6 +272,7 @@ export class InboxPage extends PanelHandler {
             e.preventDefault();
             e.stopPropagation();
             dropzone.classList.remove(CLASS_DRAGOVER);
+            if (this.isReadOnly()) return;
             const dragEvent = e as DragEvent;
             if (dragEvent.dataTransfer?.files) {
                 handleFiles(dragEvent.dataTransfer.files);
@@ -311,6 +329,7 @@ export class InboxPage extends PanelHandler {
 
         if (bookSelectedBtn) {
             bookSelectedBtn.addEventListener(HTTP_EVENT_CLICK, async () => {
+                if (this.isReadOnly()) return;
                 const unassociated = await this.bankingManager.getUnassociatedTransactions();
                 const selectedItems = unassociated.filter(u => this.selectedBankTxKeys.has(`${u.accountId}:${u.transaction.transactionId}`));
                 if (selectedItems.length > 0) {
@@ -323,6 +342,7 @@ export class InboxPage extends PanelHandler {
 
         if (deleteSelectedBtn) {
             deleteSelectedBtn.addEventListener(HTTP_EVENT_CLICK, async () => {
+                if (this.isReadOnly()) return;
                 const count = this.selectedBankTxKeys.size;
                 if (count === 0) return;
 
@@ -364,6 +384,7 @@ export class InboxPage extends PanelHandler {
 
 
         readBtn.addEventListener(HTTP_EVENT_CLICK, async () => {
+            if (this.isReadOnly()) return;
             try {
                 const accounts = await this.bankingManager.getAccounts();
                 if (!accounts || accounts.length === 0) {
@@ -378,6 +399,10 @@ export class InboxPage extends PanelHandler {
         });
 
         fileInput.addEventListener('change', async () => {
+            if (this.isReadOnly()) {
+                fileInput.value = '';
+                return;
+            }
             const filesList = fileInput.files;
             if (!filesList || filesList.length === 0) {
                 return;
@@ -499,10 +524,10 @@ export class InboxPage extends PanelHandler {
                             <div class="unassigned-card-meta">
                                 <span>${createdDate}</span>
                                 <div class="unassigned-card-actions">
-                                    <button type="button" class="btn btn-primary btn-xs inbox-book-btn" title="${I18n.t('BOOK_TRANSACTION_ACTION')}">
+                                    <button type="button" class="btn btn-primary btn-xs inbox-book-btn" title="${I18n.t('BOOK_TRANSACTION_ACTION')}" data-write-action>
                                         <span>📝</span> ${I18n.t('BOOK_TRANSACTION_ACTION')}
                                     </button>
-                                    <button type="button" class="btn-icon-danger inbox-delete-btn" title="${I18n.t('DELETE')}">
+                                    <button type="button" class="btn-icon-danger inbox-delete-btn" title="${I18n.t('DELETE')}" data-write-action>
                                         🗑️
                                     </button>
                                 </div>
@@ -532,6 +557,7 @@ export class InboxPage extends PanelHandler {
                 if (bookBtn) {
                     bookBtn.onclick = (e) => {
                         e.stopPropagation();
+                        if (this.isReadOnly()) return;
                         const selected = filesList.find(f => String(f.fileId) === String(fileId));
                         if (selected) {
                             AddTransactionPage.openWithContext(this.pageManager, {
@@ -558,6 +584,7 @@ export class InboxPage extends PanelHandler {
                 if (deleteBtn) {
                     deleteBtn.onclick = async (e) => {
                         e.stopPropagation();
+                        if (this.isReadOnly()) return;
                         const confirmed = await showConfirmationDialog({
                             title: I18n.t('CONFIRM_DELETE_FILE'),
                             message: I18n.t('CONFIRM_DELETE_FILE'),
@@ -578,6 +605,7 @@ export class InboxPage extends PanelHandler {
             });
 
             void this.backfillMissingThumbnails(filesList);
+            this.applyReadOnlyState();
         } catch (err: any) {
             console.error("Failed to load inbox gallery:", err);
             container.innerHTML = `
@@ -593,7 +621,7 @@ export class InboxPage extends PanelHandler {
         const companyIdStr = companyId != null ? String(companyId) : null;
         if (!companyIdStr) return;
 
-        if (appExtension.isReadOnly(companyIdStr) || document.body.classList.contains('read-only')) {
+        if (this.isReadOnly()) {
             return;
         }
 
@@ -699,7 +727,7 @@ export class InboxPage extends PanelHandler {
                 return `
                     <tr data-account-id="${item.accountId}" data-tx-id="${tx.transactionId}" class="${isSelected ? 'selected' : ''}">
                         <td class="col-checkbox">
-                            <input type="checkbox" class="inbox-tx-checkbox" data-account-id="${item.accountId}" data-tx-id="${tx.transactionId}" ${isSelected ? 'checked' : ''} />
+                            <input type="checkbox" class="inbox-tx-checkbox" data-account-id="${item.accountId}" data-tx-id="${tx.transactionId}" ${isSelected ? 'checked' : ''} data-write-action />
                         </td>
                         <td><span class="table-cell-date">${dateStr}</span></td>
                         <td><strong>${accountDisplay}</strong></td>
@@ -713,10 +741,13 @@ export class InboxPage extends PanelHandler {
                         </td>
                         <td class="text-right text-muted">${balanceStr}</td>
                         <td class="text-right flex-end-gap">
-                            <button type="button" class="btn btn-primary btn-sm btn-book-bank-tx" title="${I18n.t('BOOK_TRANSACTION_ACTION')}">
+                            <button type="button" class="btn btn-primary btn-sm btn-book-bank-tx" title="${I18n.t('BOOK_TRANSACTION_ACTION')}" data-write-action>
                                 <span>📝</span> ${I18n.t('BOOK_TRANSACTION_ACTION')}
                             </button>
-                            <button type="button" class="btn btn-danger btn-sm btn-delete-bank-tx" title="${I18n.t('DELETE')}">
+                            <button type="button" class="btn btn-secondary btn-sm btn-match-bank-tx" title="${I18n.t('MATCH_ACCOUNTING_TRANSACTIONS')}" data-write-action>
+                                <span>🔗</span> ${I18n.t('MATCH_EXISTING_TRANSACTIONS')}
+                            </button>
+                            <button type="button" class="btn btn-danger btn-sm btn-delete-bank-tx" title="${I18n.t('DELETE')}" data-write-action>
                                 <span>🗑️</span>
                             </button>
                         </td>
@@ -730,7 +761,7 @@ export class InboxPage extends PanelHandler {
                         <thead>
                             <tr>
                                 <th class="col-checkbox">
-                                    <input type="checkbox" id="inbox-select-all-tx" title="${I18n.t('SELECT_ALL') || 'Välj alla'}" />
+                                    <input type="checkbox" id="inbox-select-all-tx" title="${I18n.t('SELECT_ALL') || 'Välj alla'}" data-write-action />
                                 </th>
                                 <th>${I18n.t('DATE')}</th>
                                 <th>${I18n.t('BANK_ACCOUNTS')}</th>
@@ -800,6 +831,7 @@ export class InboxPage extends PanelHandler {
             const bookButtons = container.querySelectorAll('.btn-book-bank-tx');
             bookButtons.forEach(btn => {
                 btn.addEventListener(HTTP_EVENT_CLICK, (e) => {
+                    if (this.isReadOnly()) return;
                     const row = (e.target as HTMLElement).closest('tr');
                     if (!row) return;
 
@@ -814,10 +846,42 @@ export class InboxPage extends PanelHandler {
                 });
             });
 
+            // Bind match single bank transaction to existing GL transaction(s) (1:1 or 1:N)
+            const matchButtons = container.querySelectorAll('.btn-match-bank-tx');
+            matchButtons.forEach(btn => {
+                btn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
+                    if (this.isReadOnly()) return;
+                    const row = (e.target as HTMLElement).closest('tr');
+                    if (!row) return;
+
+                    const accountId = Number(row.getAttribute('data-account-id'));
+                    const txId = Number(row.getAttribute('data-tx-id'));
+                    const found = unassociated.find(u => u.accountId === accountId && u.transaction.transactionId === txId);
+                    if (!found) return;
+
+                    const accounts = await this.bankingManager.getAccounts();
+                    const bankAccount = accounts.find(a => a.accountId === accountId);
+                    if (!bankAccount) return;
+
+                    await showMatchAccountingTransactionsModal({
+                        accountingManager: this.companyManager.getAccountingManager(),
+                        bankingManager: this.bankingManager,
+                        bankAccount,
+                        bankTransaction: found.transaction,
+                        onConfirm: async (selectedGlIds) => {
+                            await this.bankingManager.reconcile(accountId, [txId], selectedGlIds);
+                            this.selectedBankTxKeys.delete(`${accountId}:${txId}`);
+                            await this.loadBankTransactions();
+                        },
+                    });
+                });
+            });
+
             // Bind delete single transaction handlers
             const deleteButtons = container.querySelectorAll('.btn-delete-bank-tx');
             deleteButtons.forEach(btn => {
                 btn.addEventListener(HTTP_EVENT_CLICK, async (e) => {
+                    if (this.isReadOnly()) return;
                     const row = (e.target as HTMLElement).closest('tr');
                     if (!row) return;
 
@@ -844,6 +908,7 @@ export class InboxPage extends PanelHandler {
                 });
             });
 
+            this.applyReadOnlyState();
         } catch (err: any) {
             console.error("Failed to load unassociated bank transactions:", err);
             container.innerHTML = `

@@ -3,6 +3,7 @@ import { AccountingManager } from "./accounting_manager.js";
 import { accounting } from "../../proto/compiled_proto.js";
 import { I18n } from "../../core/i18n.js";
 import { HTTP_EVENT_CLICK } from "../../core/common.js";
+import { isReadOnlyMode, applyReadOnlyControlState } from "../../core/read_only.js";
 
 const chartOfAccountsPanelId = 'chart-of-accounts-panel';
 
@@ -56,8 +57,20 @@ export class ChartOfAccountsPage extends PanelHandler {
             this.accountsList = Array.isArray(accounts) ? [...accounts] : [];
             this.accountsList.sort((a, b) => (a.number || 0) - (b.number || 0));
             this.renderTable();
+            this.applyReadOnlyState();
         } catch (error) {
             console.error("Error refreshing chart of accounts:", error);
+        }
+    }
+
+    private isReadOnly(): boolean {
+        return isReadOnlyMode(this.accountingManager.companyManager?.getCompanyId?.() ?? undefined);
+    }
+
+    private applyReadOnlyState(): void {
+        const panel = document.getElementById(chartOfAccountsPanelId);
+        if (panel) {
+            applyReadOnlyControlState(panel, this.isReadOnly());
         }
     }
 
@@ -106,6 +119,7 @@ export class ChartOfAccountsPage extends PanelHandler {
             const editBtn = document.createElement('button');
             editBtn.type = 'button';
             editBtn.className = 'account-action-btn';
+            editBtn.dataset.writeAction = 'true';
             editBtn.title = I18n.t('EDIT_ACCOUNT');
             editBtn.textContent = '✏️ ' + I18n.t('EDIT');
             editBtn.addEventListener(HTTP_EVENT_CLICK, () => this.openEditModal(account));
@@ -115,6 +129,7 @@ export class ChartOfAccountsPage extends PanelHandler {
             const deleteBtn = document.createElement('button');
             deleteBtn.type = 'button';
             deleteBtn.className = 'account-action-btn';
+            deleteBtn.dataset.writeAction = 'true';
             deleteBtn.textContent = '🗑️ ' + I18n.t('DELETE');
 
             if (account.standardAccount) {
@@ -128,9 +143,11 @@ export class ChartOfAccountsPage extends PanelHandler {
 
             actionsCell.appendChild(actionsContainer);
         });
+        this.applyReadOnlyState();
     }
 
     private openAddModal(): void {
+        if (this.isReadOnly()) return;
         this.isEditing = false;
         this.editingAccountNumber = 0;
 
@@ -157,6 +174,7 @@ export class ChartOfAccountsPage extends PanelHandler {
     }
 
     private openEditModal(account: accounting.IAccountProto): void {
+        if (this.isReadOnly()) return;
         this.isEditing = true;
         this.editingAccountNumber = account.number || 0;
 
@@ -188,6 +206,7 @@ export class ChartOfAccountsPage extends PanelHandler {
     }
 
     private async saveAccountClicked(): Promise<void> {
+        if (this.isReadOnly()) return;
         const numInput = document.getElementById('account-modal-number-input') as HTMLInputElement | null;
         const nameInput = document.getElementById('account-modal-name-input') as HTMLInputElement | null;
         const descInput = document.getElementById('account-modal-description-input') as HTMLInputElement | null;
@@ -240,6 +259,7 @@ export class ChartOfAccountsPage extends PanelHandler {
     }
 
     private async deleteAccountClicked(account: accounting.IAccountProto): Promise<void> {
+        if (this.isReadOnly()) return;
         if (!account.number) return;
         const confirmMsg = `${I18n.t('CONFIRM_DELETE_ACCOUNT')}\n\n${account.number} - ${account.name || ''}`;
         if (!confirm(confirmMsg)) {

@@ -99,4 +99,42 @@ describe("TransactionEditor - Coupled Bank Transactions", () => {
         editor.unmount();
         container.remove();
     });
+
+    it("allows editing a voucher linked to a shared 1:N bank event without single-voucher sum mismatch", async () => {
+        const draft = new TransactionDraft();
+        draft.date = "2026-08-06";
+        draft.description = "Pension del 1 (1:N)";
+        draft.mutations = [
+            { id: "1", accountNumber: 3000, debit: 1000000, credit: 0 },
+            { id: "2", accountNumber: 1930, debit: 0, credit: 1000000 },
+        ];
+        draft.attachedBankTransactions = [
+            {
+                accountId: 1,
+                accountName: "Företagskonto",
+                bankName: "Handelsbanken",
+                transaction: banking.BankTransactionProto.create({
+                    transactionId: 101,
+                    amount: -1548000,
+                    text: "Pension & Spar AB",
+                    transactionIds: [10, 11],
+                }),
+            },
+        ];
+
+        const container = document.createElement("div");
+        document.body.appendChild(container);
+
+        const editor = new TransactionEditor(mockAccountingManager, draft, {
+            mode: "correction",
+        });
+
+        await editor.mount(container);
+
+        const result = editor.validate();
+        expect(result.valid).toBe(true);
+
+        editor.unmount();
+        container.remove();
+    });
 });

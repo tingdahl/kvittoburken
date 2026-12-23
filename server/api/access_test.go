@@ -55,6 +55,7 @@ func TestAccessChecker_ReadOnlyMode(t *testing.T) {
 	mux := http.NewServeMux()
 	HandleCompanyRoutes(mux, func(next http.Handler) http.Handler { return next }, nil)
 	HandleFilesRoutes(mux, func(next http.Handler) http.Handler { return next })
+	HandleAccountingRoutes(mux, func(next http.Handler) http.Handler { return next })
 
 	// 1. Write request (PUT company) must return 402 Payment Required with ERROR_SUBSCRIPTION_REQUIRED.
 	updateBytes, _ := proto.Marshal(&companies.CompanyProtoRow{Name: "Updated Name"})
@@ -92,7 +93,24 @@ func TestAccessChecker_ReadOnlyMode(t *testing.T) {
 		t.Fatalf("Expected 402 Payment Required on POST company, got %d", createRR.Code)
 	}
 
-	// 4. Read and export requests must still succeed (200 OK).
+	// 4. Delete company and create invitation must return 402.
+	delReq := httptest.NewRequest(http.MethodDelete, "/api/v1/companies/"+compIDStr, nil)
+	delReq = delReq.WithContext(users.WithUser(delReq.Context(), adminUser))
+	delRR := httptest.NewRecorder()
+	mux.ServeHTTP(delRR, delReq)
+	if delRR.Code != http.StatusPaymentRequired {
+		t.Fatalf("Expected 402 Payment Required on DELETE company, got %d", delRR.Code)
+	}
+
+	invReq := httptest.NewRequest(http.MethodPost, "/api/v1/companies/"+compIDStr+"/invitations", bytes.NewReader([]byte(`{"email":"new@example.com","role":1}`)))
+	invReq = invReq.WithContext(users.WithUser(invReq.Context(), adminUser))
+	invRR := httptest.NewRecorder()
+	mux.ServeHTTP(invRR, invReq)
+	if invRR.Code != http.StatusPaymentRequired {
+		t.Fatalf("Expected 402 Payment Required on POST invitation, got %d", invRR.Code)
+	}
+
+	// 5. Read and export requests (including accounting data for SIE4 export) must still succeed (200 OK).
 	getReq := httptest.NewRequest(http.MethodGet, "/api/v1/companies/"+compIDStr, nil)
 	getReq = getReq.WithContext(users.WithUser(getReq.Context(), adminUser))
 	getRR := httptest.NewRecorder()
@@ -107,5 +125,13 @@ func TestAccessChecker_ReadOnlyMode(t *testing.T) {
 	mux.ServeHTTP(exportRR, exportReq)
 	if exportRR.Code != http.StatusOK {
 		t.Fatalf("Expected 200 OK on GET company export in read-only mode, got %d", exportRR.Code)
+	}
+
+	accReq := httptest.NewRequest(http.MethodGet, "/api/v1/companies/"+compIDStr+"/accounting", nil)
+	accReq = accReq.WithContext(users.WithUser(accReq.Context(), adminUser))
+	accRR := httptest.NewRecorder()
+	mux.ServeHTTP(accRR, accReq)
+	if accRR.Code != http.StatusOK {
+		t.Fatalf("Expected 200 OK on GET accounting (SIE4 export/view) in read-only mode, got %d", accRR.Code)
 	}
 }

@@ -10,6 +10,7 @@ import { CacheSync, CACHE_DOMAIN_COMPANIES, CACHE_DOMAIN_USERS } from "./core/ca
 import * as proto from "./proto/compiled_proto.js";
 import { setupProtoLogging } from "@tingdahl/tsutils/proto";
 import { appExtension } from "@app-extension";
+import { applyReadOnlyControlState } from "./core/read_only.js";
 import {
     parseAppRoute,
     buildAppPath,
@@ -33,6 +34,7 @@ let pendingTransactionId: number | null = null;
 let isUserAuthenticated = false;
 let transactionsPageInstance: { openTransaction: (id: number | null) => Promise<void> } | null = null;
 let initialRoute: ParsedRoute = parseAppRoute(window.location.pathname);
+let lastAppliedReadOnly: boolean | null = null;
 
 function consumePendingTransactionId(): number | null {
     const txId = pendingTransactionId;
@@ -370,6 +372,7 @@ async function init(): Promise<void> {
                 getToken,
                 notifyReadOnlyChanged: () => applyExtensionState(companyManager.getCompanyId()),
             });
+            applyExtensionState(companyManager.getCompanyId());
 
             try {
                 const companiesList = await companyManager.getCompanies(true);
@@ -454,7 +457,11 @@ async function companySelectionChanged(companyId: string, targetPanelId?: string
 
 function applyExtensionState(companyId: string | null): void {
     const readOnly = appExtension.isReadOnly(companyId);
+    const changed = lastAppliedReadOnly !== null && lastAppliedReadOnly !== readOnly;
+    lastAppliedReadOnly = readOnly;
+
     document.body.classList.toggle('read-only', readOnly);
+    applyReadOnlyControlState(document, readOnly);
 
     const headerSlot = document.getElementById('header-extension-slot');
     if (headerSlot) {
@@ -474,6 +481,10 @@ function applyExtensionState(companyId: string | null): void {
         if (companyId) {
             appExtension.renderCompanySettingsSlot(settingsSlot, companyId);
         }
+    }
+
+    if (changed) {
+        void pageManager.refreshActivePanel();
     }
 }
 

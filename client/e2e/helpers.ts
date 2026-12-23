@@ -211,10 +211,13 @@ export async function bookManualTransactionViaUI(
 
     await selectAccountInRow(page, 0, options.debitAccount);
     const row0Amounts = page.locator('#tx-editor-mutations-body tr.mutation-row').nth(0).locator('input.mutation-amount-input');
+    await row0Amounts.nth(0).focus();
     await row0Amounts.nth(0).fill(options.amount);
 
     await selectAccountInRow(page, 1, options.creditAccount);
     const row1Amounts = page.locator('#tx-editor-mutations-body tr.mutation-row').nth(1).locator('input.mutation-amount-input');
+    // Focus first so the editor's auto-balance focus listener runs before fill() clears the field.
+    await row1Amounts.nth(1).focus();
     await row1Amounts.nth(1).fill(options.amount);
 
     const saveBtn = page.locator('#tx-save-button');

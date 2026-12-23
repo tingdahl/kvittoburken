@@ -9,6 +9,7 @@ import { showAttachBankTransactionsModal, AttachedBankTxItem } from "../../../ba
 import { thumbnailToDataUrl } from "../../../files/thumbnail_utils.js";
 import { banking, files, companies } from "../../../../proto/compiled_proto.js";
 import { HTTP_EVENT_CLICK, CLASS_HIDDEN, CLASS_DRAGOVER } from "../../../../core/common.js";
+import { isReadOnlyMode, applyReadOnlyControlState } from "../../../../core/read_only.js";
 
 export type SellerOrigin = 'se' | 'eu' | 'outside_eu';
 export type EuPurchaseType = 'services' | 'goods' | 'foreign_vat';
@@ -545,6 +546,10 @@ export class PurchaseWorkflow implements TransactionWorkflow {
         }
     }
 
+    private isReadOnly(): boolean {
+        return isReadOnlyMode(this.accountingManager.companyManager?.getCompanyId?.() ?? undefined);
+    }
+
     private render(): void {
         if (!this.container || !this.draft) return;
 
@@ -562,13 +567,13 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                     <div class="transaction-meta-grid">
                         <div class="form-group flex-1">
                             <label class="form-label" for="pw-date-input" data-i18n="TRANSACTION_DATE">${I18n.t('TRANSACTION_DATE')}</label>
-                            <input type="date" id="pw-date-input" class="form-input" value="${this.draft.date || ''}" />
+                            <input type="date" id="pw-date-input" class="form-input" value="${this.draft.date || ''}" data-write-action />
                         </div>
                         <div class="form-group flex-2">
                             <label class="form-label" for="pw-supplier-input" data-i18n="SUPPLIER_OR_DESC">${I18n.t('SUPPLIER_OR_DESC')}</label>
                             <input type="text" id="pw-supplier-input" class="form-input"
                                    placeholder="${I18n.t('SUPPLIER_PLACEHOLDER')}"
-                                   value="${this.draft.description || ''}" />
+                                   value="${this.draft.description || ''}" data-write-action />
                         </div>
                     </div>
                 </div>
@@ -577,13 +582,13 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                 <div class="workflow-section">
                     <label class="form-label" data-i18n="SELLER_ORIGIN">${I18n.t('SELLER_ORIGIN')}</label>
                     <div class="seller-origin-pills">
-                        <button type="button" class="origin-pill-btn ${this.sellerOrigin === 'se' ? 'active' : ''}" data-origin="se">
+                        <button type="button" class="origin-pill-btn ${this.sellerOrigin === 'se' ? 'active' : ''}" data-origin="se" data-write-action>
                             🇸🇪 ${I18n.t('SELLER_SWEDEN')}
                         </button>
-                        <button type="button" class="origin-pill-btn ${this.sellerOrigin === 'eu' ? 'active' : ''}" data-origin="eu">
+                        <button type="button" class="origin-pill-btn ${this.sellerOrigin === 'eu' ? 'active' : ''}" data-origin="eu" data-write-action>
                             🇪🇺 ${I18n.t('SELLER_EU')}
                         </button>
-                        <button type="button" class="origin-pill-btn ${this.sellerOrigin === 'outside_eu' ? 'active' : ''}" data-origin="outside_eu">
+                        <button type="button" class="origin-pill-btn ${this.sellerOrigin === 'outside_eu' ? 'active' : ''}" data-origin="outside_eu" data-write-action>
                             🌍 ${I18n.t('SELLER_OUTSIDE_EU')}
                         </button>
                     </div>
@@ -592,15 +597,15 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                     <div id="pw-eu-options" class="origin-subtype-box ${this.sellerOrigin === 'eu' ? '' : 'hidden'}">
                         <div class="radio-options-row">
                             <label class="radio-label">
-                                <input type="radio" name="pw-eu-type" value="services" ${this.euType === 'services' ? 'checked' : ''}>
+                                <input type="radio" name="pw-eu-type" value="services" ${this.euType === 'services' ? 'checked' : ''} data-write-action>
                                 <span>${I18n.t('PURCHASE_TYPE_SERVICES_REVERSE_CHARGE')}</span>
                             </label>
                             <label class="radio-label">
-                                <input type="radio" name="pw-eu-type" value="goods" ${this.euType === 'goods' ? 'checked' : ''}>
+                                <input type="radio" name="pw-eu-type" value="goods" ${this.euType === 'goods' ? 'checked' : ''} data-write-action>
                                 <span>${I18n.t('PURCHASE_TYPE_GOODS_REVERSE_CHARGE')}</span>
                             </label>
                             <label class="radio-label">
-                                <input type="radio" name="pw-eu-type" value="foreign_vat" ${this.euType === 'foreign_vat' ? 'checked' : ''}>
+                                <input type="radio" name="pw-eu-type" value="foreign_vat" ${this.euType === 'foreign_vat' ? 'checked' : ''} data-write-action>
                                 <span>${I18n.t('PURCHASE_TYPE_FOREIGN_VAT')}</span>
                             </label>
                         </div>
@@ -610,11 +615,11 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                     <div id="pw-outside-eu-options" class="origin-subtype-box ${this.sellerOrigin === 'outside_eu' ? '' : 'hidden'}">
                         <div class="radio-options-row">
                             <label class="radio-label">
-                                <input type="radio" name="pw-outside-eu-type" value="services" ${this.outsideEuType === 'services' ? 'checked' : ''}>
+                                <input type="radio" name="pw-outside-eu-type" value="services" ${this.outsideEuType === 'services' ? 'checked' : ''} data-write-action>
                                 <span>${I18n.t('PURCHASE_TYPE_SERVICES_OUTSIDE_EU')}</span>
                             </label>
                             <label class="radio-label">
-                                <input type="radio" name="pw-outside-eu-type" value="goods" ${this.outsideEuType === 'goods' ? 'checked' : ''}>
+                                <input type="radio" name="pw-outside-eu-type" value="goods" ${this.outsideEuType === 'goods' ? 'checked' : ''} data-write-action>
                                 <span>${I18n.t('PURCHASE_TYPE_GOODS_IMPORT')}</span>
                             </label>
                         </div>
@@ -631,7 +636,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                                 <input type="text" id="pw-amount-incl-vat" class="form-input text-right"
                                        placeholder="0,00"
                                        value="${inclVatKr}"
-                                       ${isBankCoupled ? 'readonly' : ''} />
+                                       ${isBankCoupled ? 'readonly' : ''} data-write-action />
                                 <span class="input-unit">kr</span>
                             </div>
                             ${isBankCoupled ? `<small class="text-muted text-xs">${I18n.t('COUPLED_BANK_TRANSACTION_LOCKED_DESC')}</small>` : ''}
@@ -644,7 +649,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                                 <input type="text" id="pw-amount-excl-vat" class="form-input text-right"
                                        placeholder="0,00"
                                        value="${exclVatKr}"
-                                       ${isBankCoupled ? 'readonly' : ''} />
+                                       ${isBankCoupled ? 'readonly' : ''} data-write-action />
                                 <span class="input-unit">kr</span>
                             </div>
                             ${isBankCoupled ? `<small class="text-muted text-xs">${I18n.t('COUPLED_BANK_TRANSACTION_LOCKED_DESC')}</small>` : ''}
@@ -653,17 +658,17 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                         <div class="form-group ${this.sellerOrigin === 'se' ? '' : 'hidden'}" id="pw-vat-group">
                             <label class="form-label" data-i18n="VAT_RATE">${I18n.t('VAT_RATE')}</label>
                             <div class="vat-pills-row" id="pw-vat-pills">
-                                <button type="button" class="vat-pill-btn ${this.vatRate === 25 ? 'active' : ''}" data-rate="25">${I18n.t('VAT_25')}</button>
-                                <button type="button" class="vat-pill-btn ${this.vatRate === 12 ? 'active' : ''}" data-rate="12">${I18n.t('VAT_12')}</button>
-                                <button type="button" class="vat-pill-btn ${this.vatRate === 6 ? 'active' : ''}" data-rate="6">${I18n.t('VAT_6')}</button>
-                                <button type="button" class="vat-pill-btn ${this.vatRate === 0 ? 'active' : ''}" data-rate="0">${I18n.t('VAT_0')}</button>
-                                <button type="button" class="vat-pill-btn ${this.vatRate === -1 ? 'active' : ''}" data-rate="-1">${I18n.t('VAT_CUSTOM')}</button>
+                                <button type="button" class="vat-pill-btn ${this.vatRate === 25 ? 'active' : ''}" data-rate="25" data-write-action>${I18n.t('VAT_25')}</button>
+                                <button type="button" class="vat-pill-btn ${this.vatRate === 12 ? 'active' : ''}" data-rate="12" data-write-action>${I18n.t('VAT_12')}</button>
+                                <button type="button" class="vat-pill-btn ${this.vatRate === 6 ? 'active' : ''}" data-rate="6" data-write-action>${I18n.t('VAT_6')}</button>
+                                <button type="button" class="vat-pill-btn ${this.vatRate === 0 ? 'active' : ''}" data-rate="0" data-write-action>${I18n.t('VAT_0')}</button>
+                                <button type="button" class="vat-pill-btn ${this.vatRate === -1 ? 'active' : ''}" data-rate="-1" data-write-action>${I18n.t('VAT_CUSTOM')}</button>
                             </div>
                             <div id="pw-custom-vat-container" class="mt-2 ${this.vatRate === -1 && this.sellerOrigin === 'se' ? '' : 'hidden'}">
                                 <div class="input-unit-wrapper">
                                     <input type="text" id="pw-custom-vat" class="form-input text-right"
                                            placeholder="0,00"
-                                           value="${customVatKr}" />
+                                           value="${customVatKr}" data-write-action />
                                     <span class="input-unit">kr moms</span>
                                 </div>
                             </div>
@@ -690,12 +695,12 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                     ` : `
                         <div class="payment-methods-grid">
                             <label class="payment-method-card ${this.paymentMethod === 'bank' ? 'active' : ''}">
-                                <input type="radio" name="pw-payment-method" value="bank" ${this.paymentMethod === 'bank' ? 'checked' : ''}>
+                                <input type="radio" name="pw-payment-method" value="bank" ${this.paymentMethod === 'bank' ? 'checked' : ''} data-write-action>
                                 <div class="pm-icon">🏦</div>
                                 <div class="pm-text">
                                     <div class="pm-title">${I18n.t('PAYMENT_METHOD_BANK')}</div>
                                     ${this.bankAccounts.length > 1 ? `
-                                        <select id="pw-bank-account-select" class="form-select form-select-xs mt-1">
+                                        <select id="pw-bank-account-select" class="form-select form-select-xs mt-1" data-write-action>
                                             ${this.bankAccounts.map(b => `<option value="${b.accountId}" ${b.accountId === this.selectedBankAccountId ? 'selected' : ''}>${b.bankName ? b.bankName + ' ' : ''}${b.accountName || ''} (${b.accountingAccountNumber || 1930})</option>`).join('')}
                                         </select>
                                     ` : `
@@ -705,12 +710,12 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                             </label>
 
                             <label class="payment-method-card ${this.paymentMethod === 'private' ? 'active' : ''}">
-                                <input type="radio" name="pw-payment-method" value="private" ${this.paymentMethod === 'private' ? 'checked' : ''}>
+                                <input type="radio" name="pw-payment-method" value="private" ${this.paymentMethod === 'private' ? 'checked' : ''} data-write-action>
                                 <div class="pm-icon">💳</div>
                                 <div class="pm-text">
                                     <div class="pm-title">${I18n.t('PAYMENT_METHOD_PRIVATE_EXPENSE')}</div>
                                     ${this.activePrivateExpenseAccounts.length > 1 ? `
-                                        <select id="pw-private-account-select" class="form-select form-select-xs mt-1">
+                                        <select id="pw-private-account-select" class="form-select form-select-xs mt-1" data-write-action>
                                             ${this.activePrivateExpenseAccounts.map(a => `<option value="${a.number}" ${a.number === this.selectedPrivateAccountNumber ? 'selected' : ''}>${a.number} - ${a.name}</option>`).join('')}
                                         </select>
                                     ` : `
@@ -720,7 +725,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                             </label>
 
                             <label class="payment-method-card ${this.paymentMethod === 'cash' ? 'active' : ''}">
-                                <input type="radio" name="pw-payment-method" value="cash" ${this.paymentMethod === 'cash' ? 'checked' : ''}>
+                                <input type="radio" name="pw-payment-method" value="cash" ${this.paymentMethod === 'cash' ? 'checked' : ''} data-write-action>
                                 <div class="pm-icon">💵</div>
                                 <div class="pm-text">
                                     <div class="pm-title">${I18n.t('PAYMENT_METHOD_CASH')}</div>
@@ -729,7 +734,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                             </label>
 
                             <label class="payment-method-card ${this.paymentMethod === 'supplier_invoice' ? 'active' : ''}">
-                                <input type="radio" name="pw-payment-method" value="supplier_invoice" ${this.paymentMethod === 'supplier_invoice' ? 'checked' : ''}>
+                                <input type="radio" name="pw-payment-method" value="supplier_invoice" ${this.paymentMethod === 'supplier_invoice' ? 'checked' : ''} data-write-action>
                                 <div class="pm-icon">📄</div>
                                 <div class="pm-text">
                                     <div class="pm-title">${I18n.t('PAYMENT_METHOD_SUPPLIER_INVOICE')}</div>
@@ -738,7 +743,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                             </label>
 
                             <label class="payment-method-card ${this.paymentMethod === 'other' ? 'active' : ''}">
-                                <input type="radio" name="pw-payment-method" value="other" ${this.paymentMethod === 'other' ? 'checked' : ''}>
+                                <input type="radio" name="pw-payment-method" value="other" ${this.paymentMethod === 'other' ? 'checked' : ''} data-write-action>
                                 <div class="pm-icon">⚙️</div>
                                 <div class="pm-text">
                                     <div class="pm-title">${I18n.t('PAYMENT_METHOD_OTHER')}</div>
@@ -761,14 +766,14 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                         <div class="workflow-card-col">
                             <div class="flex-between mb-2">
                                 <h4 class="m-0">${I18n.t('DOCUMENTS')}</h4>
-                                <button type="button" id="pw-attach-unassigned-btn" class="btn btn-secondary btn-sm">
+                                <button type="button" id="pw-attach-unassigned-btn" class="btn btn-secondary btn-sm" data-write-action>
                                     <span>📥</span> ${I18n.t('INBOX')}
                                 </button>
                             </div>
                             <div id="pw-attachments-gallery" class="workflow-attachments-gallery"></div>
-                            <div id="pw-upload-dropzone" class="workflow-mini-dropzone mt-2">
+                            <div id="pw-upload-dropzone" class="workflow-mini-dropzone mt-2" data-write-action>
                                 <span>📎</span> ${I18n.t('DROP_FILES_HERE')}
-                                <input type="file" id="pw-file-input" class="hidden" multiple accept="image/*,application/pdf" />
+                                <input type="file" id="pw-file-input" class="hidden" multiple accept="image/*,application/pdf" data-write-action />
                             </div>
                         </div>
 
@@ -777,7 +782,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                             <div class="workflow-card-col" id="pw-bank-tx-col">
                                 <div class="flex-between mb-2">
                                     <h4 class="m-0">${I18n.t('BANK_ACCOUNTS')}</h4>
-                                    <button type="button" id="pw-link-bank-tx-btn" class="btn btn-secondary btn-sm">
+                                    <button type="button" id="pw-link-bank-tx-btn" class="btn btn-secondary btn-sm" data-write-action>
                                         <span>🔗</span> ${I18n.t('AUDIT_ACTION_BANK_RECONCILE')}
                                     </button>
                                 </div>
@@ -806,6 +811,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
         if (isBankMethod) {
             this.renderBankTransactions();
         }
+        applyReadOnlyControlState(this.container, this.isReadOnly());
     }
 
     private getBankAccountLabel(): string {
@@ -1023,8 +1029,15 @@ export class PurchaseWorkflow implements TransactionWorkflow {
         const attachInboxBtn = this.container.querySelector('#pw-attach-unassigned-btn') as HTMLButtonElement | null;
 
         if (uploadZone && fileInput) {
-            uploadZone.addEventListener(HTTP_EVENT_CLICK, () => fileInput.click());
+            uploadZone.addEventListener(HTTP_EVENT_CLICK, () => {
+                if (this.isReadOnly()) return;
+                fileInput.click();
+            });
             fileInput.addEventListener('change', () => {
+                if (this.isReadOnly()) {
+                    fileInput.value = '';
+                    return;
+                }
                 if (fileInput.files && fileInput.files.length > 0) {
                     for (let i = 0; i < fileInput.files.length; i++) {
                         this.draft!.pendingFiles.push(fileInput.files[i]);
@@ -1037,12 +1050,14 @@ export class PurchaseWorkflow implements TransactionWorkflow {
 
             uploadZone.addEventListener('dragover', (e) => {
                 e.preventDefault();
+                if (this.isReadOnly()) return;
                 uploadZone.classList.add(CLASS_DRAGOVER);
             });
             uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove(CLASS_DRAGOVER));
             uploadZone.addEventListener('drop', (e) => {
                 e.preventDefault();
                 uploadZone.classList.remove(CLASS_DRAGOVER);
+                if (this.isReadOnly()) return;
                 if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
                     for (let i = 0; i < e.dataTransfer.files.length; i++) {
                         this.draft!.pendingFiles.push(e.dataTransfer.files[i]);
@@ -1055,6 +1070,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
 
         if (attachInboxBtn) {
             attachInboxBtn.addEventListener(HTTP_EVENT_CLICK, async () => {
+                if (this.isReadOnly()) return;
                 const filesManager = this.accountingManager.companyManager.getFilesManager();
                 await showUnassignedFilesModal(filesManager, async (fileId: number | string) => {
                     const unassignedList = await filesManager.getUnassignedFiles();
@@ -1072,6 +1088,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
         const linkBankBtn = this.container.querySelector('#pw-link-bank-tx-btn') as HTMLButtonElement | null;
         if (linkBankBtn) {
             linkBankBtn.addEventListener(HTTP_EVENT_CLICK, async () => {
+                if (this.isReadOnly()) return;
                 const bankingMgr = this.accountingManager.companyManager.getBankingManager();
                 const bankAccounts = await bankingMgr.getAccounts();
                 const targets = bankAccounts.map(b => ({
@@ -1147,7 +1164,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                 <div class="workflow-attach-pill" data-idx="${idx}">
                     ${thumb ? `<img src="${thumb}" class="attach-mini-thumb" />` : `<span>📄</span>`}
                     <span class="attach-pill-name" title="${safeName}">${safeName}</span>
-                    <button type="button" class="btn-remove-attach" data-idx="${idx}">&times;</button>
+                    <button type="button" class="btn-remove-attach" data-idx="${idx}" data-write-action>&times;</button>
                 </div>
             `;
         }).join('');
@@ -1156,6 +1173,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
         removeBtns.forEach(btn => {
             btn.addEventListener(HTTP_EVENT_CLICK, (e) => {
                 e.stopPropagation();
+                if (this.isReadOnly()) return;
                 const idx = parseInt((e.currentTarget as HTMLElement).getAttribute('data-idx') || '-1', 10);
                 if (idx >= 0) {
                     if (idx < this.draft!.attachedUnassignedFiles.length) {
@@ -1191,7 +1209,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
                     <div class="bank-pill-text">
                         <strong>${amountStr}</strong> · <span>${dateStr}</span> · <span class="text-muted">${text}</span>
                     </div>
-                    <button type="button" class="btn-remove-bank-tx" data-idx="${idx}">&times;</button>
+                    <button type="button" class="btn-remove-bank-tx" data-idx="${idx}" data-write-action>&times;</button>
                 </div>
             `;
         }).join('');
@@ -1200,6 +1218,7 @@ export class PurchaseWorkflow implements TransactionWorkflow {
         removeBtns.forEach(btn => {
             btn.addEventListener(HTTP_EVENT_CLICK, (e) => {
                 e.stopPropagation();
+                if (this.isReadOnly()) return;
                 const idx = parseInt((e.currentTarget as HTMLElement).getAttribute('data-idx') || '-1', 10);
                 if (idx >= 0) {
                     this.draft!.attachedBankTransactions.splice(idx, 1);

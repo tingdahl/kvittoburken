@@ -4,6 +4,7 @@ import { I18n } from "../../core/i18n.js";
 import { CompanyManager, isCompanyDeleted } from "./company_manager.js";
 import { HTTP_EVENT_CLICK, HEADER_AUTHORIZATION, CLASS_HIDDEN, getAuthBearerString, getCompanyApiPath } from "../../core/common.js";
 import { showConfirmationDialog, runWithBusy } from "../../core/utils.js";
+import { isReadOnlyMode, applyReadOnlyControlState } from "../../core/read_only.js";
 
 export class CompanySelectionPage extends PanelHandler {
     private companyManager: CompanyManager;
@@ -53,6 +54,17 @@ export class CompanySelectionPage extends PanelHandler {
         const exportBtn = document.getElementById(this.exportCompanyButtonId);
         if (exportBtn) {
             exportBtn.addEventListener(HTTP_EVENT_CLICK, () => this.exportCompanyClicked());
+        }
+    }
+
+    private isReadOnly(): boolean {
+        return isReadOnlyMode(this.companyManager.getCompanyId?.() ?? undefined);
+    }
+
+    private applyReadOnlyState(): void {
+        const panel = document.getElementById(this.id);
+        if (panel) {
+            applyReadOnlyControlState(panel, this.isReadOnly());
         }
     }
 
@@ -122,6 +134,7 @@ export class CompanySelectionPage extends PanelHandler {
                 dropdown.appendChild(option);
             }
         }
+        this.applyReadOnlyState();
     }
 
     async loadCompany(): Promise<void> {
@@ -138,6 +151,10 @@ export class CompanySelectionPage extends PanelHandler {
             const isDeleted = isCompanyDeleted(targetCompany);
 
             if (isDeleted) {
+                if (this.isReadOnly()) {
+                    alert(I18n.t('ERROR_SUBSCRIPTION_REQUIRED'));
+                    return;
+                }
                 const companyName = targetCompany?.name || '';
                 const confirmed = await showConfirmationDialog({
                     title: I18n.t('UNDELETE_COMPANY_CONFIRM_TITLE', undefined, 'Återställ borttaget företag'),
@@ -167,6 +184,7 @@ export class CompanySelectionPage extends PanelHandler {
 
 
     async createNewCompany(): Promise<void> {
+        if (this.isReadOnly()) return;
         const companyNameHtmlElement = document.getElementById(this.newCompanyNameInputId) as HTMLInputElement | null;
         if (!companyNameHtmlElement) return;
         const companyName: string = companyNameHtmlElement.value.trim();
@@ -202,6 +220,7 @@ export class CompanySelectionPage extends PanelHandler {
     }
 
     async importCompanyFile(file: File, triggerButton?: HTMLElement | null): Promise<void> {
+        if (this.isReadOnly()) return;
         try {
             await runWithBusy(async (updateModal) => {
                 await this.companyManager.importCompanyZip(file, (stepText, _percent) => {

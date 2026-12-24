@@ -10,12 +10,12 @@
   },
   "dependencies": {
     "aws4fetch": "^1.0.20",
-    "postal-mime": "^2.4.7"
+    "postal-mime": "^4.2.2"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250401.0",
-    "typescript": "^5.8.3",
-    "vitest": "^3.1.2",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
     "wrangler": "^4.10.0"
   }
 }

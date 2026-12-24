@@ -6,6 +6,7 @@ import {
     openDesktopApp,
     createCompanyViaUI,
     navigateToPanel,
+    waitForAppReady,
     uploadInboxFileViaUI,
     confirmModal,
     deleteActiveCompanyViaUI,
@@ -68,7 +69,7 @@ test.describe('Inbox Upload, File Viewing & Deletion', () => {
         await expect(pngCard).toBeHidden({ timeout: 10_000 });
 
         await page.reload();
-        await expect(page.locator('#loading-state')).toBeHidden({ timeout: 15_000 });
+        await waitForAppReady(page);
         await navigateToPanel(page, 'inbox-panel');
         await expect(page.locator('#inbox-gallery-container .unassigned-card').filter({ hasText: pngName })).toBeHidden();
         await expect(page.locator('#inbox-gallery-container .unassigned-card').filter({ hasText: pdfName })).toBeVisible();
@@ -139,7 +140,7 @@ test.describe('Inbox Upload, File Viewing & Deletion', () => {
 
         // 6. Reload and confirm attachment persists on the transaction
         await page.reload();
-        await expect(page.locator('#loading-state')).toBeHidden({ timeout: 15_000 });
+        await waitForAppReady(page);
         await navigateToPanel(page, 'transactions-panel');
         const reloadedTxRow = page.locator('#transactions-table tr.transaction-row').filter({ hasText: txDescription });
         await expect(reloadedTxRow).toBeVisible({ timeout: 10_000 });

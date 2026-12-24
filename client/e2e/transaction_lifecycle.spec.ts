@@ -6,6 +6,7 @@ import {
     openDesktopApp,
     createCompanyViaUI,
     navigateToPanel,
+    waitForAppReady,
     confirmModal,
     deleteActiveCompanyViaUI,
     uniqueName,
@@ -123,7 +124,7 @@ test.describe('Transaction Replacement, Attachment Transfer & Deletion', () => {
 
         // 5. Verify replacement links persist across reload and neither item returned to Inbox
         await page.reload();
-        await expect(page.locator('#loading-state')).toBeHidden({ timeout: 15_000 });
+        await waitForAppReady(page);
         await navigateToPanel(page, 'transactions-panel');
         const reloadedRow = page.locator('#transactions-table tr.transaction-row').filter({ hasText: updatedDesc });
         await expect(reloadedRow).toBeVisible({ timeout: 10_000 });

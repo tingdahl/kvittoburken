@@ -54,6 +54,7 @@ export function uniqueName(prefix: string, testInfo?: TestInfo): string {
 
 export async function waitForAppReady(page: Page): Promise<void> {
     await expect(page.locator('#loading-state')).toBeHidden({ timeout: 20_000 });
+    await expect(page.locator('#main-content > [id$="-panel"]:visible')).toHaveCount(1, { timeout: 20_000 });
 }
 
 /**
@@ -114,6 +115,17 @@ export async function loginViaMockOIDC(page: Page, options: LoginViaMockOIDCOpti
  * Navigates to a sidebar panel cleanly on both desktop and mobile viewports.
  */
 export async function navigateToPanel(page: Page, panelId: string): Promise<void> {
+    const panel = page.locator(`#${panelId}`);
+    const sidebarNav = page.locator('nav.sidebar');
+    if (
+        (await panel.isVisible()) &&
+        (await sidebarNav.evaluate((el) => el.classList.contains('menu-disabled')))
+    ) {
+        return;
+    }
+
+    await expect(sidebarNav).not.toHaveClass(/\bmenu-disabled\b/, { timeout: 15_000 });
+
     const viewport = page.viewportSize();
     const isMobile = (viewport?.width ?? 1280) < 768;
 
@@ -140,13 +152,14 @@ export async function navigateToPanel(page: Page, panelId: string): Promise<void
     }
 
     await link.click();
-    await expect(page.locator(`#${panelId}`)).toBeVisible({ timeout: 15_000 });
+    await expect(panel).toBeVisible({ timeout: 15_000 });
 }
 
 /**
  * Creates a new company via select-company-panel and waits until it becomes active.
  */
 export async function createCompanyViaUI(page: Page, companyName: string): Promise<void> {
+    await waitForAppReady(page);
     const selectPanel = page.locator('#select-company-panel');
     if (!(await selectPanel.isVisible())) {
         await navigateToPanel(page, 'select-company-panel');

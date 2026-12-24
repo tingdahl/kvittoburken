@@ -1,4 +1,4 @@
-import { test, expect, getDesktopRuntime, openDesktopApp } from './helpers';
+import { test, expect, getDesktopRuntime, openDesktopApp, waitForAppReady } from './helpers';
 
 test.describe('Desktop Local Session & Security Gate', () => {
     test('enforces local session gate and exposes unauthenticated status probe', async ({ request }) => {
@@ -46,7 +46,7 @@ test.describe('Desktop Local Session & Security Gate', () => {
 
         // Reload stays authenticated on / without re-opening launch token URL
         await page.reload();
-        await expect(page.locator('#loading-state')).toBeHidden({ timeout: 15_000 });
+        await waitForAppReady(page);
         await expect(page.locator('#user')).not.toHaveText('');
         await expect(html).toHaveAttribute('data-theme', afterTheme!);
     });

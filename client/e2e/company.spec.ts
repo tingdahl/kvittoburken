@@ -4,6 +4,7 @@ import {
     openDesktopApp,
     createCompanyViaUI,
     navigateToPanel,
+    waitForAppReady,
     deleteActiveCompanyViaUI,
     uniqueName,
 } from './helpers';
@@ -30,7 +31,7 @@ test.describe('Company Lifecycle & Desktop Restrictions', () => {
         await expect(page.locator('#company-settings-panel .status-success, #company-settings-status')).toBeVisible({ timeout: 10_000 }).catch(() => {});
 
         await page.reload();
-        await expect(page.locator('#loading-state')).toBeHidden({ timeout: 15_000 });
+        await waitForAppReady(page);
         await navigateToPanel(page, 'company-settings-panel');
         await expect(page.locator('#legal-id-input')).toHaveValue('556123-4567');
         await expect(page.locator('#vat-number-input')).toHaveValue('SE556123456701');

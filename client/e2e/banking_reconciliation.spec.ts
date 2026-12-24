@@ -6,6 +6,7 @@ import {
     openDesktopApp,
     createCompanyViaUI,
     navigateToPanel,
+    waitForAppReady,
     bookManualTransactionViaUI,
     confirmModal,
     deleteActiveCompanyViaUI,
@@ -176,7 +177,7 @@ test.describe('Bank Account, Statement Import & Reconciliation', () => {
 
         // 6. Reload persistence check across all three reconciliation setups
         await page.reload();
-        await expect(page.locator('#loading-state')).toBeHidden({ timeout: 15_000 });
+        await waitForAppReady(page);
         await navigateToPanel(page, 'transactions-panel');
         await expect(page.locator('#transactions-table tr.transaction-row').filter({ hasText: 'Kontorsmaterial City' })).toContainText('💳 1');
         await expect(page.locator('#transactions-table tr.transaction-row').filter({ hasText: 'IT och Tele (N:1)' })).toContainText('💳 2');
@@ -227,7 +228,7 @@ test.describe('Bank Account, Statement Import & Reconciliation', () => {
 
         // Verify unlinked state persists across reload
         await page.reload();
-        await expect(page.locator('#loading-state')).toBeHidden({ timeout: 15_000 });
+        await waitForAppReady(page);
         await navigateToPanel(page, 'inbox-panel');
         await expect(page.locator('#inbox-bank-container table.inbox-bank-table tbody tr')).toHaveCount(14, { timeout: 10_000 });
 

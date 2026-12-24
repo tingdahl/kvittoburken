@@ -1,8 +1,10 @@
 version: 2
 updates:
-  # Maintain npm dependencies in client
+  # Maintain npm/TypeScript dependencies across client and workers
   - package-ecosystem: "npm"
-    directory: "/client"
+    directories:
+      - "/client"
+      - "/workers/email-ingest"
     schedule:
       interval: "monthly"
       time: "06:00"
@@ -12,12 +14,20 @@ updates:
       - "javascript"
     groups:
       npm-dependencies:
+        applies-to: version-updates
+        patterns:
+          - "*"
+      npm-security-updates:
+        applies-to: security-updates
         patterns:
           - "*"
 
-  # Maintain Go dependencies in server
+  # Maintain Go dependencies across all Go modules
   - package-ecosystem: "gomod"
-    directory: "/server"
+    directories:
+      - "/server"
+      - "/desktop"
+      - "/scripts"
     schedule:
       interval: "monthly"
       time: "06:00"
@@ -27,6 +37,11 @@ updates:
       - "go"
     groups:
       go-dependencies:
+        applies-to: version-updates
+        patterns:
+          - "*"
+      go-security-updates:
+        applies-to: security-updates
         patterns:
           - "*"
 

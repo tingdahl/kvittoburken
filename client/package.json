@@ -23,16 +23,16 @@
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@types/node": "^26.3.0",
-    "@vitest/coverage-v8": "^4.1.11",
+    "@vitest/coverage-v8": "^4.1.12",
     "canvas": "^3.2.3",
     "esbuild": "^0.28.2",
     "jsdom": "^30.0.1",
     "protobufjs-cli": "^2.7.0",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "dependencies": {
-    "@tingdahl/tsutils": "github:tingdahl/tsutils#9a16d04",
+    "@tingdahl/tsutils": "github:tingdahl/tsutils#2fd7ff9",
     "oidc-client-ts": "^3.5.0",
     "pdfjs-dist": "^6.2.108",
     "protobufjs": "^8.8.0"

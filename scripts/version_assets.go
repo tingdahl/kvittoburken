@@ -30,6 +30,16 @@ func resolveRepoRoot() string {
 
 func main() {
 	repoRoot := resolveRepoRoot()
+	assetsBaseUrl := strings.TrimRight(os.Getenv("ASSETS_URL"), "/")
+	if assetsBaseUrl == "" {
+		assetsBaseUrl = strings.TrimRight(os.Getenv("ASSETS_BASE_URL"), "/")
+	}
+	if err := versionAssets(repoRoot, assetsBaseUrl); err != nil {
+		log.Fatalf("%v", err)
+	}
+}
+
+func versionAssets(repoRoot string, assetsBaseUrl string) error {
 	sourceDir := filepath.Join(repoRoot, "client")
 	publicDir := filepath.Join(repoRoot, "client", "public")
 	importMapPath := filepath.Join(sourceDir, "importmap.json")
@@ -49,17 +59,27 @@ func main() {
 		log.Printf("Warning during hashed cleanup: %v", err)
 	}
 
-	// 1. Identify all JS/CSS/SVG/JSON assets in publicDir recursively and compute hashes
+	// 1. Identify all JS/CSS/SVG/JSON assets in publicDir recursively and read contents into memory
 	type AssetInfo struct {
+		RelPath      string
 		OriginalName string
+		Ext          string
+		NameNoExt    string
 		HashedName   string
 		OriginalPath string
 		HashedPath   string
 		RelDir       string
 		SRI          string
+		IsMapFile    bool
+		IsBinary     bool
+		Content      string
+		SelfHash     [sha256.Size]byte
+		NonMapRe     *regexp.Regexp
+		MapTargetRe  *regexp.Regexp
+		MapFileRe    *regexp.Regexp
 	}
 
-	assetMap := make(map[string]AssetInfo)
+	assetMap := make(map[string]*AssetInfo)
 
 	err = filepath.Walk(publicDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
@@ -79,55 +99,12 @@ func main() {
 
 		data, err := ioutil.ReadFile(path)
 		if err != nil {
-			log.Fatalf("Failed to read asset %s: %v", path, err)
+			return fmt.Errorf("failed to read asset %s: %w", path, err)
 		}
 
-		sum := sha256.Sum256(data)
-		hashHex := fmt.Sprintf("%x", sum[:12]) // 12-byte hex hash (24 chars)
-
-		nameWithoutExt := strings.TrimSuffix(info.Name(), ext)
-		if strings.HasSuffix(info.Name(), ".js.map") {
-			nameWithoutExt = strings.TrimSuffix(info.Name(), ".js.map")
-			ext = ".js.map"
-		}
-
-		hashedName := fmt.Sprintf("%s-%s%s", nameWithoutExt, hashHex, ext)
-		hashedPath := filepath.Join(publicDir, relDir, hashedName)
-
-		assetMap[relPath] = AssetInfo{
-			OriginalName: info.Name(),
-			HashedName:   hashedName,
-			OriginalPath: path,
-			HashedPath:   hashedPath,
-			RelDir:       relDir,
-		}
-		return nil
-	})
-	if err != nil {
-		log.Fatalf("Failed to walk public dir: %v", err)
-	}
-
-	// 2. Process JS/CSS/JSON files to update internal references
-	var targetList []AssetInfo
-	for _, targetInfo := range assetMap {
-		targetList = append(targetList, targetInfo)
-	}
-
-	// Sort targets by descending length so longer filenames (e.g. manual_workflow.js)
-	// are matched before shorter substrings (e.g. workflow.js).
-	sort.Slice(targetList, func(i, j int) bool {
-		return len(targetList[i].OriginalName) > len(targetList[j].OriginalName)
-	})
-
-	for relPath, info := range assetMap {
-		data, err := ioutil.ReadFile(info.OriginalPath)
-		if err != nil {
-			log.Fatalf("Failed to read %s: %v", info.OriginalPath, err)
-		}
-
+		isMapFile := strings.HasSuffix(info.Name(), ".js.map")
+		isBinary := strings.HasSuffix(info.Name(), ".png") || strings.HasSuffix(info.Name(), ".ico") || strings.HasSuffix(info.Name(), ".jpg") || strings.HasSuffix(info.Name(), ".webp")
 		content := string(data)
-		isMapFile := strings.HasSuffix(info.OriginalName, ".js.map")
-		isBinary := strings.HasSuffix(info.OriginalName, ".png") || strings.HasSuffix(info.OriginalName, ".ico") || strings.HasSuffix(info.OriginalName, ".jpg") || strings.HasSuffix(info.OriginalName, ".webp")
 
 		if isMapFile {
 			// If map has no sources, populate a placeholder source to prevent DevTools "No sources are declared" warnings
@@ -139,39 +116,144 @@ func main() {
 			}
 		}
 
-		if !isBinary {
-			for _, targetInfo := range targetList {
-				if !isMapFile {
-					if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
-						// Boundary-aware filename replacement (preceded by / ' " ` = ( or whitespace, followed by ' " ` ) whitespace ? # ; , or end of line)
-						re := regexp.MustCompile("([/'\"=\\(\\s`])" + regexp.QuoteMeta(targetInfo.OriginalName) + "(['\"`\\)\\s\\?#;,]|$)")
-						content = re.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
-					} else {
-						reSourceMap := regexp.MustCompile(`(sourceMappingURL=(?:https?://[^\s/]+)?(?:/)?)(?:` + regexp.QuoteMeta(targetInfo.OriginalName) + `)(\s|$)`)
-						content = reSourceMap.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
-					}
+		nameWithoutExt := strings.TrimSuffix(info.Name(), ext)
+		if isMapFile {
+			nameWithoutExt = strings.TrimSuffix(info.Name(), ".js.map")
+			ext = ".js.map"
+		}
+
+		quoted := regexp.QuoteMeta(info.Name())
+		ai := &AssetInfo{
+			RelPath:      relPath,
+			OriginalName: info.Name(),
+			Ext:          ext,
+			NameNoExt:    nameWithoutExt,
+			OriginalPath: path,
+			RelDir:       relDir,
+			IsMapFile:    isMapFile,
+			IsBinary:     isBinary,
+			Content:      content,
+			SelfHash:     sha256.Sum256([]byte(content)),
+		}
+		if !strings.HasSuffix(info.Name(), ".map") {
+			ai.NonMapRe = regexp.MustCompile("([/'\"=\\(\\s`])" + quoted + "(['\"`\\)\\s\\?#;,]|$)")
+			ai.MapFileRe = regexp.MustCompile(`("file"\s*:\s*")` + quoted + `(")`)
+		} else {
+			ai.MapTargetRe = regexp.MustCompile(`(sourceMappingURL=(?:https?://[^\s/]+)?(?:/)?)(?:` + quoted + `)(\s|$)`)
+		}
+
+		assetMap[relPath] = ai
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to walk public dir: %w", err)
+	}
+
+	// Build deterministic targetList sorted by descending length so longer filenames
+	// (e.g. manual_workflow.js) are matched before shorter substrings (e.g. workflow.js).
+	targetList := make([]*AssetInfo, 0, len(assetMap))
+	for _, info := range assetMap {
+		targetList = append(targetList, info)
+	}
+	sort.Slice(targetList, func(i, j int) bool {
+		if len(targetList[i].OriginalName) != len(targetList[j].OriginalName) {
+			return len(targetList[i].OriginalName) > len(targetList[j].OriginalName)
+		}
+		return targetList[i].RelPath < targetList[j].RelPath
+	})
+
+	// 2a. Build direct dependency graph using the same regexes as the rewrite pass
+	deps := make(map[string][]string, len(assetMap))
+	for _, info := range targetList {
+		if info.IsBinary {
+			continue
+		}
+		for _, targetInfo := range targetList {
+			if targetInfo.RelPath == info.RelPath {
+				continue
+			}
+			var re *regexp.Regexp
+			if !info.IsMapFile {
+				if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
+					re = targetInfo.NonMapRe
 				} else {
-					if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
-						reMap := regexp.MustCompile(`("file"\s*:\s*")` + regexp.QuoteMeta(targetInfo.OriginalName) + `(")`)
-						content = reMap.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
-					}
+					re = targetInfo.MapTargetRe
+				}
+			} else if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
+				re = targetInfo.MapFileRe
+			}
+			if re != nil && re.MatchString(info.Content) {
+				deps[info.RelPath] = append(deps[info.RelPath], targetInfo.RelPath)
+			}
+		}
+	}
+
+	// 2b. Compute transitive content hash over each asset's reachable closure (cycle-safe)
+	for _, info := range targetList {
+		visited := map[string]bool{info.RelPath: true}
+		queue := []string{info.RelPath}
+		for len(queue) > 0 {
+			curr := queue[0]
+			queue = queue[1:]
+			for _, dep := range deps[curr] {
+				if !visited[dep] {
+					visited[dep] = true
+					queue = append(queue, dep)
 				}
 			}
 		}
 
-		// Write the versioned file
-		err = ioutil.WriteFile(info.HashedPath, []byte(content), 0644)
-		if err != nil {
-			log.Fatalf("Failed to write hashed asset %s: %v", info.HashedName, err)
+		var hashHex string
+		if len(visited) == 1 {
+			hashHex = fmt.Sprintf("%x", info.SelfHash[:12])
+		} else {
+			closure := make([]string, 0, len(visited))
+			for rel := range visited {
+				closure = append(closure, rel)
+			}
+			sort.Strings(closure)
+
+			h := sha256.New()
+			h.Write([]byte("self:" + info.RelPath + "\x00"))
+			h.Write(info.SelfHash[:])
+			for _, rel := range closure {
+				h.Write([]byte("dep:" + rel + "\x00"))
+				depInfo := assetMap[rel]
+				h.Write(depInfo.SelfHash[:])
+			}
+			var sum [sha256.Size]byte
+			h.Sum(sum[:0])
+			hashHex = fmt.Sprintf("%x", sum[:12])
 		}
 
-		// Update SRI with final content
-		finalData := []byte(content)
-		sum := sha256.Sum256(finalData)
-		sri := base64.StdEncoding.EncodeToString(sum[:])
+		info.HashedName = fmt.Sprintf("%s-%s%s", info.NameNoExt, hashHex, info.Ext)
+		info.HashedPath = filepath.Join(publicDir, info.RelDir, info.HashedName)
+	}
 
-		info.SRI = sri
-		assetMap[relPath] = info
+	// 2c. Single rewrite pass using final transitive hashed names, then write & compute SRI
+	for _, info := range targetList {
+		content := info.Content
+		if !info.IsBinary {
+			for _, targetInfo := range targetList {
+				if !info.IsMapFile {
+					if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
+						content = targetInfo.NonMapRe.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
+					} else {
+						content = targetInfo.MapTargetRe.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
+					}
+				} else if !strings.HasSuffix(targetInfo.OriginalName, ".map") {
+					content = targetInfo.MapFileRe.ReplaceAllString(content, `${1}`+targetInfo.HashedName+`${2}`)
+				}
+			}
+		}
+
+		finalData := []byte(content)
+		if err := ioutil.WriteFile(info.HashedPath, finalData, 0644); err != nil {
+			return fmt.Errorf("failed to write hashed asset %s: %w", info.HashedName, err)
+		}
+
+		sum := sha256.Sum256(finalData)
+		info.SRI = base64.StdEncoding.EncodeToString(sum[:])
 	}
 
 	// 3. Remove unhashed original assets (JS, MJS, CSS, SVG, JSON, map files)
@@ -187,10 +269,6 @@ func main() {
 		return nil
 	})
 
-	assetsBaseUrl := strings.TrimRight(os.Getenv("ASSETS_URL"), "/")
-	if assetsBaseUrl == "" {
-		assetsBaseUrl = strings.TrimRight(os.Getenv("ASSETS_BASE_URL"), "/")
-	}
 	if assetsBaseUrl != "" {
 		log.Printf("Using assets base URL: %s", assetsBaseUrl)
 	}
@@ -262,7 +340,7 @@ func main() {
 	// 5. Process HTML files in sourceDir
 	sourceFiles, err := ioutil.ReadDir(sourceDir)
 	if err != nil {
-		log.Fatalf("Failed to read source dir: %v", err)
+		return fmt.Errorf("failed to read source dir: %w", err)
 	}
 
 	reAttr := regexp.MustCompile(`(src|href)="([^"]+\.(js|css|svg|png|ico|jpg|webp))"`)
@@ -276,7 +354,7 @@ func main() {
 		sourcePath := filepath.Join(sourceDir, f.Name())
 		contentBytes, err := ioutil.ReadFile(sourcePath)
 		if err != nil {
-			log.Fatalf("Failed to read source HTML %s: %v", f.Name(), err)
+			return fmt.Errorf("failed to read source HTML %s: %w", f.Name(), err)
 		}
 
 		content := string(contentBytes)
@@ -295,11 +373,11 @@ func main() {
 			cleanUrl := strings.TrimPrefix(url, "/")
 			var matchedInfo *AssetInfo
 			if info, ok := assetMap[cleanUrl]; ok {
-				matchedInfo = &info
+				matchedInfo = info
 			} else {
 				for _, info := range assetMap {
 					if filepath.Base(cleanUrl) == info.OriginalName {
-						matchedInfo = &info
+						matchedInfo = info
 						break
 					}
 				}
@@ -335,7 +413,7 @@ func main() {
 		destPath := filepath.Join(publicDir, f.Name())
 		err = ioutil.WriteFile(destPath, []byte(newContent), 0644)
 		if err != nil {
-			log.Fatalf("Failed to write versioned HTML %s: %v", f.Name(), err)
+			return fmt.Errorf("failed to write versioned HTML %s: %w", f.Name(), err)
 		}
 		fmt.Printf("Generated versioned HTML for %s -> %s\n", sourcePath, destPath)
 	}
@@ -344,7 +422,7 @@ func main() {
 	log.Printf("Pre-compressing all static assets in %s with Zstd...", publicDir)
 	encoder, err := zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedBestCompression))
 	if err != nil {
-		log.Fatalf("Failed to initialize Zstd encoder: %v", err)
+		return fmt.Errorf("failed to initialize Zstd encoder: %w", err)
 	}
 	defer encoder.Close()
 
@@ -371,7 +449,8 @@ func main() {
 		return nil
 	})
 	if err != nil {
-		log.Fatalf("Failed to pre-compress static assets: %v", err)
+		return fmt.Errorf("failed to pre-compress static assets: %w", err)
 	}
 	log.Printf("Successfully pre-compressed %d static assets with Zstd.", compressedCount)
+	return nil
 }

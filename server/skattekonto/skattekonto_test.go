@@ -208,6 +208,7 @@ func TestHTTPClient(t *testing.T) {
 	parsedAuth, _ := url.Parse(authURL)
 	if parsedAuth.Query().Get("client_id") != "my-oauth-client-id" ||
 		parsedAuth.Query().Get("response_type") != "code" ||
+		parsedAuth.Query().Get("scope") != "ska" ||
 		parsedAuth.Query().Get("scope") != ScopeSkattekonto ||
 		parsedAuth.Query().Get("state") != "state-abc" ||
 		parsedAuth.Query().Get("redirect_uri") != cfg.RedirectURI {
@@ -270,6 +271,16 @@ func TestHTTPClient(t *testing.T) {
 		_, err := client.FetchTransactions(context.Background(), "tok-123", "165560360793", "")
 		if !errors.Is(err, tc.want) {
 			t.Errorf("felkod=%d status=%d: got %v, want %v", tc.felkod, tc.status, err, tc.want)
+		}
+	}
+
+	// Bare HTTP 401/403 without felkod still map to ErrUnauthorized
+	felkodToReturn = 0
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		statusToReturn = status
+		_, err := client.FetchTransactions(context.Background(), "tok-123", "165560360793", "")
+		if !errors.Is(err, ErrUnauthorized) {
+			t.Errorf("bare status=%d: got %v, want %v", status, err, ErrUnauthorized)
 		}
 	}
 }
@@ -343,4 +354,16 @@ func TestComputeStartDateAndConvertTransactions(t *testing.T) {
 
 	// Ensure accounting import stays used if we ever verify with real accounting client
 	_ = accounting.TimeToDateInt(now)
+}
+
+func TestTruncateBodyForLog(t *testing.T) {
+	if got := truncateBodyForLog([]byte("  short error  \n")); got != "short error" {
+		t.Fatalf("expected trimmed short body, got %q", got)
+	}
+	long := strings.Repeat("a", maxLoggedErrorBodyBytes+50)
+	got := truncateBodyForLog([]byte("  " + long + "  "))
+	want := strings.Repeat("a", maxLoggedErrorBodyBytes) + "..."
+	if got != want {
+		t.Fatalf("expected length %d ending in ..., got length %d", len(want), len(got))
+	}
 }

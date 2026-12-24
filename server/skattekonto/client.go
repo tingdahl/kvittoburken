@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -15,16 +16,17 @@ import (
 )
 
 const (
-	defaultHTTPTimeout    = 60 * time.Second
-	maxResponseBodyBytes  = 16 * 1024 * 1024
-	headerCorrelationID   = "SKV-client_correlationid"
-	headerClientID        = "client_id"
-	headerClientSecret    = "client_secret"
-	headerAccept          = "Accept"
-	headerAuthorization   = "Authorization"
-	headerContentType     = "Content-Type"
-	contentTypeJSON       = "application/json"
-	contentTypeFormURLEnc = "application/x-www-form-urlencoded"
+	defaultHTTPTimeout      = 60 * time.Second
+	maxResponseBodyBytes    = 16 * 1024 * 1024
+	maxLoggedErrorBodyBytes = 1024
+	headerCorrelationID     = "SKV-client_correlationid"
+	headerClientID          = "client_id"
+	headerClientSecret      = "client_secret"
+	headerAccept            = "Accept"
+	headerAuthorization     = "Authorization"
+	headerContentType       = "Content-Type"
+	contentTypeJSON         = "application/json"
+	contentTypeFormURLEnc   = "application/x-www-form-urlencoded"
 )
 
 var (
@@ -50,6 +52,7 @@ type TokenResponse struct {
 	AccessToken string `json:"access_token"`
 	TokenType   string `json:"token_type"`
 	ExpiresIn   int64  `json:"expires_in"`
+	Scope       string `json:"scope"`
 }
 
 // TransactionsResponse represents the response from Skattekonto Partner API v2.1 transaktioner.
@@ -145,6 +148,11 @@ func (c *HTTPClient) ExchangeCode(ctx context.Context, code string) (*TokenRespo
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
+		slog.WarnContext(ctx, "Skatteverket token exchange request failed",
+			"env", c.cfg.Env,
+			"endpoint", endpoint,
+			"error", err,
+		)
 		return nil, fmt.Errorf("%w: token exchange request failed", ErrUpstream)
 	}
 	defer resp.Body.Close()
@@ -152,6 +160,14 @@ func (c *HTTPClient) ExchangeCode(ctx context.Context, code string) (*TokenRespo
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodyBytes))
 	if err != nil {
 		return nil, fmt.Errorf("%w: failed to read token response", ErrUpstream)
+	}
+	if resp.StatusCode != http.StatusOK {
+		slog.WarnContext(ctx, "Skatteverket token endpoint error response",
+			"env", c.cfg.Env,
+			"endpoint", endpoint,
+			"status", resp.StatusCode,
+			"body", truncateBodyForLog(body),
+		)
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		return nil, ErrUnauthorized
@@ -193,14 +209,21 @@ func (c *HTTPClient) FetchTransactions(ctx context.Context, accessToken string, 
 	if err != nil {
 		return nil, err
 	}
+	correlationID := uuid.NewString()
 	req.Header.Set(headerAccept, contentTypeJSON)
 	req.Header.Set(headerAuthorization, "Bearer "+accessToken)
 	req.Header.Set(headerClientID, c.cfg.APIGWClientID)
 	req.Header.Set(headerClientSecret, c.cfg.APIGWClientSecret)
-	req.Header.Set(headerCorrelationID, uuid.NewString())
+	req.Header.Set(headerCorrelationID, correlationID)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
+		slog.WarnContext(ctx, "Skatteverket transactions request failed",
+			"env", c.cfg.Env,
+			"endpoint", u.String(),
+			"correlationId", correlationID,
+			"error", err,
+		)
 		return nil, fmt.Errorf("%w: transactions request failed", ErrUpstream)
 	}
 	defer resp.Body.Close()
@@ -212,6 +235,17 @@ func (c *HTTPClient) FetchTransactions(ctx context.Context, accessToken string, 
 
 	var txResp TransactionsResponse
 	parseErr := json.Unmarshal(body, &txResp)
+
+	if resp.StatusCode != http.StatusOK || (parseErr == nil && txResp.Felkod != 0) || parseErr != nil {
+		slog.WarnContext(ctx, "Skatteverket transactions API error response",
+			"env", c.cfg.Env,
+			"endpoint", u.String(),
+			"correlationId", correlationID,
+			"status", resp.StatusCode,
+			"felkod", txResp.Felkod,
+			"body", truncateBodyForLog(body),
+		)
+	}
 
 	if parseErr == nil && txResp.Felkod != 0 {
 		return nil, mapFelkodError(txResp.Felkod, txResp.Felmeddelande)
@@ -253,4 +287,12 @@ func mapHTTPStatusError(status int) error {
 	default:
 		return fmt.Errorf("%w: transactions endpoint returned HTTP %d", ErrUpstream, status)
 	}
+}
+
+func truncateBodyForLog(body []byte) string {
+	s := strings.TrimSpace(string(body))
+	if len(s) > maxLoggedErrorBodyBytes {
+		return s[:maxLoggedErrorBodyBytes] + "..."
+	}
+	return s
 }

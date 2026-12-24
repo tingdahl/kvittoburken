@@ -39,6 +39,7 @@ export class InboxPage extends PanelHandler {
     private selectedBankTxKeys: Set<string> = new Set();
     private attemptedThumbnailBackfillIds: Set<number> = new Set();
     private backfillCompanyId: string | null = null;
+    private pendingSkattekontoRestore: (() => void) | null = null;
 
     constructor(
         filesManager: FilesManager,
@@ -82,6 +83,7 @@ export class InboxPage extends PanelHandler {
     async refresh(): Promise<void> {
         if (!this.panelElement) return;
 
+        this.pendingSkattekontoRestore?.();
         this.selectedBankTxKeys.clear();
         const currentCompId = this.companyManager.getCompanyDetails?.()?.id;
         const currentCompIdStr = currentCompId != null ? String(currentCompId) : null;
@@ -363,6 +365,26 @@ export class InboxPage extends PanelHandler {
             if (!companyId) return;
 
             const originalHtml = btn.innerHTML;
+            let restored = false;
+            const restoreButton = () => {
+                if (restored) return;
+                restored = true;
+                window.removeEventListener('pageshow', onPageShow);
+                if (this.pendingSkattekontoRestore === restoreButton) {
+                    this.pendingSkattekontoRestore = null;
+                }
+                if (btn.isConnected) {
+                    btn.innerHTML = originalHtml;
+                    btn.disabled = this.isReadOnly();
+                }
+            };
+            const onPageShow = () => {
+                restoreButton();
+            };
+            this.pendingSkattekontoRestore?.();
+            this.pendingSkattekontoRestore = restoreButton;
+            window.addEventListener('pageshow', onPageShow);
+
             btn.disabled = true;
             btn.innerHTML = `<span>⏳</span> ${escapeHtml(I18n.t('SKATTEKONTO_CONNECTING'))}`;
 
@@ -389,8 +411,7 @@ export class InboxPage extends PanelHandler {
             } catch (err: any) {
                 console.error('Failed to initiate Skattekonto authorization:', err);
                 alert(err?.message || I18n.t('SKATTEKONTO_IMPORT_ERROR'));
-                btn.disabled = false;
-                btn.innerHTML = originalHtml;
+                restoreButton();
             }
         });
     }

@@ -99,6 +99,9 @@ func TestHandleHealth_Success(t *testing.T) {
 	if resp.Status != common.HealthStatusOK {
 		t.Errorf("Expected status %q, got %q", common.HealthStatusOK, resp.Status)
 	}
+	if resp.Status != "ok" {
+		t.Errorf("Expected lowercase status %q to match /api/v1/status, got %q", "ok", resp.Status)
+	}
 
 	if resp.Version != version.GetGitCommit() {
 		t.Errorf("Expected version %q, got %q", version.GetGitCommit(), resp.Version)

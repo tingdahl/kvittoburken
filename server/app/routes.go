@@ -292,5 +292,5 @@ func (s *webServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationJson)
-	fmt.Fprintf(w, `{"status": "ok"}`)
+	fmt.Fprintf(w, "{\"status\": %q}", common.HealthStatusOK)
 }

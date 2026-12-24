@@ -43,8 +43,8 @@ const (
 )
 
 const (
-	HealthStatusOK  = "OK"
-	HealthStatusNOK = "NOK"
+	HealthStatusOK  = "ok"
+	HealthStatusNOK = "nok"
 
 	// SiteAdminCompanyID is the special company ID representing root/global site admin privileges across all companies.
 	SiteAdminCompanyID int64 = 1

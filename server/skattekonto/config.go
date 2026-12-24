@@ -24,7 +24,7 @@ const (
 	apiBaseURLMockup = "https://api.test.skatteverket.se/enkeltesttjanst/beskattning/skattekonto/v2"
 	apiBaseURLProd   = "https://api.skatteverket.se/beskattning/skattekonto/v2"
 
-	ScopeSkattekonto = "skattekonto"
+	ScopeSkattekonto = "ska"
 	CallbackPath     = "/api/v1/skattekonto/callback"
 
 	SkattekontoAccountingAccountNumber int32 = 1630

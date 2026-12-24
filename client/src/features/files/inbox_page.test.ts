@@ -479,4 +479,58 @@ describe("InboxPage", () => {
         expect(window.location.search).toBe("");
         expect(mockBankingManager.getUnassociatedTransactions).toHaveBeenCalledWith(true);
     });
+
+    it("restores skattekonto button state on pageshow after navigation (bfcache)", async () => {
+        I18n.setTranslations({
+            READ_SKATTEKONTO: "Hämta skattekonto",
+            SKATTEKONTO_CONNECTING: "Ansluter till Skatteverket...",
+        });
+        vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+            new Response(JSON.stringify({ authorize_url: "https://peroauth2.test.skatteverket.se/authorize?state=s" }), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+            })
+        );
+        const assignSpy = vi.fn();
+        const origLocation = window.location;
+        Object.defineProperty(window, "location", {
+            configurable: true,
+            value: { ...origLocation, assign: assignSpy },
+        });
+
+        try {
+            await page.init();
+            await page.refresh();
+
+            const btn = document.querySelector("#btn-read-skattekonto") as HTMLButtonElement;
+            const originalHtml = btn.innerHTML;
+            expect(btn.disabled).toBe(false);
+
+            btn.click();
+            await new Promise((r) => setTimeout(r, 30));
+
+            expect(assignSpy).toHaveBeenCalledTimes(1);
+            expect(btn.disabled).toBe(true);
+            expect(btn.textContent).toContain("Ansluter till Skatteverket...");
+
+            window.dispatchEvent(new Event("pageshow"));
+            expect(btn.disabled).toBe(false);
+            expect(btn.innerHTML).toBe(originalHtml);
+
+            // Re-click and ensure pageshow respects read-only mode
+            btn.click();
+            await new Promise((r) => setTimeout(r, 30));
+            expect(btn.disabled).toBe(true);
+            const roSpy = vi.spyOn(appExtension, "isReadOnly").mockReturnValue(true);
+            try {
+                window.dispatchEvent(new Event("pageshow"));
+                expect(btn.disabled).toBe(true);
+                expect(btn.innerHTML).toBe(originalHtml);
+            } finally {
+                roSpy.mockRestore();
+            }
+        } finally {
+            Object.defineProperty(window, "location", { configurable: true, value: origLocation });
+        }
+    });
 });

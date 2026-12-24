@@ -102,6 +102,7 @@ deployment-test: $(CLIENT_NODE_MODULES)
 	cd client && \
 		E2E_BASE_URL="$(DEPLOY_URL)" \
 		E2E_API_URL="$(if $(API_URL),$(API_URL),$(DEPLOY_URL))" \
+		HEALTHCHECK_API_KEY="$(HEALTHCHECK_API_KEY)" \
 		CRON_SECRET="$(CRON_SECRET)" \
 		CI="true" \
 		npx playwright test $(PLAYWRIGHT_FLAGS)
@@ -126,7 +127,7 @@ test-e2e-server: build-assets $(CLIENT_NODE_MODULES)
 	SESSION_JWT_SECRET=test-session-secret-0123456789abcdef \
 	"$$tmpdir/kvittoburken-server" >"$$tmpdir/server.log" 2>&1 & \
 	srv_pid=$$!; \
-	if ! $(MAKE) deployment-test DEPLOY_URL=http://127.0.0.1:18088 API_URL=http://127.0.0.1:18088 CRON_SECRET=test-cron-secret; then \
+	if ! $(MAKE) deployment-test DEPLOY_URL=http://127.0.0.1:18088 API_URL=http://127.0.0.1:18088 HEALTHCHECK_API_KEY=test-health-key CRON_SECRET=test-cron-secret; then \
 		echo "=== Server logs ==="; cat "$$tmpdir/server.log" || true; exit 1; \
 	fi
 
@@ -152,7 +153,7 @@ test-e2e-container: $(CLIENT_NODE_MODULES)
 		-e CRON_SECRET=test-cron-secret \
 		-e SESSION_JWT_SECRET=test-session-secret-0123456789abcdef \
 		kvittoburken:e2e-test); \
-	$(MAKE) deployment-test DEPLOY_URL=http://127.0.0.1:18089 API_URL=http://127.0.0.1:18089 CRON_SECRET=test-cron-secret
+	$(MAKE) deployment-test DEPLOY_URL=http://127.0.0.1:18089 API_URL=http://127.0.0.1:18089 HEALTHCHECK_API_KEY=test-health-key CRON_SECRET=test-cron-secret
 
 check: lint test test-e2e
 	@echo "✓ All lint and test checks passed."

@@ -1,6 +1,6 @@
 # Use host-architecture Node image and golang image so multi-arch builds run natively without QEMU
-FROM --platform=$BUILDPLATFORM node:24-bookworm AS node
-FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS build
+FROM --platform=$BUILDPLATFORM node:26-bookworm AS node
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS build
 ENV GOWORK=off
 
 # Install Node.js 24 from official image (host architecture)

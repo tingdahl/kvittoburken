@@ -24,6 +24,25 @@ if (typeof (Map.prototype as any).getOrInsert === 'undefined') {
         return defaultValue;
     };
 }
+if (typeof (WeakMap.prototype as any).getOrInsertComputed === 'undefined') {
+    (WeakMap.prototype as any).getOrInsertComputed = function (key: object, callbackFn: (key: object) => any) {
+        if (this.has(key)) {
+            return this.get(key);
+        }
+        const value = callbackFn(key);
+        this.set(key, value);
+        return value;
+    };
+}
+if (typeof (WeakMap.prototype as any).getOrInsert === 'undefined') {
+    (WeakMap.prototype as any).getOrInsert = function (key: object, defaultValue: any) {
+        if (this.has(key)) {
+            return this.get(key);
+        }
+        this.set(key, defaultValue);
+        return defaultValue;
+    };
+}
 if (typeof (Uint8Array.prototype as any).toHex === 'undefined') {
     (Uint8Array.prototype as any).toHex = function () {
         const u8 = this as unknown as Uint8Array;

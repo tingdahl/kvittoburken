@@ -53,8 +53,8 @@ github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec/go.mod h1:qqbHyh8v60DhA7CoWK5oRCqLrMHRGoxYCSS9EjAz6Eo=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/tingdahl/goutils v0.0.0-20261216142414-d884105e9730 h1:J/vDL2/f6JF5sCPRU8LPNnsWzT+jwujibXu1RSKt0bU=
-github.com/tingdahl/goutils v0.0.0-20261216142414-d884105e9730/go.mod h1:TDBrK1bZ73PaVjHYnLjBxoiOTkSxKUaXDfk2k8n0rUE=
+github.com/tingdahl/goutils v0.0.0-20261225111201-774fc6e61fe8 h1:ZWmR93SENfH6uzpK2ADKAWnBbV2QvT1V3ORiNBZT/aE=
+github.com/tingdahl/goutils v0.0.0-20261225111201-774fc6e61fe8/go.mod h1:TDBrK1bZ73PaVjHYnLjBxoiOTkSxKUaXDfk2k8n0rUE=
 go.opentelemetry.io/auto/sdk v1.2.2 h1:ErNn7NW2t1F9CFBLb9iyPMyLRbcEd07l5m/StCe9AEE=
 go.opentelemetry.io/auto/sdk v1.2.2/go.mod h1:Ca3X8ec6gdTYjAirla//dnp05ECtQPfN4Ut74OJLVsQ=
 go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0 h1:WE8m2HQ/GJ4YrD6Czhz2SD8mk+pw3MDW6auqxuWZKb0=

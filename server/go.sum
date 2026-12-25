@@ -95,8 +95,8 @@ github.com/spiffe/go-spiffe/v2 v2.10.0 h1:NtsyMvT62Gfw4ROT4hGQU8fnH4H7m8DA4MKzu6
 github.com/spiffe/go-spiffe/v2 v2.10.0/go.mod h1:I6aOFf4fUqV35U4zIpJxEqTcvbkeY/yjGP+l+tpmXbo=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/tingdahl/goutils v0.0.0-20261216142414-d884105e9730 h1:J/vDL2/f6JF5sCPRU8LPNnsWzT+jwujibXu1RSKt0bU=
-github.com/tingdahl/goutils v0.0.0-20261216142414-d884105e9730/go.mod h1:TDBrK1bZ73PaVjHYnLjBxoiOTkSxKUaXDfk2k8n0rUE=
+github.com/tingdahl/goutils v0.0.0-20261225111201-774fc6e61fe8 h1:ZWmR93SENfH6uzpK2ADKAWnBbV2QvT1V3ORiNBZT/aE=
+github.com/tingdahl/goutils v0.0.0-20261225111201-774fc6e61fe8/go.mod h1:TDBrK1bZ73PaVjHYnLjBxoiOTkSxKUaXDfk2k8n0rUE=
 go.opentelemetry.io/auto/sdk v1.2.2 h1:ErNn7NW2t1F9CFBLb9iyPMyLRbcEd07l5m/StCe9AEE=
 go.opentelemetry.io/auto/sdk v1.2.2/go.mod h1:Ca3X8ec6gdTYjAirla//dnp05ECtQPfN4Ut74OJLVsQ=
 go.opentelemetry.io/contrib/detectors/gcp v1.48.0 h1:qF3J9pOlfD5u4r6MRPhih7ib43/VzS5s3SHnkgVVBcA=

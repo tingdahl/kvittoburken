@@ -77,6 +77,25 @@ describe("utils - uploadToSignedUrl & fetchSignedUrlData with checksums", () => 
         expect(sentHeaders["x-amz-checksum-sha256"]).toBeDefined();
     });
 
+    it("omits x-amz-checksum-sha256 for AWS SigV4 presigned URLs that do not sign it", async () => {
+        let sentBody: unknown;
+        let sentHeaders: Record<string, string> = {};
+
+        global.fetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+            sentBody = init?.body;
+            sentHeaders = init?.headers as Record<string, string>;
+            return new Response(null, { status: 200, statusText: "OK" });
+        });
+
+        const url = "https://s3.nl-ams.scw.cloud/kvittoburken-test-appdata-nl-ams/companies/1/files/1?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=key%2F20261225%2Fnl-ams%2Fs3%2Faws4_request&X-Amz-Date=20261225T081806Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=deadbeef";
+        const pdfBlob = new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46])], { type: "application/pdf" });
+        await uploadToSignedUrl(url, pdfBlob, "application/pdf");
+
+        expect(sentBody instanceof ArrayBuffer).toBe(true);
+        expect(sentHeaders["Content-Type"]).toBe("application/pdf");
+        expect(sentHeaders["x-amz-checksum-sha256"]).toBeUndefined();
+    });
+
     it("validates SHA-256 checksum on fetchSignedUrlData if header is provided", async () => {
         const payload = new TextEncoder().encode("Secure receipt content");
         const hashBuffer = await crypto.subtle.digest("SHA-256", payload);

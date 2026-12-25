@@ -316,7 +316,14 @@ export class CompanyManager {
                     const blobData = rawFilesToUpload.get(key);
                     if (url && blobData) {
                         try {
-                            await uploadToSignedUrl(url, blobData);
+                            const lowerKey = key.toLowerCase();
+                            const contentType =
+                                lowerKey.endsWith('.pb.zst') || lowerKey.endsWith('.pb')
+                                    ? CONTENT_TYPE_PROTOBUF
+                                    : lowerKey.endsWith('.json')
+                                        ? 'application/json'
+                                        : 'application/octet-stream';
+                            await uploadToSignedUrl(url, blobData, contentType);
                         } catch (err) {
                             console.warn(`Failed to upload imported file ${key}:`, err);
                         }

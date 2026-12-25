@@ -197,7 +197,7 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rawObjectName := files.CompanyFileRawObjectName(compid, registered.FileId)
-	contentType := storage.ContentTypeFromKey(sanitizedName)
+	contentType := storage.ContentTypeFromKey(strings.ToLower(sanitizedName))
 
 	storageClient, err := createStorageClientHelper(w)
 	if err != nil {

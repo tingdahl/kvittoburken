@@ -5,7 +5,7 @@ go 1.26.1
 require (
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/mux v1.8.1
-	github.com/tingdahl/goutils v0.0.0-20261216142414-d884105e9730
+	github.com/tingdahl/goutils v0.0.0-20261225111201-774fc6e61fe8
 )
 
 require (

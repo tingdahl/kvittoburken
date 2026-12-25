@@ -2,37 +2,10 @@ export {
     escapeHtml,
 } from "@tingdahl/tsutils/html";
 
-import {
-    uploadToSignedUrl as baseUploadToSignedUrl,
-    type UploadToSignedUrlOptions,
-} from "@tingdahl/tsutils/net";
-
 export {
+    uploadToSignedUrl,
     fetchSignedUrlData,
 } from "@tingdahl/tsutils/net";
-
-/**
- * Materializes Blob/File and typed-array view bodies into a plain ArrayBuffer before PUTting,
- * avoiding a WebKitGTK 4.1 SIGSEGV in webkit_uri_scheme_request_get_http_body on custom URI schemes.
- */
-export async function uploadToSignedUrl(
-    uploadUrl: string,
-    data: Blob | ArrayBuffer | Uint8Array,
-    contentType?: string,
-    options?: UploadToSignedUrlOptions
-): Promise<Response> {
-    let payload: ArrayBuffer;
-    if (data instanceof ArrayBuffer) {
-        payload = data;
-    } else if (ArrayBuffer.isView(data)) {
-        const copy = new Uint8Array(data.byteLength);
-        copy.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
-        payload = copy.buffer;
-    } else {
-        payload = await data.arrayBuffer();
-    }
-    return baseUploadToSignedUrl(uploadUrl, payload, contentType, options);
-}
 
 export {
     dateStringFromDateNumber,

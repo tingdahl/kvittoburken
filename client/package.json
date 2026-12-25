@@ -32,7 +32,7 @@
     "vitest": "^4.1.12"
   },
   "dependencies": {
-    "@tingdahl/tsutils": "github:tingdahl/tsutils#2fd7ff9",
+    "@tingdahl/tsutils": "github:tingdahl/tsutils#2fab168",
     "oidc-client-ts": "^3.5.0",
     "pdfjs-dist": "^6.2.108",
     "protobufjs": "^8.8.0"

@@ -248,20 +248,25 @@ func TestFilesAPI_Validation(t *testing.T) {
 	HandleFilesRoutes(mux, func(next http.Handler) http.Handler { return next })
 
 	testCases := []struct {
-		name         string
-		fileName     string
-		sizeBytes    int64
-		expectedCode int
+		name           string
+		fileName       string
+		sizeBytes      int64
+		expectedCode   int
+		expectedErrKey string
 	}{
-		{"Invalid empty name", "", 1024, http.StatusUnprocessableEntity},
-		{"Path traversal relative name", "../../etc/passwd", 1024, http.StatusUnprocessableEntity},
-		{"Unsupported extension", "malware.exe", 1024, http.StatusUnprocessableEntity},
-		{"HTML attachment blocked", "xss.html", 1024, http.StatusUnprocessableEntity},
-		{"Zero size", "valid.pdf", 0, http.StatusUnprocessableEntity},
-		{"Negative size", "valid.pdf", -10, http.StatusUnprocessableEntity},
-		{"Oversized file (>50MB)", "valid.pdf", 51 << 20, http.StatusUnprocessableEntity},
-		{"Valid PDF", "invoice_2026.pdf", 2048, http.StatusOK},
-		{"Valid JPEG with path to be cleaned", "folder/subfolder/receipt.jpg", 4096, http.StatusOK},
+		{"Invalid empty name", "", 1024, http.StatusUnprocessableEntity, "ERROR_INVALID_FILE_NAME"},
+		{"Path traversal relative name", "../../etc/passwd", 1024, http.StatusUnprocessableEntity, "ERROR_INVALID_FILE_TYPE"},
+		{"Unsupported extension", "malware.exe", 1024, http.StatusUnprocessableEntity, "ERROR_INVALID_FILE_TYPE"},
+		{"HTML attachment blocked", "xss.html", 1024, http.StatusUnprocessableEntity, "ERROR_INVALID_FILE_TYPE"},
+		{"Zero size", "valid.pdf", 0, http.StatusUnprocessableEntity, "ERROR_INVALID_FILE_SIZE"},
+		{"Negative size", "valid.pdf", -10, http.StatusUnprocessableEntity, "ERROR_INVALID_FILE_SIZE"},
+		{"Image at exact 3MB limit", "receipt.jpg", files.MaxImageUploadSizeBytes, http.StatusOK, ""},
+		{"Image over 3MB limit", "receipt.jpg", files.MaxImageUploadSizeBytes + 1, http.StatusUnprocessableEntity, "ERROR_IMAGE_TOO_LARGE"},
+		{"PNG over 3MB limit", "scan.png", files.MaxImageUploadSizeBytes + 1, http.StatusUnprocessableEntity, "ERROR_IMAGE_TOO_LARGE"},
+		{"PDF at exact 15MB limit", "invoice.pdf", files.MaxPDFUploadSizeBytes, http.StatusOK, ""},
+		{"PDF over 15MB limit", "invoice.pdf", files.MaxPDFUploadSizeBytes + 1, http.StatusUnprocessableEntity, "ERROR_PDF_TOO_LARGE"},
+		{"Valid PDF", "invoice_2026.pdf", 2048, http.StatusOK, ""},
+		{"Valid JPEG with path to be cleaned", "folder/subfolder/receipt.jpg", 4096, http.StatusOK, ""},
 	}
 
 	for _, tc := range testCases {
@@ -281,7 +286,87 @@ func TestFilesAPI_Validation(t *testing.T) {
 			if w.Code != tc.expectedCode {
 				t.Fatalf("Case %q: expected status %d, got %d: %s", tc.name, tc.expectedCode, w.Code, w.Body.String())
 			}
+			if tc.expectedErrKey != "" {
+				var apiErr common.ApiError
+				if err := proto.Unmarshal(w.Body.Bytes(), &apiErr); err != nil {
+					t.Fatalf("Case %q: failed to decode ApiError: %v", tc.name, err)
+				}
+				if apiErr.ErrorKey != tc.expectedErrKey {
+					t.Fatalf("Case %q: ErrorKey = %q, want %q", tc.name, apiErr.ErrorKey, tc.expectedErrKey)
+				}
+			}
 		})
+	}
+}
+
+func TestFilesAPI_ConfirmRejectsOversizedUpload(t *testing.T) {
+	mockStore := newMockStorageClient()
+	setupAPIEnv(mockStore)
+
+	var compID int64 = 100011
+	compIDStr := fmt.Sprintf("%d", compID)
+	adminUser := &users.User{
+		ID: "test-admin",
+		CompanyRights: []users.CompanyRight{
+			{CompanyID: compID, Role: users.RoleAdmin},
+		},
+	}
+
+	mux := http.NewServeMux()
+	HandleFilesRoutes(mux, func(next http.Handler) http.Handler { return next })
+
+	// Request upload announcing 100 bytes
+	reqPayload := &files.RequestFileUploadRequestProto{
+		Name:      "receipt.jpg",
+		SizeBytes: 100,
+	}
+	body, _ := proto.Marshal(reqPayload)
+	req := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/files/request-upload", bytes.NewReader(body))
+	req.SetPathValue("compid", compIDStr)
+	req = req.WithContext(users.WithUser(context.Background(), adminUser))
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 on request-upload, got %d: %s", w.Code, w.Body.String())
+	}
+
+	var resp files.RequestFileUploadResponseProto
+	if err := proto.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal response failed: %v", err)
+	}
+	fileIdStr := fmt.Sprintf("%d", resp.FileId)
+	rawObj := files.CompanyFileRawObjectName(compIDStr, resp.FileId)
+
+	// Upload 200 bytes (larger than announced 100)
+	if _, err := mockStore.WriteRawObject(context.Background(), rawObj, make([]byte, 200)); err != nil {
+		t.Fatalf("WriteRawObject failed: %v", err)
+	}
+
+	reqConfirm := httptest.NewRequest("POST", "/api/v1/companies/"+compIDStr+"/files/"+fileIdStr+"/confirm", nil)
+	reqConfirm.SetPathValue("compid", compIDStr)
+	reqConfirm.SetPathValue("fileid", fileIdStr)
+	reqConfirm = reqConfirm.WithContext(users.WithUser(context.Background(), adminUser))
+	wConfirm := httptest.NewRecorder()
+	mux.ServeHTTP(wConfirm, reqConfirm)
+
+	if wConfirm.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413 Request Entity Too Large, got %d: %s", wConfirm.Code, wConfirm.Body.String())
+	}
+	var apiErr common.ApiError
+	if err := proto.Unmarshal(wConfirm.Body.Bytes(), &apiErr); err != nil {
+		t.Fatalf("failed to unmarshal confirm ApiError: %v", err)
+	}
+	if apiErr.ErrorKey != "ERROR_UPLOAD_SIZE_EXCEEDED" {
+		t.Fatalf("ErrorKey = %q, want ERROR_UPLOAD_SIZE_EXCEEDED", apiErr.ErrorKey)
+	}
+
+	// Verify raw object and pending catalog entry were removed
+	if _, _, err := mockStore.ReadRawObject(context.Background(), rawObj); err == nil {
+		t.Fatalf("expected oversized raw object deleted")
+	}
+	fc, _ := files.CreateFilesClient(context.Background(), compIDStr)
+	if fc.GetFile(resp.FileId) != nil {
+		t.Fatalf("expected pending catalog entry removed")
 	}
 }
 

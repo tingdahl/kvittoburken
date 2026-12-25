@@ -22,9 +22,10 @@ import (
 )
 
 var (
-	ErrFileNotFound     = errors.New("file not found")
-	ErrFileDataMissing  = errors.New("file data missing in storage")
-	ErrInvalidThumbnail = errors.New("invalid thumbnail image")
+	ErrFileNotFound       = errors.New("file not found")
+	ErrFileDataMissing    = errors.New("file data missing in storage")
+	ErrInvalidThumbnail   = errors.New("invalid thumbnail image")
+	ErrUploadSizeExceeded = errors.New("uploaded file exceeds announced or maximum allowed size")
 )
 
 var initOnce sync.Once
@@ -54,9 +55,65 @@ const (
 	SchemaMinor                        int32 = 1
 	DefaultPendingUploadMinAge               = 15 * time.Minute
 	MaxIncomingAttachmentSizeBytes     int64 = 15 << 20
+	MaxImageUploadSizeBytes            int64 = 3 << 20
+	MaxPDFUploadSizeBytes              int64 = 15 << 20
+	MaxOtherUploadSizeBytes            int64 = 3 << 20
 	MaxThumbnailSizeBytes              int   = 256 << 10
 	DefaultIncomingAttachmentRetention       = 90 * 24 * time.Hour
 )
+
+var (
+	allowedImageExtensions = []string{".png", ".jpg", ".jpeg", ".webp", ".heic"}
+	allowedOtherExtensions = []string{".txt", ".csv", ".json"}
+)
+
+// IsImageExtension returns true if the filename has an allowed image extension.
+func IsImageExtension(name string) bool {
+	lower := strings.ToLower(name)
+	for _, ext := range allowedImageExtensions {
+		if strings.HasSuffix(lower, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsPDFExtension returns true if the filename has a .pdf extension.
+func IsPDFExtension(name string) bool {
+	return strings.HasSuffix(strings.ToLower(name), ".pdf")
+}
+
+// IsAllowedFileUploadExtension returns true if the filename has an approved upload extension.
+func IsAllowedFileUploadExtension(name string) bool {
+	if IsPDFExtension(name) || IsImageExtension(name) {
+		return true
+	}
+	lower := strings.ToLower(name)
+	for _, ext := range allowedOtherExtensions {
+		if strings.HasSuffix(lower, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+// MaxUploadSizeForFileName returns the maximum permitted upload size in bytes for the filename,
+// or 0 if the extension is not allowed.
+func MaxUploadSizeForFileName(name string) int64 {
+	if IsPDFExtension(name) {
+		return MaxPDFUploadSizeBytes
+	}
+	if IsImageExtension(name) {
+		return MaxImageUploadSizeBytes
+	}
+	lower := strings.ToLower(name)
+	for _, ext := range allowedOtherExtensions {
+		if strings.HasSuffix(lower, ext) {
+			return MaxOtherUploadSizeBytes
+		}
+	}
+	return 0
+}
 
 func FilesCatalogObjectName(prefix string) string {
 	cleanPrefix := strings.Trim(prefix, "/")
@@ -267,14 +324,83 @@ func (f *FilesClient) AddFile(ctx context.Context, file *FileMetadataProto, user
 	return createdFile, nil
 }
 
-// ConfirmFileUpload verifies the uploaded object exists in storage and transitions a PENDING file to READY.
+type objectSizer interface {
+	GetObjectSize(ctx context.Context, object string) (int64, error)
+}
+
+func isObjectTooLargeErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "exceeds maximum permitted read size") || strings.Contains(msg, "too large")
+}
+
+// ConfirmFileUpload verifies the uploaded object exists in storage, does not exceed its announced
+// or per-type maximum size, and transitions a PENDING file to READY.
 func (f *FilesClient) ConfirmFileUpload(ctx context.Context, fileId int32, userId []byte) (*FileMetadataProto, error) {
-	rev, err := f.Storage.GetCurrentRevision(ctx, f.RawObjectName(fileId))
+	meta := f.GetFile(fileId)
+	if meta == nil {
+		_ = f.UpdateFromStorage()
+		meta = f.GetFile(fileId)
+		if meta == nil {
+			return nil, ErrFileNotFound
+		}
+	}
+	if meta.Status == FileStatus_FILE_STATUS_READY {
+		return meta, nil
+	}
+
+	rawObj := f.RawObjectName(fileId)
+	rev, err := f.Storage.GetCurrentRevision(ctx, rawObj)
 	if err != nil {
 		return nil, err
 	}
 	if rev == "" {
 		return nil, ErrFileDataMissing
+	}
+
+	var actualSize int64
+	if sizer, ok := f.Storage.(objectSizer); ok {
+		size, sizeErr := sizer.GetObjectSize(ctx, rawObj)
+		if sizeErr != nil {
+			if isObjectTooLargeErr(sizeErr) {
+				_ = f.Storage.DeleteObject(ctx, rawObj)
+				_, _ = f.RemoveFile(ctx, fileId)
+				return nil, ErrUploadSizeExceeded
+			}
+			if isStorageNotFoundErr(sizeErr) {
+				return nil, ErrFileDataMissing
+			}
+			return nil, sizeErr
+		}
+		actualSize = size
+	} else {
+		data, _, readErr := f.Storage.ReadRawObject(ctx, rawObj)
+		if readErr != nil {
+			if isObjectTooLargeErr(readErr) {
+				_ = f.Storage.DeleteObject(ctx, rawObj)
+				_, _ = f.RemoveFile(ctx, fileId)
+				return nil, ErrUploadSizeExceeded
+			}
+			if isStorageNotFoundErr(readErr) {
+				return nil, ErrFileDataMissing
+			}
+			return nil, readErr
+		}
+		actualSize = int64(len(data))
+	}
+
+	if actualSize == 0 {
+		_ = f.Storage.DeleteObject(ctx, rawObj)
+		return nil, ErrFileDataMissing
+	}
+
+	maxAllowed := MaxUploadSizeForFileName(meta.Name)
+	if (meta.SizeBytes > 0 && actualSize > meta.SizeBytes) || (maxAllowed > 0 && actualSize > maxAllowed) {
+		_ = f.Storage.DeleteObject(ctx, rawObj)
+		_, _ = f.RemoveFile(ctx, fileId)
+		return nil, ErrUploadSizeExceeded
 	}
 
 	var (
@@ -289,6 +415,7 @@ func (f *FilesClient) ConfirmFileUpload(ctx context.Context, fileId int32, userI
 			if file.FileId == fileId {
 				if file.Status == FileStatus_FILE_STATUS_PENDING {
 					file.Status = FileStatus_FILE_STATUS_READY
+					file.SizeBytes = actualSize
 					file.UpdatedAtUnixMs = now
 					file.ModifiedBy = userId
 					transitioned = true

@@ -22,6 +22,7 @@ export const HTTP_STATUS_BAD_REQUEST = 400 as const;
 export const HTTP_STATUS_UNAUTHORIZED = 401 as const;
 export const HTTP_STATUS_FORBIDDEN = 403 as const;
 export const HTTP_STATUS_NOT_FOUND = 404 as const;
+export const HTTP_STATUS_PAYLOAD_TOO_LARGE = 413 as const;
 export const HTTP_STATUS_UNPROCESSABLE_ENTITY = 422 as const;
 export const HTTP_STATUS_INTERNAL_SERVER_ERROR = 500 as const;
 

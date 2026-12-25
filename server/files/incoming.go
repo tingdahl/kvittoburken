@@ -297,6 +297,13 @@ func (f *FilesClient) IngestIncomingAttachments(ctx context.Context, companyId s
 			continue
 		}
 
+		name, data, err = OptimizeIncomingImage(name, data)
+		if err != nil {
+			slog.WarnContext(ctx, "Deleting invalid or oversized incoming image", "key", obj.Key, "companyId", companyId, "name", name, "error", err)
+			_ = f.Storage.DeleteObject(ctx, obj.Key)
+			continue
+		}
+
 		claimed, status, err := f.ClaimIncomingFile(ctx, name, int64(len(data)), createdAtUnixMs, userId)
 		if err != nil {
 			slog.WarnContext(ctx, "Failed to claim incoming attachment", "key", obj.Key, "companyId", companyId, "name", name, "error", err)

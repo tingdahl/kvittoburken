@@ -318,6 +318,160 @@ func TestFilesPendingAndConfirmFlow(t *testing.T) {
 	}
 }
 
+type tooLargeReadStorage struct {
+	*storage.MockStorageClient
+	failKey string
+}
+
+func (s *tooLargeReadStorage) ReadRawObject(ctx context.Context, object string) ([]byte, string, error) {
+	if object == s.failKey {
+		return nil, "", errors.New("storage: object exceeds maximum permitted read size (100 MB)")
+	}
+	return s.MockStorageClient.ReadRawObject(ctx, object)
+}
+
+func TestFilesConfirmUpload_SizeEnforcement(t *testing.T) {
+	baseStore := newMockFilesStorage()
+	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
+		return baseStore, nil
+	})
+
+	ctx := context.Background()
+	companyId := "comp-size-test"
+	client, err := CreateFilesClient(ctx, companyId)
+	if err != nil {
+		t.Fatalf("CreateFilesClient failed: %v", err)
+	}
+	userId := []byte("user-1")
+
+	t.Run("rejects upload larger than announced size and cleans up", func(t *testing.T) {
+		added, err := client.AddFile(ctx, &FileMetadataProto{
+			Name:      "receipt.jpg",
+			SizeBytes: 100,
+			Status:    FileStatus_FILE_STATUS_PENDING,
+		}, userId)
+		if err != nil {
+			t.Fatalf("AddFile failed: %v", err)
+		}
+		if err := client.WriteFileContent(ctx, added.FileId, make([]byte, 150)); err != nil {
+			t.Fatalf("WriteFileContent failed: %v", err)
+		}
+
+		if _, err := client.ConfirmFileUpload(ctx, added.FileId, userId); !errors.Is(err, ErrUploadSizeExceeded) {
+			t.Fatalf("expected ErrUploadSizeExceeded, got %v", err)
+		}
+		if client.GetFile(added.FileId) != nil {
+			t.Fatalf("expected pending catalog entry removed")
+		}
+		if _, _, err := baseStore.ReadRawObject(ctx, client.RawObjectName(added.FileId)); err == nil {
+			t.Fatalf("expected oversized raw object deleted")
+		}
+	})
+
+	t.Run("rejects upload exceeding per-type maximum even if announced higher", func(t *testing.T) {
+		added, err := client.AddFile(ctx, &FileMetadataProto{
+			Name:      "photo.png",
+			SizeBytes: MaxImageUploadSizeBytes + 100,
+			Status:    FileStatus_FILE_STATUS_PENDING,
+		}, userId)
+		if err != nil {
+			t.Fatalf("AddFile failed: %v", err)
+		}
+		if err := client.WriteFileContent(ctx, added.FileId, make([]byte, MaxImageUploadSizeBytes+10)); err != nil {
+			t.Fatalf("WriteFileContent failed: %v", err)
+		}
+
+		if _, err := client.ConfirmFileUpload(ctx, added.FileId, userId); !errors.Is(err, ErrUploadSizeExceeded) {
+			t.Fatalf("expected ErrUploadSizeExceeded, got %v", err)
+		}
+		if client.GetFile(added.FileId) != nil {
+			t.Fatalf("expected pending catalog entry removed")
+		}
+		if _, _, err := baseStore.ReadRawObject(ctx, client.RawObjectName(added.FileId)); err == nil {
+			t.Fatalf("expected raw object deleted")
+		}
+	})
+
+	t.Run("rejects empty zero-byte upload and deletes raw object", func(t *testing.T) {
+		added, err := client.AddFile(ctx, &FileMetadataProto{
+			Name:      "empty.pdf",
+			SizeBytes: 50,
+			Status:    FileStatus_FILE_STATUS_PENDING,
+		}, userId)
+		if err != nil {
+			t.Fatalf("AddFile failed: %v", err)
+		}
+		if err := client.WriteFileContent(ctx, added.FileId, []byte{}); err != nil {
+			t.Fatalf("WriteFileContent failed: %v", err)
+		}
+
+		if _, err := client.ConfirmFileUpload(ctx, added.FileId, userId); !errors.Is(err, ErrFileDataMissing) {
+			t.Fatalf("expected ErrFileDataMissing, got %v", err)
+		}
+		if _, _, err := baseStore.ReadRawObject(ctx, client.RawObjectName(added.FileId)); err == nil {
+			t.Fatalf("expected empty raw object deleted")
+		}
+	})
+
+	t.Run("rejects when storage reports object too large on read", func(t *testing.T) {
+		customStore := &tooLargeReadStorage{MockStorageClient: storage.NewMockStorageClient()}
+		storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
+			return customStore, nil
+		})
+		fc, err := CreateFilesClient(ctx, "comp-toolarge-test")
+		if err != nil {
+			t.Fatalf("CreateFilesClient failed: %v", err)
+		}
+		added, err := fc.AddFile(ctx, &FileMetadataProto{
+			Name:      "huge.pdf",
+			SizeBytes: 1024,
+			Status:    FileStatus_FILE_STATUS_PENDING,
+		}, userId)
+		if err != nil {
+			t.Fatalf("AddFile failed: %v", err)
+		}
+		rawObj := fc.RawObjectName(added.FileId)
+		customStore.failKey = rawObj
+		_, _ = customStore.WriteRawObject(ctx, rawObj, []byte("%PDF-1.4"))
+
+		if _, err := fc.ConfirmFileUpload(ctx, added.FileId, userId); !errors.Is(err, ErrUploadSizeExceeded) {
+			t.Fatalf("expected ErrUploadSizeExceeded, got %v", err)
+		}
+		if fc.GetFile(added.FileId) != nil {
+			t.Fatalf("expected pending catalog entry removed")
+		}
+		if rev, _ := customStore.GetCurrentRevision(ctx, rawObj); rev != "" {
+			t.Fatalf("expected raw object deleted")
+		}
+	})
+
+	t.Run("accepts upload smaller than announced and records actual size", func(t *testing.T) {
+		storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {
+			return baseStore, nil
+		})
+		added, err := client.AddFile(ctx, &FileMetadataProto{
+			Name:      "smaller.pdf",
+			SizeBytes: 1000,
+			Status:    FileStatus_FILE_STATUS_PENDING,
+		}, userId)
+		if err != nil {
+			t.Fatalf("AddFile failed: %v", err)
+		}
+		payload := []byte("%PDF-1.4\nactual content")
+		if err := client.WriteFileContent(ctx, added.FileId, payload); err != nil {
+			t.Fatalf("WriteFileContent failed: %v", err)
+		}
+
+		confirmed, err := client.ConfirmFileUpload(ctx, added.FileId, userId)
+		if err != nil {
+			t.Fatalf("ConfirmFileUpload failed: %v", err)
+		}
+		if confirmed.SizeBytes != int64(len(payload)) {
+			t.Fatalf("SizeBytes = %d, want actual size %d", confirmed.SizeBytes, len(payload))
+		}
+	})
+}
+
 func TestFilesClient_OnAccountingTransactionHooks(t *testing.T) {
 	mockStore := newMockFilesStorage()
 	storage.SetStorageConstructor(func(opts map[string]string) (storage.StorageClient, error) {

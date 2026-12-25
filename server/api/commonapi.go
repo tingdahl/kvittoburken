@@ -22,20 +22,25 @@ const (
 	receiptIdRouteParam     = "receiptid"
 )
 
-// WriteValidationError writes a protobuf-encoded ApiError response with HTTP 422.
-func WriteValidationError(w http.ResponseWriter, errorKey, fallbackMessage string) {
+// WriteApiError writes a protobuf-encoded ApiError response with the given HTTP status code.
+func WriteApiError(w http.ResponseWriter, statusCode int, errorKey, fallbackMessage string) {
 	apiErr := &common.ApiError{
 		ErrorKey: errorKey,
 		Error:    fallbackMessage,
 	}
 	data, err := proto.Marshal(apiErr)
 	if err != nil {
-		http.Error(w, fallbackMessage, http.StatusUnprocessableEntity)
+		http.Error(w, fallbackMessage, statusCode)
 		return
 	}
 	w.Header().Set(common.ContentTypeString, common.ContentTypeApplicationProtobuf)
-	w.WriteHeader(http.StatusUnprocessableEntity)
+	w.WriteHeader(statusCode)
 	w.Write(data)
+}
+
+// WriteValidationError writes a protobuf-encoded ApiError response with HTTP 422.
+func WriteValidationError(w http.ResponseWriter, errorKey, fallbackMessage string) {
+	WriteApiError(w, http.StatusUnprocessableEntity, errorKey, fallbackMessage)
 }
 
 // WriteDomainValidationError writes an HTTP 422 validation error if err is a *accounting.ValidationError.

@@ -1,8 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { FilesManager } from "./files_manager.js";
-import { files } from "../../proto/compiled_proto.js";
+import { common, files } from "../../proto/compiled_proto.js";
 import * as utils from "../../core/utils.js";
 import * as thumbUtils from "./thumbnail_utils.js";
+import * as fileOptimizer from "./file_optimizer.js";
+import { I18n } from "../../core/i18n.js";
+
+function encodeApiError(errorKey: string, error: string): ArrayBuffer {
+    const encoded = common.ApiError.encode(common.ApiError.create({ errorKey, error })).finish();
+    const copy = new Uint8Array(encoded.byteLength);
+    copy.set(encoded);
+    return copy.buffer;
+}
 
 function encodeRequestUploadResponse(fileId: number, uploadUrl: string): ArrayBuffer {
     const encoded = files.RequestFileUploadResponseProto.encode(
@@ -205,5 +214,88 @@ describe("FilesManager", () => {
         // Cache is updated in-place without triggering a catalog re-fetch/invalidation thrash
         const refreshed = await manager.getFiles(false);
         expect(Array.from(refreshed[0].thumbnail || [])).toEqual(Array.from(thumb));
+    });
+
+    it("uses optimized file name, size, and type for upload and returned metadata", async () => {
+        const originalFile = new File([new Uint8Array(4 * 1024 * 1024)], "scan.png", { type: "image/png" });
+        const optimizedFile = new File([new Uint8Array(250_000)], "scan.jpg", { type: "image/jpeg" });
+
+        vi.spyOn(fileOptimizer, "optimizeReceiptFileForUpload").mockResolvedValue(optimizedFile);
+        vi.spyOn(thumbUtils, "generateMicroThumbnail").mockResolvedValue(null);
+        const uploadSpy = vi.spyOn(utils, "uploadToSignedUrl").mockResolvedValue({ ok: true } as Response);
+
+        const fetchMock = vi.fn()
+            .mockResolvedValueOnce({
+                ok: true,
+                arrayBuffer: async () => encodeRequestUploadResponse(12, `/_storage/companies/${companyId}/files/12`),
+            })
+            .mockResolvedValueOnce({ ok: true });
+        vi.stubGlobal("fetch", fetchMock);
+
+        const meta = await manager.uploadFile(originalFile);
+
+        const reqBody = fetchMock.mock.calls[0][1].body as ArrayBuffer;
+        const decodedReq = files.RequestFileUploadRequestProto.decode(new Uint8Array(reqBody));
+        expect(decodedReq.name).toBe("scan.jpg");
+        expect(Number(decodedReq.sizeBytes)).toBe(250_000);
+
+        expect(uploadSpy).toHaveBeenCalledWith(
+            `/_storage/companies/${companyId}/files/12`,
+            optimizedFile,
+            "image/jpeg"
+        );
+        expect(meta.name).toBe("scan.jpg");
+        expect(Number(meta.sizeBytes)).toBe(250_000);
+    });
+
+    it("fails fast without network calls when image or PDF exceeds size limits after optimization", async () => {
+        vi.spyOn(I18n, "t").mockImplementation((key: string) => `translated:${key}`);
+        const fetchMock = vi.fn();
+        vi.stubGlobal("fetch", fetchMock);
+
+        const bigImg = new File([new Uint8Array(fileOptimizer.MAX_IMAGE_UPLOAD_BYTES + 1)], "huge.jpg", { type: "image/jpeg" });
+        vi.spyOn(fileOptimizer, "optimizeReceiptFileForUpload").mockResolvedValueOnce(bigImg);
+        await expect(manager.uploadFile(bigImg)).rejects.toThrow("translated:ERROR_IMAGE_TOO_LARGE");
+
+        const bigPdf = new File([new Uint8Array(fileOptimizer.MAX_PDF_UPLOAD_BYTES + 1)], "huge.pdf", { type: "application/pdf" });
+        vi.spyOn(fileOptimizer, "optimizeReceiptFileForUpload").mockResolvedValueOnce(bigPdf);
+        await expect(manager.uploadFile(bigPdf)).rejects.toThrow("translated:ERROR_PDF_TOO_LARGE");
+
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("decodes protobuf ApiError on 422 request-upload and 413 confirm responses", async () => {
+        vi.spyOn(I18n, "t").mockImplementation((key: string) => `translated:${key}`);
+        vi.spyOn(thumbUtils, "generateMicroThumbnail").mockResolvedValue(null);
+        vi.spyOn(utils, "uploadToSignedUrl").mockResolvedValue({ ok: true } as Response);
+
+        const file = new File(["%PDF-1.4"], "kvitto.pdf", { type: "application/pdf" });
+        vi.spyOn(fileOptimizer, "optimizeReceiptFileForUpload").mockResolvedValue(file);
+
+        // 422 on request-upload
+        const fetchMock422 = vi.fn().mockResolvedValueOnce({
+            ok: false,
+            status: 422,
+            headers: new Headers({ "Content-Type": "application/x-protobuf" }),
+            arrayBuffer: async () => encodeApiError("ERROR_PDF_TOO_LARGE", "PDF too large"),
+        });
+        vi.stubGlobal("fetch", fetchMock422);
+        await expect(manager.uploadFile(file)).rejects.toThrow("translated:ERROR_PDF_TOO_LARGE");
+
+        // 413 on confirm
+        const fetchMock413 = vi.fn()
+            .mockResolvedValueOnce({
+                ok: true,
+                arrayBuffer: async () => encodeRequestUploadResponse(15, `/_storage/companies/${companyId}/files/15`),
+            })
+            .mockResolvedValueOnce({
+                ok: false,
+                status: 413,
+                headers: new Headers({ "Content-Type": "application/x-protobuf" }),
+                arrayBuffer: async () => encodeApiError("ERROR_UPLOAD_SIZE_EXCEEDED", "Too large"),
+            })
+            .mockResolvedValueOnce({ ok: true });
+        vi.stubGlobal("fetch", fetchMock413);
+        await expect(manager.uploadFile(file)).rejects.toThrow("translated:ERROR_UPLOAD_SIZE_EXCEEDED");
     });
 });

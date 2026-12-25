@@ -122,20 +122,14 @@ func handleGetFilesCatalog(w http.ResponseWriter, r *http.Request) {
 	_ = httputil.ServeSignedURL(w, r, nil, objectName, httputil.DefaultSignedURLValiditySeconds)
 }
 
-// MaxFileUploadSizeBytes is the maximum permitted file upload size (50 MB).
-const MaxFileUploadSizeBytes int64 = 50 << 20
-
-// isAllowedFileUploadExtension checks whether a file upload has an approved receipt/document extension.
-func isAllowedFileUploadExtension(name string) bool {
-	lower := strings.ToLower(name)
-	allowedExts := []string{".pdf", ".png", ".jpg", ".jpeg", ".webp", ".txt", ".csv", ".json", ".heic"}
-	for _, ext := range allowedExts {
-		if strings.HasSuffix(lower, ext) {
-			return true
-		}
-	}
-	return false
-}
+const (
+	errKeyInvalidFileName    = "ERROR_INVALID_FILE_NAME"
+	errKeyInvalidFileType    = "ERROR_INVALID_FILE_TYPE"
+	errKeyInvalidFileSize    = "ERROR_INVALID_FILE_SIZE"
+	errKeyImageTooLarge      = "ERROR_IMAGE_TOO_LARGE"
+	errKeyPDFTooLarge        = "ERROR_PDF_TOO_LARGE"
+	errKeyUploadSizeExceeded = "ERROR_UPLOAD_SIZE_EXCEEDED"
+)
 
 // sanitizeFileName cleans and validates user-submitted file names to prevent path traversal and control character exploits.
 func sanitizeFileName(name string) (string, bool) {
@@ -162,17 +156,29 @@ func handleRequestFileUpload(w http.ResponseWriter, r *http.Request) {
 
 	sanitizedName, ok := sanitizeFileName(req.Name)
 	if !ok {
-		WriteValidationError(w, "ERROR_INVALID_FILE_NAME", "Invalid file name")
+		WriteValidationError(w, errKeyInvalidFileName, "Invalid file name")
 		return
 	}
 
-	if !isAllowedFileUploadExtension(sanitizedName) {
-		WriteValidationError(w, "ERROR_INVALID_FILE_TYPE", "Unsupported file type. Allowed: PDF, PNG, JPG, JPEG, WEBP, TXT, CSV, JSON, HEIC")
+	if !files.IsAllowedFileUploadExtension(sanitizedName) {
+		WriteValidationError(w, errKeyInvalidFileType, "Unsupported file type. Allowed: PDF, PNG, JPG, JPEG, WEBP, TXT, CSV, JSON, HEIC")
 		return
 	}
 
-	if req.SizeBytes <= 0 || req.SizeBytes > MaxFileUploadSizeBytes {
-		WriteValidationError(w, "ERROR_INVALID_FILE_SIZE", "File size must be greater than 0 and under 50 MB")
+	maxAllowed := files.MaxUploadSizeForFileName(sanitizedName)
+	if req.SizeBytes <= 0 {
+		WriteValidationError(w, errKeyInvalidFileSize, "File size must be greater than 0")
+		return
+	}
+	if req.SizeBytes > maxAllowed {
+		switch {
+		case files.IsImageExtension(sanitizedName):
+			WriteValidationError(w, errKeyImageTooLarge, "Image file size must be 3 MB or less")
+		case files.IsPDFExtension(sanitizedName):
+			WriteValidationError(w, errKeyPDFTooLarge, "PDF file size must be 15 MB or less")
+		default:
+			WriteValidationError(w, errKeyInvalidFileSize, "File size must be 3 MB or less")
+		}
 		return
 	}
 
@@ -254,6 +260,10 @@ func handleConfirmFileUpload(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, files.ErrFileDataMissing) {
 			http.Error(w, "Uploaded file data not found in storage", http.StatusConflict)
+			return
+		}
+		if errors.Is(err, files.ErrUploadSizeExceeded) {
+			WriteApiError(w, http.StatusRequestEntityTooLarge, errKeyUploadSizeExceeded, "Uploaded file exceeds announced or maximum allowed size")
 			return
 		}
 		slog.Error("Failed to confirm file upload", "error", err, "fileId", fileId)

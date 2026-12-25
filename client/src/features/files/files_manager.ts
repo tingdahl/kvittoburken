@@ -1,4 +1,4 @@
-import { files } from "../../proto/compiled_proto.js";
+import { common, files } from "../../proto/compiled_proto.js";
 import { fetchSignedUrlData, uploadToSignedUrl } from "../../core/utils.js";
 import { I18n } from "../../core/i18n.js";
 import { CacheSync, CACHE_DOMAIN_FILES, CACHE_DOMAIN_ACCOUNTING, CACHE_DOMAIN_ALL, CACHE_ENTITY_TRANSACTION } from "../../core/cache_sync.js";
@@ -9,11 +9,52 @@ import {
     HTTP_METHOD_POST,
     HTTP_METHOD_PUT,
     HTTP_METHOD_DELETE,
+    HTTP_STATUS_PAYLOAD_TOO_LARGE,
+    HTTP_STATUS_UNPROCESSABLE_ENTITY,
     ERROR_NO_COMPANY_SELECTED,
     getCompanyApiPath,
 } from "../../core/common.js";
 import type { CompanyManager } from "../company/company_manager.js";
 import { generateMicroThumbnail } from "./thumbnail_utils.js";
+import { optimizeReceiptFileForUpload, validateFileSizeForUpload } from "./file_optimizer.js";
+
+async function parseFileApiError(response: Response): Promise<string> {
+    const contentType = (response.headers?.get?.(HEADER_CONTENT_TYPE) || '').toLowerCase();
+    const isProtobufError =
+        contentType.includes(CONTENT_TYPE_PROTOBUF) ||
+        response.status === HTTP_STATUS_UNPROCESSABLE_ENTITY ||
+        response.status === HTTP_STATUS_PAYLOAD_TOO_LARGE;
+
+    if (isProtobufError && typeof response.arrayBuffer === 'function') {
+        try {
+            const buffer = await response.arrayBuffer();
+            if (buffer.byteLength > 0) {
+                const apiError = common.ApiError.decode(new Uint8Array(buffer));
+                if (apiError.errorKey) {
+                    return I18n.t(apiError.errorKey);
+                }
+                if (apiError.error) {
+                    return apiError.error;
+                }
+            }
+        } catch {
+            // Fall through to plain text handling
+        }
+    }
+
+    if (typeof response.text === 'function') {
+        try {
+            const errText = await response.text();
+            if (errText) {
+                return errText;
+            }
+        } catch {
+            // Fall through to default error message
+        }
+    }
+
+    return I18n.t('ERROR_UPLOAD_FAILED');
+}
 
 export class FilesManager {
     private cache: files.IFilesCatalogProto | null = null;
@@ -107,9 +148,15 @@ export class FilesManager {
             throw new Error(ERROR_NO_COMPANY_SELECTED);
         }
 
+        // 0. Optimize oversized receipt images and scanned PDFs client-side before validating limits
+        const preparedFile = await optimizeReceiptFileForUpload(file);
+        const sizeCheck = validateFileSizeForUpload(preparedFile);
+        if (!sizeCheck.valid) {
+            throw new Error(I18n.t(sizeCheck.errorKey || 'ERROR_INVALID_FILE_SIZE'));
+        }
+
         // 1. Generate client-side micro-thumbnail
-        const thumbnailBytes = await generateMicroThumbnail(file);
-        const thumbnailArray = thumbnailBytes ? Array.from(thumbnailBytes) : undefined;
+        const thumbnailBytes = await generateMicroThumbnail(preparedFile);
 
         // 2. Request pre-signed upload URL from backend
         const headers = await this.companyManager.setAuthorizationHeaders({
@@ -117,8 +164,8 @@ export class FilesManager {
         });
 
         const reqMsg = files.RequestFileUploadRequestProto.create({
-            name: file.name,
-            sizeBytes: file.size,
+            name: preparedFile.name,
+            sizeBytes: preparedFile.size,
             thumbnail: thumbnailBytes || undefined,
             reference: reference || {
                 type: files.ReferenceType.UNASSIGNED,
@@ -126,17 +173,18 @@ export class FilesManager {
             }
         });
         const reqBody = files.RequestFileUploadRequestProto.encode(reqMsg).finish();
+        const reqBodyCopy = new ArrayBuffer(reqBody.byteLength);
+        new Uint8Array(reqBodyCopy).set(reqBody);
 
         const reqUrl = getCompanyApiPath(companyId, 'files/request-upload');
         const response = await fetch(reqUrl, {
             method: HTTP_METHOD_POST,
             headers,
-            body: reqBody.slice().buffer as ArrayBuffer
+            body: reqBodyCopy
         });
 
         if (!response.ok) {
-            const errText = await response.text();
-            throw new Error(errText || I18n.t('ERROR_UPLOAD_FAILED'));
+            throw new Error(await parseFileApiError(response));
         }
 
         const respBuffer = await response.arrayBuffer();
@@ -150,15 +198,14 @@ export class FilesManager {
         // 3. Direct upload binary to S3/GCS/local storage and confirm completion;
         //    clean up the allocated catalog entry if uploading or confirming fails.
         try {
-            await uploadToSignedUrl(uploadUrl, file, file.type || CONTENT_TYPE_OCTET_STREAM);
+            await uploadToSignedUrl(uploadUrl, preparedFile, preparedFile.type || CONTENT_TYPE_OCTET_STREAM);
             const confirmHeaders = await this.companyManager.setAuthorizationHeaders({});
             const confirmResp = await fetch(getCompanyApiPath(companyId, `files/${fileId}/confirm`), {
                 method: HTTP_METHOD_POST,
                 headers: confirmHeaders
             });
             if (!confirmResp.ok) {
-                const errText = await confirmResp.text();
-                throw new Error(errText || I18n.t('ERROR_UPLOAD_FAILED'));
+                throw new Error(await parseFileApiError(confirmResp));
             }
         } catch (uploadErr) {
             try {
@@ -176,8 +223,8 @@ export class FilesManager {
         // 4. Update local cache
         const newMeta: files.IFileMetadataProto = {
             fileId: fileId,
-            name: file.name,
-            sizeBytes: file.size,
+            name: preparedFile.name,
+            sizeBytes: preparedFile.size,
             thumbnail: thumbnailBytes || undefined,
             reference: reference || {
                 type: files.ReferenceType.UNASSIGNED,

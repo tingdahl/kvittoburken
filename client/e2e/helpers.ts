@@ -1,7 +1,11 @@
 import { test as base, expect, type Page, type TestInfo } from '@playwright/test';
+import { exec } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const execAsync = promisify(exec);
 import {
     attachTraceLogging,
     getApiUrl,
@@ -300,4 +304,54 @@ export function makeMinimalPdfBuffer(label: string = 'Kvittoburken E2E Receipt')
     }
     pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
     return Buffer.from(pdf, 'utf8');
+}
+
+export interface WaitForServerLogLineOptions {
+    timeoutMs?: number;
+    pollIntervalMs?: number;
+}
+
+/**
+ * Polls the generic E2E_SERVER_LOG_CMD hook until the server log output contains expectedSubstring.
+ */
+export async function waitForServerLogLine(
+    expectedSubstring: string,
+    options: WaitForServerLogLineOptions = {}
+): Promise<string> {
+    const logCmd = process.env.E2E_SERVER_LOG_CMD?.trim();
+    if (!logCmd) {
+        throw new Error(`E2E_SERVER_LOG_CMD is not set; cannot verify server log line: "${expectedSubstring}"`);
+    }
+
+    const timeoutMs = options.timeoutMs ?? Number(process.env.E2E_SERVER_LOG_TIMEOUT_MS || 10_000);
+    const pollIntervalMs = options.pollIntervalMs ?? Number(process.env.E2E_SERVER_LOG_POLL_MS || 500);
+    const deadline = Date.now() + timeoutMs;
+
+    let lastOutput = '';
+    let lastError = '';
+
+    while (true) {
+        try {
+            const { stdout, stderr } = await execAsync(logCmd, { maxBuffer: 10 * 1024 * 1024 });
+            lastOutput = `${stdout}\n${stderr}`;
+            lastError = '';
+            if (lastOutput.includes(expectedSubstring)) {
+                return lastOutput;
+            }
+        } catch (err) {
+            lastError = err instanceof Error ? err.message : String(err);
+        }
+
+        const remainingMs = deadline - Date.now();
+        if (remainingMs <= 0) {
+            break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, Math.min(pollIntervalMs, remainingMs)));
+    }
+
+    const tail = lastOutput.slice(-2000);
+    const errDetail = lastError ? `\nLast command error: ${lastError}` : '';
+    throw new Error(
+        `Timed out after ${timeoutMs}ms waiting for server log line "${expectedSubstring}" via E2E_SERVER_LOG_CMD (${logCmd}).${errDetail}\nLast log output (tail):\n${tail}`
+    );
 }

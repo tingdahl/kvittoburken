@@ -293,7 +293,7 @@ func (h *Handler) handleCreateCompanyInvitation(w http.ResponseWriter, r *http.R
 	}
 
 	companyName := ""
-	if comp := companies.GetCompany(compID); comp != nil {
+	if comp, err := companies.CreateCompanyClient(r.Context(), compID); err == nil && comp != nil {
 		companyName = comp.Data.Name
 	}
 	if emailErr := notifications.SendCompanyInvitationEmail(

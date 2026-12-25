@@ -62,12 +62,18 @@ ARG TARGETOS
 ARG TARGETARCH
 ARG SKAFFOLD_GO_GCFLAGS
 ARG BACKEND=""
-RUN echo "Target: ${TARGETOS}/${TARGETARCH}, Go gcflags: ${SKAFFOLD_GO_GCFLAGS}, Backend build tag: ${BACKEND}"
+ARG EMAIL_PROVIDER="smtp"
+RUN echo "Target: ${TARGETOS}/${TARGETARCH}, Go gcflags: ${SKAFFOLD_GO_GCFLAGS}, Backend build tag: ${BACKEND}, Email provider: ${EMAIL_PROVIDER}"
 WORKDIR /app/server
 RUN TAGS="${BACKEND}"; \
     if [ "${ENVIRONMENT}" = "test" ]; then \
         if [ -n "${TAGS}" ]; then TAGS="${TAGS},testendpoints"; else TAGS="testendpoints"; fi; \
     fi; \
+    case "${EMAIL_PROVIDER}" in \
+        smtp) TAGS="${TAGS:+${TAGS},}exclude_noop" ;; \
+        noop) TAGS="${TAGS:+${TAGS},}exclude_smtp" ;; \
+        *) echo "Unknown EMAIL_PROVIDER: ${EMAIL_PROVIDER} (expected smtp or noop)" >&2; exit 1 ;; \
+    esac; \
     echo "Compile tags: ${TAGS}"; \
     CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" go build -tags="${TAGS}" -ldflags="-w -s" -gcflags="${SKAFFOLD_GO_GCFLAGS}" -mod=readonly -v -o /app/server-bin
 

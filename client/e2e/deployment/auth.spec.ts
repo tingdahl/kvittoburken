@@ -6,11 +6,13 @@ import {
     navigateToPanel,
     deleteActiveCompanyViaUI,
     waitForAppReady,
+    waitForServerLogLine,
     uniqueName,
 } from '../helpers';
 
 test.describe('OIDC Authentication & Multi-User Invitations', () => {
     test('authenticates via Mock OIDC, persists session, and completes invitation acceptance', async ({ page, browser }, testInfo) => {
+        test.setTimeout(90_000);
         const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
         const adminEmail = `e2e-admin-${suffix}@kvittoburken.test`;
         const inviteeEmail = `e2e-bookkeeper-${suffix}@kvittoburken.test`;
@@ -72,5 +74,9 @@ test.describe('OIDC Authentication & Multi-User Invitations', () => {
         await expect(page.locator('#company-users-tbody')).toContainText(inviteeEmail, { timeout: 10_000 });
 
         await deleteActiveCompanyViaUI(page);
+
+        // 5. Verify the noop email provider logged that the invitation email would have been sent
+        const expectedEmailLog = `Omitting sending email with subject Inbjudan till ${companyName} på Kvittoburken to ${inviteeEmail}`;
+        await waitForServerLogLine(expectedEmailLog);
     });
 });

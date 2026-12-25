@@ -5,15 +5,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"bokforing/companies"
 	"bokforing/invitations"
 	"bokforing/notifications"
 	"bokforing/users"
 
 	goutilsauth "github.com/tingdahl/goutils/auth"
+	goutilsemail "github.com/tingdahl/goutils/email"
+	_ "github.com/tingdahl/goutils/email/noop"
 )
 
 func TestCompanyUsersAndInvitationsFlow(t *testing.T) {
@@ -23,14 +28,34 @@ func TestCompanyUsersAndInvitationsFlow(t *testing.T) {
 	if err := invitations.Init(mockStore, "companies"); err != nil {
 		t.Fatalf("invitations.Init failed: %v", err)
 	}
+	goutilsemail.ResetForTesting()
+	goutilsemail.SetDefaultSender(nil)
+	t.Setenv("EMAIL_PROVIDER", "noop")
+	t.Setenv("EMAIL_FROM", "Kvittoburken <noreply@kvittoburken.test>")
+	if err := goutilsemail.Init(mockStore, "companies"); err != nil {
+		t.Fatalf("email.Init failed: %v", err)
+	}
 	notifications.RegisterGeneratedTemplates()
+
+	var logBuf bytes.Buffer
+	origLogger := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	t.Cleanup(func() {
+		slog.SetDefault(origLogger)
+		goutilsemail.ResetForTesting()
+		goutilsemail.SetDefaultSender(nil)
+	})
 
 	tm := goutilsauth.NewInvitationTokenManager("test-invite-secret-1234567890")
 	svc := invitations.NewService(tm, users.GetUsersClient())
 	SetInvitationService(svc)
 	defer SetInvitationService(nil)
 
-	var compID int64 = 100001
+	const companyName = "Testbolaget AB"
+	compID, err := companies.CreateCompany(context.Background(), companyName, "556000-0000", companies.CompanyProtoRow_COMPANY_TYPE_INCORPORATED)
+	if err != nil {
+		t.Fatalf("CreateCompany failed: %v", err)
+	}
 	compIDStr := fmt.Sprintf("%d", compID)
 
 	admin := &users.User{
@@ -85,6 +110,11 @@ func TestCompanyUsersAndInvitationsFlow(t *testing.T) {
 	}
 	if invView.InviteToken == "" || invView.InviteURL == "" {
 		t.Fatalf("expected non-empty invite token and url, got %+v", invView)
+	}
+
+	wantEmailLog := fmt.Sprintf("Omitting sending email with subject Inbjudan till %s på Kvittoburken to %s", companyName, invitee.Email)
+	if !strings.Contains(logBuf.String(), wantEmailLog) {
+		t.Fatalf("expected noop email log containing %q, got:\n%s", wantEmailLog, logBuf.String())
 	}
 
 	// 3. Accept invitation as invitee

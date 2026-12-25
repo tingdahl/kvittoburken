@@ -4,7 +4,7 @@ import path from 'node:path';
 export default defineConfig({
   resolve: {
     alias: {
-      '@app-extension': path.resolve(__dirname, 'src/core/extension_noop.ts'),
+      '@app-extension': path.resolve(import.meta.dirname, 'src/core/extension_noop.ts'),
     },
   },
   test: {

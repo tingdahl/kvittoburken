@@ -52,7 +52,7 @@ func init() {
 	Init()
 }
 
-const SchemaMinor int32 = 0
+const SchemaMinor int32 = 1
 
 func BankingCatalogObjectName(companyId string) string {
 	return fmt.Sprintf("%s/banking.v1.pb.zst", common.CompanyPathPrefix(companyId))
@@ -388,6 +388,7 @@ func (b *BankingClient) AddTransactions(ctx context.Context, accountId int32, tx
 		}
 
 		target.UpdatedAtUnixMs = now
+		target.LastStatementImportedAtUnixMs = now
 		target.ModifiedBy = rawUserId
 		return nil
 	})
@@ -407,6 +408,32 @@ func (b *BankingClient) AddTransactions(ctx context.Context, accountId int32, tx
 	})
 
 	return added, nil
+}
+
+// RecordStatementImport stamps last_statement_imported_at_unix_ms on the target bank account
+// (used when a statement sync succeeds with zero transactions).
+func (b *BankingClient) RecordStatementImport(ctx context.Context, accountId int32, userId string) error {
+	rawUserId := []byte(userId)
+	return b.Update(ctx, func(msg proto.Message) error {
+		doc := msg.(*BankingProto)
+
+		var target *BankAccountProto
+		for _, acc := range doc.Accounts {
+			if acc.AccountId == accountId {
+				target = acc
+				break
+			}
+		}
+		if target == nil {
+			return ErrAccountNotFound
+		}
+
+		now := time.Now().UnixMilli()
+		target.LastStatementImportedAtUnixMs = now
+		target.UpdatedAtUnixMs = now
+		target.ModifiedBy = rawUserId
+		return nil
+	})
 }
 
 // DeleteTransaction removes a single transaction from a bank account.

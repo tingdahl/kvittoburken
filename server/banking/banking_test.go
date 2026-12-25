@@ -547,3 +547,80 @@ func TestAccountingUpdateReconciliationMigration_1ToN(t *testing.T) {
 		t.Errorf("Expected 1:N links cleared after amount mismatch, got %v", remaining)
 	}
 }
+
+func TestLastStatementImportedTimestamp(t *testing.T) {
+	ctx := context.Background()
+	bc, _ := setupTestBankingClient(t)
+	userId := "user-1"
+
+	acc, err := bc.AddAccount(ctx, &BankAccountProto{
+		BankName:                "Handelsbanken",
+		AccountName:             "Företagskonto",
+		AccountNumber:           "470373628",
+		Currency:                "SEK",
+		AccountingAccountNumber: 1930,
+	}, "SEK", userId)
+	if err != nil {
+		t.Fatalf("Failed to add account: %v", err)
+	}
+	if acc.LastStatementImportedAtUnixMs != 0 {
+		t.Fatalf("Expected initial LastStatementImportedAtUnixMs 0, got %d", acc.LastStatementImportedAtUnixMs)
+	}
+
+	// 1. AddTransactions stamps timestamp even on initial import
+	tx := &BankTransactionProto{
+		BankTransactionId: "tx-1",
+		DateId:            20261201,
+		Amount:            10000,
+		Text:              "Deposit",
+	}
+	if _, err := bc.AddTransactions(ctx, acc.AccountId, []*BankTransactionProto{tx}, userId); err != nil {
+		t.Fatalf("Failed to add transactions: %v", err)
+	}
+	firstImportTs := bc.GetAccount(acc.AccountId).LastStatementImportedAtUnixMs
+	if firstImportTs <= 0 {
+		t.Fatalf("Expected LastStatementImportedAtUnixMs > 0 after import, got %d", firstImportTs)
+	}
+
+	// 2. Duplicate-only / empty AddTransactions still updates timestamp (non-decreasing)
+	if _, err := bc.AddTransactions(ctx, acc.AccountId, []*BankTransactionProto{
+		{BankTransactionId: "tx-1", DateId: 20261201, Amount: 10000, Text: "Deposit"},
+	}, userId); err != nil {
+		t.Fatalf("Failed duplicate AddTransactions: %v", err)
+	}
+	dupImportTs := bc.GetAccount(acc.AccountId).LastStatementImportedAtUnixMs
+	if dupImportTs < firstImportTs {
+		t.Fatalf("Expected duplicate import timestamp %d >= %d", dupImportTs, firstImportTs)
+	}
+
+	if _, err := bc.AddTransactions(ctx, acc.AccountId, nil, userId); err != nil {
+		t.Fatalf("Failed empty AddTransactions: %v", err)
+	}
+	emptyImportTs := bc.GetAccount(acc.AccountId).LastStatementImportedAtUnixMs
+	if emptyImportTs < dupImportTs {
+		t.Fatalf("Expected empty import timestamp %d >= %d", emptyImportTs, dupImportTs)
+	}
+
+	// 3. RecordStatementImport stamps timestamp on an existing account
+	acc2, err := bc.AddAccount(ctx, &BankAccountProto{
+		BankName:                "Skatteverket",
+		AccountName:             "Skattekonto",
+		AccountNumber:           "165560360793",
+		Currency:                "SEK",
+		AccountingAccountNumber: 1630,
+	}, "SEK", userId)
+	if err != nil {
+		t.Fatalf("Failed to add second account: %v", err)
+	}
+	if err := bc.RecordStatementImport(ctx, acc2.AccountId, userId); err != nil {
+		t.Fatalf("RecordStatementImport failed: %v", err)
+	}
+	if got := bc.GetAccount(acc2.AccountId).LastStatementImportedAtUnixMs; got <= 0 {
+		t.Fatalf("Expected RecordStatementImport to set timestamp > 0, got %d", got)
+	}
+
+	// 4. RecordStatementImport returns ErrAccountNotFound for unknown account
+	if err := bc.RecordStatementImport(ctx, 9999, userId); !errors.Is(err, ErrAccountNotFound) {
+		t.Fatalf("Expected ErrAccountNotFound, got %v", err)
+	}
+}

@@ -37,6 +37,7 @@ message BankAccountProto {
   string currency = 12;              // Valuta e.g. "SEK", must match company currency
   int32 accounting_account_number = 13; // Linked BAS account number e.g. 1930
   repeated BankTransactionProto transactions = 14;
+  int64 last_statement_imported_at_unix_ms = 15; // Unix ms when a bank statement was last imported
 }
 
 message BankingProto {

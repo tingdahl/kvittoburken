@@ -211,6 +211,9 @@ func (s *Service) ImportForCompany(ctx context.Context, compID string, userID st
 
 	protoTxs := ConvertTransactions(txResp, targetAccount.AccountNumber)
 	if len(protoTxs) == 0 {
+		if err := bc.RecordStatementImport(ctx, targetAccount.AccountId, userID); err != nil {
+			return nil, fmt.Errorf("failed to record skattekonto import timestamp: %w", err)
+		}
 		return &ImportResult{
 			Imported:     0,
 			Skipped:      0,

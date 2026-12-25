@@ -1,6 +1,6 @@
 import { I18n } from "./core/i18n.js";
 import { MenuManager } from "./core/menu.js";
-import { PageManager, PanelHandler } from "@tingdahl/tsutils/ui";
+import { PageManager } from "@tingdahl/tsutils/ui";
 import { HeaderHandler } from "./core/header.js";
 import { AuthManager } from "./core/auth.js";
 import { initTheme } from "./core/theme_manager.js";
@@ -96,7 +96,10 @@ const menuManager = new MenuManager();
 const headerHandler = new HeaderHandler(authManager, companyManager, pageManager);
 
 // Register pages with lazy loading
-pageManager.registerPage('company-summary-panel', async () => new PanelHandler('company-summary-panel'));
+pageManager.registerPage(PANEL_COMPANY_SUMMARY, async () => {
+    const { CompanySummaryPage } = await import('./features/company/company_summary_page.js');
+    return new CompanySummaryPage(companyManager, pageManager);
+});
 
 pageManager.registerPage('select-company-panel', async () => {
     const { CompanySelectionPage } = await import('./features/company/company_selection_page.js');

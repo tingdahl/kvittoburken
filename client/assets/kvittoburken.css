@@ -4566,3 +4566,390 @@ button.btn-loading {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
+
+/* ==========================================================================
+   Company Summary Dashboard
+   ========================================================================== */
+.summary-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+@media (min-width: 768px) {
+    .summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.25rem;
+    }
+}
+
+@media (min-width: 1200px) {
+    .summary-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.summary-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem;
+    box-shadow: var(--shadow-md);
+}
+
+.summary-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+}
+
+.summary-card-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    min-width: 0;
+}
+
+.summary-card-link {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--accent-blue);
+    text-decoration: none;
+    white-space: nowrap;
+    min-height: 44px;
+    padding: 0 0.25rem;
+}
+
+@media (min-width: 768px) {
+    .summary-card-link {
+        min-height: auto;
+        padding: 0.15rem 0;
+    }
+}
+
+.summary-card-link:hover {
+    color: var(--accent-hover);
+    text-decoration: underline;
+}
+
+.summary-card-link-secondary {
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.summary-card-link-secondary:hover {
+    color: var(--text-primary);
+}
+
+.summary-card-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.summary-card-footer {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+}
+
+.summary-pnl-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.summary-period-select {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    font-size: 16px;
+    color: var(--text-primary);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+
+@media (min-width: 768px) {
+    .summary-period-select {
+        min-height: 36px;
+        font-size: 0.9rem;
+    }
+}
+
+.summary-card-subtitle {
+    margin: 0 0 0.5rem 0;
+    font-size: 0.825rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.summary-pnl-controls .summary-card-subtitle {
+    margin-bottom: 0;
+}
+
+.summary-loading {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem 0;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.summary-empty-text {
+    margin: 0.5rem 0;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+}
+
+.summary-error {
+    padding: 0.75rem;
+    border-radius: var(--radius-md);
+    font-size: 0.9rem;
+}
+
+.summary-metrics-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+}
+
+.summary-metric-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-width: 0;
+    font-size: 0.95rem;
+}
+
+.summary-metric-row-highlight {
+    margin-top: 0.25rem;
+    padding: 0.65rem 0.75rem;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    font-weight: 700;
+}
+
+.summary-metric-label {
+    color: var(--text-secondary);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.summary-metric-row-highlight .summary-metric-label {
+    color: var(--text-primary);
+}
+
+.summary-metric-value-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+}
+
+.summary-metric-value {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+}
+
+.summary-metric-row-highlight .summary-metric-value {
+    font-weight: 700;
+}
+
+.summary-delta-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.45rem;
+    border-radius: var(--radius-full);
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.summary-delta-positive {
+    color: var(--success);
+    background: rgba(4, 120, 87, 0.12);
+}
+
+.summary-delta-negative {
+    color: var(--error);
+    background: rgba(220, 38, 38, 0.12);
+}
+
+.summary-delta-neutral {
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+}
+
+.summary-yoy-hint {
+    margin: 0.75rem 0 0 0;
+    font-size: 0.775rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.summary-count-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    padding: 0.15rem 0.55rem;
+    border-radius: var(--radius-full);
+    font-size: 0.85rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.summary-count-badge.warning {
+    color: var(--warning);
+    background: rgba(180, 83, 9, 0.14);
+}
+
+.summary-count-badge.neutral {
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+}
+
+.summary-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.55rem;
+    border-radius: var(--radius-full);
+    font-size: 0.775rem;
+    font-weight: 600;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.summary-status-badge.ok {
+    color: var(--success);
+    background: rgba(4, 120, 87, 0.12);
+}
+
+.summary-status-badge.danger {
+    color: var(--error);
+    background: rgba(220, 38, 38, 0.12);
+}
+
+.summary-statements-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.summary-stale-accounts-list {
+    list-style: none;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    background: var(--surface-subtle);
+    border-radius: var(--radius-md);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.summary-stale-account-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.825rem;
+}
+
+.summary-stale-account-name {
+    color: var(--text-primary);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.summary-stale-account-date {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.775rem;
+}
+
+.summary-all-caught-up {
+    margin-top: 0.85rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-md);
+    background: rgba(4, 120, 87, 0.1);
+    color: var(--success);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+.summary-bank-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    margin-bottom: 0.5rem;
+}
+
+.summary-bank-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.summary-bank-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+}
+
+.summary-bank-name {
+    font-size: 0.925rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.summary-bank-meta {
+    font-size: 0.775rem;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+}
+
+.summary-account-statement-date {
+    font-variant-numeric: tabular-nums;
+}
+
+.summary-bank-amount {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.summary-skattekonto-section {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px dashed var(--border);
+}

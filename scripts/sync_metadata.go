@@ -1,7 +1,7 @@
 //go:build ignore
 
-// Command sync_metadata generates project descriptions in README.md,
-// snap/snapcraft.yaml, and snap/gui/kvittoburken.desktop from metadata.json.
+// Command sync_metadata generates project descriptions in snap/snapcraft.yaml
+// and snap/gui/kvittoburken.desktop from metadata.json.
 // Run via: go run scripts/sync_metadata.go [-check] [-root .]
 package main
 
@@ -18,9 +18,6 @@ import (
 
 const (
 	maxSnapSummaryLen = 78
-
-	readmeBeginMarker = "<!-- BEGIN:METADATA -->"
-	readmeEndMarker   = "<!-- END:METADATA -->"
 
 	snapBeginMarker = "# BEGIN:METADATA"
 	snapEndMarker   = "# END:METADATA"
@@ -66,25 +63,6 @@ func loadMetadata(rootDir string) (projectMetadata, error) {
 		return m, errors.New("metadata.json: snap_description is required")
 	}
 	return m, nil
-}
-
-func renderReadmeSection(m projectMetadata) string {
-	var b strings.Builder
-	b.WriteString(readmeBeginMarker + "\n")
-	fmt.Fprintf(&b, "# %s\n\n", m.Name)
-	fmt.Fprintf(&b, "%s\n\n", m.Tagline)
-	if len(m.DeploymentModes) > 0 {
-		b.WriteString("Run it the way that fits you best:\n")
-		for _, mode := range m.DeploymentModes {
-			fmt.Fprintf(&b, "- **%s** — %s\n", mode.Title, mode.Description)
-		}
-		b.WriteString("\n")
-	}
-	if strings.TrimSpace(m.FeaturesSummary) != "" {
-		fmt.Fprintf(&b, "%s\n", strings.TrimSpace(m.FeaturesSummary))
-	}
-	b.WriteString(readmeEndMarker)
-	return b.String()
 }
 
 func renderSnapSection(m projectMetadata) string {
@@ -165,12 +143,6 @@ func syncMetadata(rootDir string, checkOnly bool) ([]string, error) {
 			}
 		}
 		return nil
-	}
-
-	if err := apply("README.md", func(s string) (string, error) {
-		return replaceBetweenMarkers(s, readmeBeginMarker, readmeEndMarker, renderReadmeSection(m))
-	}); err != nil {
-		return nil, err
 	}
 
 	if err := apply(filepath.Join("snap", "snapcraft.yaml"), func(s string) (string, error) {

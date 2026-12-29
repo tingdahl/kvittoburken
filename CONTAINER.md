@@ -1,44 +1,49 @@
-# Container Deployment Guide
+# Guide för containerdriftsättning
 
-This guide covers deploying the prebuilt **Kvittoburken** server container image published by CI/CD to GitHub Container Registry (GHCR), as well as building the same image locally with `make container`.
+Den här guiden beskriver hur du driftsätter den förbyggda servercontaineravbildningen för **Kvittoburken** som publiceras av CI/CD till GitHub Container Registry (GHCR), samt hur du bygger samma avbildning lokalt med `make container`.
+
+**Senaste version i containerregistret (GHCR):** [`ghcr.io/tingdahl/kvittoburken:latest`](https://github.com/tingdahl/kvittoburken/pkgs/container/kvittoburken)
+
+> Tillbaka till översikten: [`README.md`](README.md) · Utvecklarguide: [`DEVELOPMENT.md`](DEVELOPMENT.md)
 
 ---
 
-## 1. Container Image Overview
+## 1. Översikt över containeravbildningen
 
-Every push to `main`/`master` runs [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds and publishes a multi-architecture image using [`Dockerfile`](Dockerfile):
+Varje push till `main` kör [`.github/workflows/release.yml`](.github/workflows/release.yml), som bygger och publicerar en multi-arkitektur-avbildning baserad på [`Dockerfile`](Dockerfile):
 
-| Property | Value |
+| Egenskap | Värde |
 | :--- | :--- |
-| **Image** | `ghcr.io/tingdahl/kvittoburken:latest` (also tagged `:edge`) |
-| **Architectures** | `linux/amd64`, `linux/arm64` |
-| **Base Image** | `scratch` (no shell, `curl`, `wget`, or package manager) |
-| **Working Directory** | `/app` |
-| **Entrypoint** | `./server` |
-| **User / Group** | `65534:65534` (`nobody:nogroup`, non-root) |
-| **Default Port** | `ENV PORT=80` (`EXPOSE 80 8080`) |
-| **Compiled Storage Drivers** | `s3`, `gcs` (alias `gcp`), `local` (`sqlite` is **not** included) |
-| **Compiled Email Driver** | `smtp` (`noop` is excluded at build time) |
-| **Test Endpoints** | **Not** compiled into the published image |
+| **Avbildning** | [`ghcr.io/tingdahl/kvittoburken:latest`](https://github.com/tingdahl/kvittoburken/pkgs/container/kvittoburken) (även taggad `:edge`) |
+| **Paketregister** | [GitHub Container Registry (alla taggar och versioner)](https://github.com/tingdahl/kvittoburken/pkgs/container/kvittoburken) |
+| **Arkitekturer** | `linux/amd64`, `linux/arm64` |
+| **Basavbildning** | `scratch` (saknar skal, `curl`, `wget` och pakethanterare) |
+| **Arbetskatalog** | `/app` |
+| **Startpunkt** | `./server` |
+| **Användare / Grupp** | `65534:65534` (`nobody:nogroup`, icke-root) |
+| **Standardport** | `ENV PORT=80` (`EXPOSE 80 8080`) |
+| **Inkompilerade lagringsdrivrutiner** | `s3`, `gcs` (alias `gcp`), `local` (`sqlite` ingår **inte**) |
+| **Inkompilerad e-postdrivrutin** | `smtp` (`noop` exkluderas vid bygge) |
+| **Test-endpoints** | **Inte** inkompilerade i den publicerade avbildningen |
 
-Contents baked into the image:
-- `/app/server` — static Go binary (`CGO_ENABLED=0`)
-- `/app/client/public` — pre-compressed (`.zst`) frontend SPA assets
-- `/etc/ssl/certs/ca-certificates.crt` — root CA certificates for outbound TLS
+Innehåll inbakat i avbildningen:
+- `/app/server` — statisk Go-binär (`CGO_ENABLED=0`)
+- `/app/client/public` — förkomprimerade (`.zst`) frontend-SPA-filer
+- `/etc/ssl/certs/ca-certificates.crt` — rotcertifikat (CA) för utgående TLS
 
-> **Note:** `oidc-config.json` is gitignored and is **not** bundled into the CI/CD image. You must supply OIDC configuration at runtime via `OIDC_PROVIDERS_CONFIG` or by mounting `/app/oidc-config.json`.
+> **Obs:** `oidc-config.json` ligger i `.gitignore` och inkluderas **inte** i CI/CD-avbildningen. Du måste ange OIDC-konfiguration vid körning via `OIDC_PROVIDERS_CONFIG` eller genom att montera `/app/oidc-config.json`.
 
 ---
 
-## 2. Quick Start
+## 2. Snabbstart
 
-### Option A: Docker Compose (Self-Hosted with Local Volume Storage)
+### Alternativ A: Docker Compose (egen server med lokal volymlagring)
 
-Ensure the host directory or volume mounted at `/data` is writable by UID/GID `65534:65534`:
+Se till att värdkatalogen eller volymen som monteras på `/data` är skrivbar av UID/GID `65534:65534`:
 
 ```bash
 mkdir -p ./data
-# Create ./oidc-config.json based on oidc-config.template.json (do not mount a directory)
+# Skapa ./oidc-config.json baserat på oidc-config.template.json (montera inte en katalog)
 chown -R 65534:65534 ./data
 ```
 
@@ -59,7 +64,7 @@ services:
       SESSION_JWT_SECRET: "replace-with-openssl-rand-hex-32"
       STORAGE_PROVIDER: "local"
       LOCAL_STORAGE_DIR: "/data"
-      # OIDC client secrets matching secret_name entries in oidc-config.json
+      # OIDC-klienthemligheter som matchar secret_name i oidc-config.json
       GOOGLE_OIDC_CLIENT_SECRET: "your-google-client-secret"
     volumes:
       - ./data:/data
@@ -69,7 +74,7 @@ services:
       - ALL
 ```
 
-### Option B: `docker run` (S3-Compatible Cloud Storage)
+### Alternativ B: `docker run` (S3-kompatibel molnlagring)
 
 ```bash
 docker run -d \
@@ -98,228 +103,228 @@ docker run -d \
 
 ---
 
-## 3. Required Environment Variables
+## 3. Obligatoriska miljövariabler
 
-All variables below are strictly validated on startup (`server/app/app.go` and `server/common/common.go`); the container exits immediately if any required value is missing or invalid.
+Alla variabler nedan valideras strikt vid uppstart (`server/app/app.go` och `server/common/common.go`); containern avslutas omedelbart om något obligatoriskt värde saknas eller är ogiltigt.
 
-| Variable | Description | Example / Notes |
+| Variabel | Beskrivning | Exempel / Anteckningar |
 | :--- | :--- | :--- |
-| `PORT` | TCP port the HTTP server listens on. Image defaults to `80` (`EXPOSE 80 8080`). | Set `PORT=8080` on runtimes that prohibit non-root binding to privileged ports (`< 1024`). Must not be empty. |
-| `ENVIRONMENT` | Operational stage. Strictly validated at startup. | Must be one of `dev`, `stage`, `prod`, or `test` (use `prod` in production). Falls back to `OTAP` if unset. |
-| `DEFAULT_TIMEZONE` | IANA timezone used for accounting dates and financial years. | `Europe/Stockholm` |
-| `APP_URL` | Canonical external frontend origin (scheme + host + optional port). | `https://books.example.com` — used for OIDC `return_to` validation, invitation links, Skattekonto callbacks, and CORS. |
-| `HEALTHCHECK_API_KEY` | Secret required in the `X-API-Key` header for `GET /api/v1/health`. | Generate with `openssl rand -hex 24`. |
-| `CRON_SECRET` | Secret required via `Authorization: Bearer <secret>` or `X-Cron-Key: <secret>` for `GET /api/cron`. | Generate with `openssl rand -hex 24`. |
-| `SESSION_JWT_SECRET` | High-entropy secret used to sign session JWTs (12h TTL, rolling renewal within 4h, max 14d lifetime), company invitation tokens, and Skattekonto OAuth2 state. | Generate with `openssl rand -hex 32`. Rotating invalidates all active sessions and pending invitation links. |
+| `PORT` | TCP-port som HTTP-servern lyssnar på. Avbildningen använder `80` som standard (`EXPOSE 80 8080`). | Sätt `PORT=8080` i miljöer där icke-root inte får binda till privilegierade portar (`< 1024`). Får inte vara tom. |
+| `ENVIRONMENT` | Driftmiljö. Valideras strikt vid uppstart. | Måste vara något av `dev`, `stage`, `prod` eller `test` (använd `prod` i produktion). Faller tillbaka på `OTAP` om den inte är satt. |
+| `DEFAULT_TIMEZONE` | IANA-tidszon för bokföringsdatum och räkenskapsår. | `Europe/Stockholm` |
+| `APP_URL` | Kanonisk extern frontend-origin (protokoll + värd + valfri port). | `https://books.example.com` — används för validering av OIDC `return_to`, inbjudningslänkar, Skattekonto-callbacks och CORS. |
+| `HEALTHCHECK_API_KEY` | Hemlighet som krävs i headern `X-API-Key` för `GET /api/v1/health`. | Generera med `openssl rand -hex 24`. |
+| `CRON_SECRET` | Hemlighet som krävs via `Authorization: Bearer <secret>` eller `X-Cron-Key: <secret>` för `GET /api/cron`. | Generera med `openssl rand -hex 24`. |
+| `SESSION_JWT_SECRET` | Hemlighet med hög entropi för att signera sessions-JWT:er (12h TTL, rullande förnyelse inom 4h, max 14d livslängd), företagsinbjudningar och OAuth2-state för Skattekonto. | Generera med `openssl rand -hex 32`. Rotation ogiltigförklarar alla aktiva sessioner och väntande inbjudningslänkar. |
 
-In addition to the variables above, you must configure **one storage backend** (Section 4) and **OIDC authentication** (Section 5).
+Utöver variablerna ovan måste du konfigurera **en lagringsbackend** (avsnitt 4) och **OIDC-autentisering** (avsnitt 5).
 
 ---
 
-## 4. Storage Backend Configuration (Required — Choose One)
+## 4. Konfiguration av lagringsbackend (obligatoriskt — välj en)
 
-Driver selection checks environment variables in the following order:
+Val av drivrutin kontrollerar miljövariabler i följande ordning:
 
 1. `STORAGE_PROVIDER`
 2. `STORAGE_BACKEND`
 3. `PUBLIC_CLOUD`
 
-Accepted values in the published image: `s3`, `gcs` (alias `gcp`), or `local`. If none of these variables is set, the server falls back to `s3`.
+Godkända värden i den publicerade avbildningen: `s3`, `gcs` (alias `gcp`) eller `local`. Om ingen av variablerna är satt används `s3` som standard.
 
-### 4.1 S3-Compatible Storage (`STORAGE_PROVIDER=s3` or `PUBLIC_CLOUD=s3`)
+### 4.1 S3-kompatibel lagring (`STORAGE_PROVIDER=s3` eller `PUBLIC_CLOUD=s3`)
 
-Works with AWS S3, Scaleway Object Storage, Cloudflare R2, MinIO, etc. **All five variables are required at startup:**
+Fungerar med AWS S3, Scaleway Object Storage, Cloudflare R2, MinIO m.fl. **Alla fem variablerna krävs vid uppstart:**
 
-| Variable | Description | Example |
+| Variabel | Beskrivning | Exempel |
 | :--- | :--- | :--- |
-| `S3_BUCKET` | Target bucket name. | `my-kvittoburken-bucket` |
-| `S3_REGION` | Bucket region identifier. | `nl-ams`, `eu-north-1` |
-| `S3_ENDPOINT` | S3 API endpoint URL (**must be set explicitly even for AWS S3**). | `https://s3.nl-ams.scw.cloud` or `https://s3.eu-north-1.amazonaws.com` |
-| `AWS_ACCESS_KEY_ID` | Access key ID. | `SCW...` or `AKIA...` |
-| `AWS_SECRET_ACCESS_KEY` | Secret access key. | Secret string |
+| `S3_BUCKET` | Namn på mål-bucket. | `my-kvittoburken-bucket` |
+| `S3_REGION` | Regionidentifierare för bucketen. | `nl-ams`, `eu-north-1` |
+| `S3_ENDPOINT` | S3 API endpoint-URL (**måste anges uttryckligen även för AWS S3**). | `https://s3.nl-ams.scw.cloud` eller `https://s3.eu-north-1.amazonaws.com` |
+| `AWS_ACCESS_KEY_ID` | Access key ID. | `SCW...` eller `AKIA...` |
+| `AWS_SECRET_ACCESS_KEY` | Secret access key. | Hemlig sträng |
 
-**Bucket requirements:**
-- IAM permissions for `GetObject`, `PutObject`, `DeleteObject`, `HeadObject`, and `ListBucket`.
-- Bucket CORS rules allowing `GET` and `PUT` from your `APP_URL` origin so browsers can upload and download receipts directly via presigned URLs.
+**Krav på bucket:**
+- IAM-behörigheter för `GetObject`, `PutObject`, `DeleteObject`, `HeadObject` och `ListBucket`.
+- CORS-regler som tillåter `GET` och `PUT` från din `APP_URL`-origin så att webbläsare kan ladda upp och ner kvitton direkt via försignerade URL:er.
 
-> **CSP Note:** The server's built-in `Content-Security-Policy` `connect-src` allows `'self'`, `API_URL`, `ASSETS_URL`, `https://*.scw.cloud`, `https://*.storage.googleapis.com`, and `https://*.s3.nl-ams.scw.cloud`. If your S3 endpoint uses another domain (for example `*.amazonaws.com`, `*.r2.cloudflarestorage.com`, or a custom MinIO host), either proxy object storage under `APP_URL`/`API_URL` or override the `Content-Security-Policy` header at your reverse proxy.
+> **CSP-notering:** Serverns inbyggda `Content-Security-Policy` `connect-src` tillåter `'self'`, `API_URL`, `ASSETS_URL`, `https://*.scw.cloud`, `https://*.storage.googleapis.com` och `https://*.s3.nl-ams.scw.cloud`. Om din S3-endpoint använder en annan domän (t.ex. `*.amazonaws.com`, `*.r2.cloudflarestorage.com` eller en egen MinIO-värd) behöver du antingen proxya objektlagringen under `APP_URL`/`API_URL` eller skriva över headern `Content-Security-Policy` i din omvända proxy.
 
-### 4.2 Google Cloud Storage (`STORAGE_PROVIDER=gcs` or `PUBLIC_CLOUD=gcp`)
+### 4.2 Google Cloud Storage (`STORAGE_PROVIDER=gcs` eller `PUBLIC_CLOUD=gcp`)
 
-| Variable | Required | Description |
+| Variabel | Obligatorisk | Beskrivning |
 | :--- | :--- | :--- |
-| `GCS_BUCKET` | Yes | Target GCS bucket name. |
-| `GOOGLE_CLOUD_PROJECT` | Conditional | Required unless auto-detected via the GCP metadata server (Cloud Run, GKE, GCE). |
-| `GOOGLE_APPLICATION_CREDENTIALS` | Conditional | Optional on GCP with Workload Identity / ADC; required outside GCP, pointing to a mounted service account JSON key file readable by `65534:65534`. |
+| `GCS_BUCKET` | Ja | Namn på GCS-bucket. |
+| `GOOGLE_CLOUD_PROJECT` | Villkorlig | Krävs om den inte kan upptäckas automatiskt via GCP:s metadataserver (Cloud Run, GKE, GCE). |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Villkorlig | Valfritt på GCP med Workload Identity / ADC; obligatoriskt utanför GCP och ska peka på en monterad JSON-nyckelfil för service account som är läsbar av `65534:65534`. |
 
-**Bucket requirements:**
-- IAM permissions to read, write, list, and delete objects, plus signing permission to generate V4 signed `GET`/`PUT` URLs.
-- Bucket CORS allowing `GET` and `PUT` from your `APP_URL` origin.
+**Krav på bucket:**
+- IAM-behörigheter för att läsa, skriva, lista och ta bort objekt samt signeringsbehörighet för att generera V4-signerade `GET`/`PUT`-URL:er.
+- Bucket-CORS som tillåter `GET` och `PUT` från din `APP_URL`-origin.
 
-### 4.3 Local Directory Storage (`STORAGE_PROVIDER=local`)
+### 4.3 Lokal kataloglagring (`STORAGE_PROVIDER=local`)
 
-| Variable | Description | Example |
+| Variabel | Beskrivning | Exempel |
 | :--- | :--- | :--- |
-| `LOCAL_STORAGE_DIR` | Path inside the container where objects, locks, and staging files are stored. | `/data` |
+| `LOCAL_STORAGE_DIR` | Sökväg inne i containern där objekt, lås och temporära filer lagras. | `/data` |
 
-- Mount a persistent volume at `LOCAL_STORAGE_DIR` that is owned by or writable by UID/GID `65534:65534` (`chown -R 65534:65534 /path/to/data`).
-- Objects are served directly by the container at `/_storage/...` behind session auth, so no external bucket CORS configuration is required.
-- Intended for **single-instance** deployments (concurrency uses local OS file locks).
+- Montera en persistent volym på `LOCAL_STORAGE_DIR` som ägs av eller är skrivbar av UID/GID `65534:65534` (`chown -R 65534:65534 /path/to/data`).
+- Objekt serveras direkt av containern på `/_storage/...` bakom sessionsautentisering, så ingen extern bucket-CORS krävs.
+- Avsett för **eninstans-driftsättningar** (samtidig åtkomst hanteras med lokala OS-fillås).
 
 ---
 
-## 5. OIDC Authentication Configuration (Required)
+## 5. Konfiguration av OIDC-autentisering (obligatoriskt)
 
-The server requires at least one OIDC identity provider configured via **either**:
+Servern kräver minst en konfigurerad OIDC-identitetsleverantör via **antingen**:
 
-1. The `OIDC_PROVIDERS_CONFIG` environment variable containing the JSON payload, **or**
-2. A mounted JSON file at `/app/oidc-config.json` (also searched at `./oidc-config.json`, `../oidc-config.json`, and `./server/oidc-config.json`). Ensure the file is readable by UID/GID `65534:65534`.
+1. Miljövariabeln `OIDC_PROVIDERS_CONFIG` innehållande JSON-konfigurationen, **eller**
+2. En monterad JSON-fil på `/app/oidc-config.json` (söks även på `./oidc-config.json`, `../oidc-config.json` och `./server/oidc-config.json`). Se till att filen är läsbar av UID/GID `65534:65534`.
 
-See [`oidc-config.template.json`](oidc-config.template.json) for a working Google + Microsoft Entra ID template.
+Se [`oidc-config.template.json`](oidc-config.template.json) för en fungerande mall för Google och Microsoft Entra ID.
 
-### JSON Schema (`auth_providers` array)
+### JSON-schema (arrayen `auth_providers`)
 
-| Field | Required | Description |
+| Fält | Obligatoriskt | Beskrivning |
 | :--- | :--- | :--- |
-| `id` | Yes | Unique provider identifier used in login/callback URLs (e.g., `google`, `microsoft`). |
-| `name` | Yes | Display name shown on the login button. |
-| `issuer` | Yes | OIDC issuer URL (e.g., `https://accounts.google.com`). |
-| `client_id` | Yes* | OAuth2 client ID (*can be supplied/overridden via `client_id_name`). |
-| `client_id_name` | No | Name of an env var supplying/overriding `client_id` (e.g., `MICROSOFT_OIDC_CLIENT_ID`). |
-| `secret_name` | Recommended | Name of an env var supplying the client secret (e.g., `GOOGLE_OIDC_CLIENT_SECRET`, `MICROSOFT_OIDC_CLIENT_SECRET`). Preferred over inline `client_secret`. |
-| `client_secret` | No | Inline client secret (avoid in favor of `secret_name`). |
-| `redirect_path` | Yes | Callback path registered at the IdP (e.g., `/api/v1/auth/callback/google`). |
-| `icon` | No | UI icon key (e.g., `google`, `microsoft`). |
-| `scopes` | No | Requested scopes (typically `["openid", "email", "profile"]`). |
-| `auth_url`, `token_url`, `jwks_url` | No | Optional static endpoints. When **all three** are set, OIDC discovery HTTP calls are bypassed completely. |
+| `id` | Ja | Unik identifierare för leverantören som används i inloggnings- och callback-URL:er (t.ex. `google`, `microsoft`). |
+| `name` | Ja | Visningsnamn på inloggningsknappen. |
+| `issuer` | Ja | OIDC issuer-URL (t.ex. `https://accounts.google.com`). |
+| `client_id` | Ja* | OAuth2-klient-ID (*kan anges/skrivas över via `client_id_name`). |
+| `client_id_name` | Nej | Namn på en miljövariabel som anger/skriver över `client_id` (t.ex. `MICROSOFT_OIDC_CLIENT_ID`). |
+| `secret_name` | Rekommenderas | Namn på en miljövariabel som innehåller klienthemligheten (t.ex. `GOOGLE_OIDC_CLIENT_SECRET`, `MICROSOFT_OIDC_CLIENT_SECRET`). Föredras framför `client_secret` direkt i JSON. |
+| `client_secret` | Nej | Klienthemlighet direkt i JSON (undvik till förmån för `secret_name`). |
+| `redirect_path` | Ja | Callback-sökväg registrerad hos identitetsleverantören (t.ex. `/api/v1/auth/callback/google`). |
+| `icon` | Nej | Ikonnyckel i gränssnittet (t.ex. `google`, `microsoft`). |
+| `scopes` | Nej | Begärda scopes (vanligtvis `["openid", "email", "profile"]`). |
+| `auth_url`, `token_url`, `jwks_url` | Nej | Valfria statiska endpoints. När **alla tre** är satta hoppas HTTP-anrop för OIDC discovery över helt. |
 
-### IdP Setup Requirements
+### Krav vid uppsättning hos IdP
 
-- **Redirect URI to register:** `<API_URL><redirect_path>` (or `<APP_URL><redirect_path>` when `API_URL` is unset).
-- **Claims required:** The IdP must return a `sub` claim and a verified `email` claim (`email_verified: true`).
-- **Secrets:** Set environment variables matching every `secret_name` (and optional `client_id_name`) referenced in the JSON config.
+- **Redirect URI att registrera:** `<API_URL><redirect_path>` (eller `<APP_URL><redirect_path>` om `API_URL` inte är satt).
+- **Krävda claims:** Identitetsleverantören måste returnera ett `sub`-claim och ett verifierat `email`-claim (`email_verified: true`).
+- **Hemligheter:** Sätt miljövariabler som matchar varje `secret_name` (och valfritt `client_id_name`) som refereras i JSON-konfigurationen.
 
 ---
 
-## 6. Optional Environment Variables & Features
+## 6. Valfria miljövariabler och funktioner
 
-### 6.1 Networking, Origins & Reverse Proxy
+### 6.1 Nätverk, origins och omvänd proxy
 
-| Variable | Default | Description |
+| Variabel | Standardvärde | Beskrivning |
 | :--- | :--- | :--- |
-| `API_URL` | `APP_URL` | Canonical external API origin if hosted on a separate domain from `APP_URL`. Also used for OIDC and Skattekonto callbacks and added to CSP `connect-src`. |
-| `CORS_ALLOWED_ORIGINS` | Unset | Comma-separated additional allowed CORS origins (falls back to `ALLOWED_ORIGIN`). `APP_URL`, `API_URL`, and same-host origins are allowed automatically. |
-| `APP_DOMAIN` | Unset | Optional bare domain additionally allowed by CORS (`https://<domain>`, and `http://<domain>` on plain HTTP). |
-| `ASSETS_URL` | Unset | CDN base URL added to CSP directives at runtime (falls back to `ASSETS_BASE_URL`). Note that HTML `<script>`/`<link>` asset URLs themselves are baked at **build time**. |
-| `TRUSTED_PROXIES` | Loopback, RFC 1918/4193 private networks, and Cloudflare edge IPs | Comma-separated list of direct peer IPs, CIDRs, `cloudflare`/`cf`, or `*`. Controls which peers are trusted for `CF-Connecting-IP`, `X-Real-IP`, and `X-Forwarded-For` (used by the per-IP rate limiter) and permitted to access `GET /api/v1/status`. |
+| `API_URL` | `APP_URL` | Kanonisk extern API-origin om den körs på en separat domän från `APP_URL`. Används även för OIDC- och Skattekonto-callbacks samt läggs till i CSP `connect-src`. |
+| `CORS_ALLOWED_ORIGINS` | Ej satt | Kommaseparerade extra tillåtna CORS-origins (faller tillbaka på `ALLOWED_ORIGIN`). `APP_URL`, `API_URL` och same-host-origins tillåts automatiskt. |
+| `APP_DOMAIN` | Ej satt | Valfri basdomän som också tillåts av CORS (`https://<domain>`, och `http://<domain>` vid vanlig HTTP). |
+| `ASSETS_URL` | Ej satt | CDN-bas-URL som läggs till i CSP-direktiv vid körning (faller tillbaka på `ASSETS_BASE_URL`). Observera att HTML-elementens `<script>`/`<link>`-URL:er bakas in vid **byggtillfället**. |
+| `TRUSTED_PROXIES` | Loopback, privata nätverk enligt RFC 1918/4193 samt Cloudflare edge-IP:er | Kommaseparerad lista över direkta peer-IP:er, CIDR:er, `cloudflare`/`cf` eller `*`. Styr vilka noder som betros för `CF-Connecting-IP`, `X-Real-IP` och `X-Forwarded-For` (används av rate limitern per IP) och tillåts anropa `GET /api/v1/status`. |
 
-### 6.2 Outgoing Email (Company Invitations via SMTP)
+### 6.2 Utgående e-post (företagsinbjudningar via SMTP)
 
-Outgoing email is **optional**. If `EMAIL_FROM` is unset, company invitations still generate shareable links in the UI and no SMTP connections are made.
+Utgående e-post är **valfritt**. Om `EMAIL_FROM` inte är satt genereras ändå delbara länkar för företagsinbjudningar i gränssnittet och inga SMTP-anslutningar görs.
 
-The published image compiles only the `smtp` email driver, so `EMAIL_PROVIDER` defaults to `smtp` automatically. SMTP settings are validated lazily when the first email is sent.
+Den publicerade avbildningen kompilerar endast e-postdrivrutinen `smtp`, så `EMAIL_PROVIDER` blir automatiskt `smtp`. SMTP-inställningarna valideras först när det första mejlet skickas.
 
-| Variable | Required when sending | Default | Description |
+| Variabel | Krävs vid utskick | Standardvärde | Beskrivning |
 | :--- | :--- | :--- | :--- |
-| `EMAIL_FROM` | Yes (enables sending) | Unset | Sender address, e.g. `Kvittoburken <noreply@example.com>`. |
-| `SMTP_HOST` | Yes | — | SMTP server hostname. |
-| `SMTP_USERNAME` | Yes | — | SMTP auth username. |
-| `SMTP_PASSWORD` | Yes | — | SMTP auth password. |
-| `SMTP_PORT` | No | `587` (`465` for `tls`) | SMTP port (`1`–`65535`). Setting `465` without `SMTP_TLS_MODE` infers `tls`. |
-| `SMTP_TLS_MODE` | No | `starttls` | `starttls` (refuses plaintext downgrade), `tls` (implicit SMTPS), or `none`. |
-| `SMTP_AUTH_METHOD` | No | `auto` | `auto` (picks `PLAIN`, `LOGIN`, or `CRAM-MD5`), `plain`, `login`, or `cram-md5`. |
-| `SMTP_HELO` | No | — | Optional `EHLO`/`HELO` client identity. |
-| `EMAIL_OVERRIDE_TO` | No | — | Redirects **all** outgoing email to a single address (useful for `dev`/`stage`). |
+| `EMAIL_FROM` | Ja (aktiverar utskick) | Ej satt | Avsändaradress, t.ex. `Kvittoburken <noreply@example.com>`. |
+| `SMTP_HOST` | Ja | — | Värdnamn för SMTP-server. |
+| `SMTP_USERNAME` | Ja | — | Användarnamn för SMTP-autentisering. |
+| `SMTP_PASSWORD` | Ja | — | Lösenord för SMTP-autentisering. |
+| `SMTP_PORT` | Nej | `587` (`465` för `tls`) | SMTP-port (`1`–`65535`). Att sätta `465` utan `SMTP_TLS_MODE` väljer automatiskt `tls`. |
+| `SMTP_TLS_MODE` | Nej | `starttls` | `starttls` (vägrar nedgradering till klartext), `tls` (implicit SMTPS) eller `none`. |
+| `SMTP_AUTH_METHOD` | Nej | `auto` | `auto` (väljer `PLAIN`, `LOGIN` eller `CRAM-MD5`), `plain`, `login` eller `cram-md5`. |
+| `SMTP_HELO` | Nej | — | Valfri `EHLO`/`HELO`-klientidentitet. |
+| `EMAIL_OVERRIDE_TO` | Nej | — | Omdirigerar **all** utgående e-post till en enda adress (användbart för `dev`/`stage`). |
 
-### 6.3 Incoming Emailed Receipts
+### 6.3 Inkommande mejlade kvitton
 
-| Variable | Description |
+| Variabel | Beskrivning |
 | :--- | :--- |
-| `INCOMING_EMAIL_DOMAIN` | Optional domain (e.g., `email.example.com`). Enables emailed receipt ingestion from `incoming_attachments/<company_id>/` and enables 90-day retention cleanup during `/api/cron`. |
+| `INCOMING_EMAIL_DOMAIN` | Valfri domän (t.ex. `email.example.com`). Aktiverar hämtning av mejlade kvitton från `incoming_attachments/<company_id>/` och 90-dagars rensning under `/api/cron`. |
 
-For deploying the companion Cloudflare Email Worker that validates incoming emails and writes attachments to S3-compatible storage, see [`workers/email-ingest/README.md`](workers/email-ingest/README.md).
+För att driftsätta den tillhörande Cloudflare Email Worker som validerar inkommande mejl och sparar bilagor i S3-kompatibel lagring, se [`workers/email-ingest/README.md`](workers/email-ingest/README.md).
 
-### 6.4 Skatteverket Skattekonto Integration
+### 6.4 Integration med Skatteverkets Skattekonto
 
-Automatically enabled when all four credential variables are non-empty:
+Aktiveras automatiskt när alla fyra uppgiftsvariablerna är satta:
 
-| Variable | Default | Description |
+| Variabel | Standardvärde | Beskrivning |
 | :--- | :--- | :--- |
-| `SKATTEVERKET_ENV` | `test` | `test` (Komplett testtjänst), `mockup` (Enkel testtjänst), or `prod` (Driftsatt tjänst). |
-| `SKATTEVERKET_CLIENT_ID` | — | OAuth2 client ID. |
-| `SKATTEVERKET_CLIENT_SECRET` | — | OAuth2 client secret. |
-| `SKATTEVERKET_APIGW_CLIENT_ID` | — | API Gateway client ID header. |
-| `SKATTEVERKET_APIGW_CLIENT_SECRET` | — | API Gateway client secret header. |
+| `SKATTEVERKET_ENV` | `test` | `test` (Komplett testtjänst), `mockup` (Enkel testtjänst) eller `prod` (Driftsatt tjänst). |
+| `SKATTEVERKET_CLIENT_ID` | — | OAuth2-klient-ID. |
+| `SKATTEVERKET_CLIENT_SECRET` | — | OAuth2-klienthemlighet. |
+| `SKATTEVERKET_APIGW_CLIENT_ID` | — | Header-värde för API Gateway client ID. |
+| `SKATTEVERKET_APIGW_CLIENT_SECRET` | — | Header-värde för API Gateway client secret. |
 
-Register the OAuth2 redirect URI `<API_URL>/api/v1/skattekonto/callback` (falls back to `APP_URL` when `API_URL` is unset).
+Registrera OAuth2 redirect URI `<API_URL>/api/v1/skattekonto/callback` (faller tillbaka på `APP_URL` om `API_URL` inte är satt).
 
 ---
 
-## 7. Operational & Deployment Parameters
+## 7. Drift- och säkerhetsparametrar
 
-### Reverse Proxy, TLS & Limits
-- Terminate TLS at your reverse proxy or load balancer and forward `X-Forwarded-Proto: https` (required for `Strict-Transport-Security` and HTTPS origin matching) plus client IP headers (`X-Forwarded-For`, `X-Real-IP`, or `CF-Connecting-IP`).
-- **HTTP server timeouts:** `ReadHeaderTimeout: 10s`, `ReadTimeout: 30s`, `WriteTimeout: 60s`, `IdleTimeout: 120s`.
-- **Rate limiting:** In-memory per-IP limiter allowing **30 requests/sec** with a burst of **60** (returns `429 Too Many Requests` with `Retry-After: 1`). Ensure `TRUSTED_PROXIES` accurately reflects your proxy hops so all users aren't collapsed onto one IP.
+### Omvänd proxy, TLS och gränser
+- Terminera TLS i din omvända proxy eller lastbalanserare och vidarebefordra `X-Forwarded-Proto: https` (krävs för `Strict-Transport-Security` och HTTPS-origin-matchning) samt klient-IP-headers (`X-Forwarded-For`, `X-Real-IP` eller `CF-Connecting-IP`).
+- **HTTP-serverns timeouts:** `ReadHeaderTimeout: 10s`, `ReadTimeout: 30s`, `WriteTimeout: 60s`, `IdleTimeout: 120s`.
+- **Rate limiting:** Minnesbaserad begränsare per IP som tillåter **30 anrop/sek** med en burst på **60** (returnerar `429 Too Many Requests` med `Retry-After: 1`). Se till att `TRUSTED_PROXIES` stämmer med dina proxy-hopp så att inte alla användare klumpas ihop på en enda IP-adress.
 
-### Health Checks & Probes
-Because the image is `FROM scratch` (no `sh`, `curl`, or `wget`), configure **orchestrator-level HTTP probes** (e.g., Kubernetes `httpGet`, Cloud Run probes, or load balancer health checks) rather than in-container `CMD` healthchecks.
+### Hälsokontroller och prober
+Eftersom avbildningen är `FROM scratch` (saknar `sh`, `curl` och `wget`) ska du konfigurera **HTTP-prober i din orkestrator** (t.ex. Kubernetes `httpGet`, Cloud Run-prober eller lastbalanserarens hälsokontroll) i stället för `CMD`-hälsokontroller inne i containern.
 
-| Endpoint | Auth | Response | Intended Use |
+| Endpoint | Autentisering | Svar | Avsedd användning |
 | :--- | :--- | :--- | :--- |
-| `GET /api/v1/status` | None; direct peer must match `TRUSTED_PROXIES` (or loopback/private/Cloudflare defaults), otherwise `403`. | `200 OK` with `{"status": "ok"}` | Liveness / internal LB probe |
-| `GET /api/v1/health` | Header `X-API-Key: <HEALTHCHECK_API_KEY>` | `200 OK` with `{"status": "ok", "version": "<commit>"}` or `503` if storage is unavailable | Readiness / external uptime monitoring |
+| `GET /api/v1/status` | Ingen; direkt peer måste matcha `TRUSTED_PROXIES` (eller standardvärden för loopback/privat/Cloudflare), annars `403`. | `200 OK` med `{"status": "ok"}` | Liveness / intern LB-probe |
+| `GET /api/v1/health` | Header `X-API-Key: <HEALTHCHECK_API_KEY>` | `200 OK` med `{"status": "ok", "version": "<commit>"}` eller `503` om lagringen inte är tillgänglig | Readiness / extern drifttidsövervakning |
 
-### Scheduled Maintenance (`GET /api/cron`)
-Configure an external scheduler (e.g., systemd timer, Kubernetes `CronJob`, Cloudflare Cron, or Cloud Scheduler) to send an authenticated `GET /api/cron` request periodically (e.g., daily):
+### Schemalagt underhåll (`GET /api/cron`)
+Konfigurera en extern schemaläggare (t.ex. systemd timer, Kubernetes `CronJob`, Cloudflare Cron eller Cloud Scheduler) som skickar ett autentiserat `GET /api/cron`-anrop regelbundet (t.ex. dagligen):
 
 ```bash
 curl -fsS -H "Authorization: Bearer ${CRON_SECRET}" https://books.example.com/api/cron
-# Or with X-Cron-Key header:
+# Eller med headern X-Cron-Key:
 curl -fsS -H "X-Cron-Key: ${CRON_SECRET}" https://books.example.com/api/cron
 ```
 
-Tasks executed sequentially:
-- `01 users` — removes stale company roles for deleted/non-existent companies.
-- `02 companies` — runs per-company accounting and orphaned file cleanup.
-- `03 incoming_attachments` — deletes uncollected objects older than 90 days (no-op unless `INCOMING_EMAIL_DOMAIN` is set).
+Uppgifter som körs i sekvens:
+- `01 users` — tar bort inaktuella företagsroller för borttagna eller obefintliga företag.
+- `02 companies` — kör per-företags bokföringskontroll och rensning av föräldralösa filer.
+- `03 incoming_attachments` — raderar ohämtade objekt äldre än 90 dagar (ingen åtgärd om `INCOMING_EMAIL_DOMAIN` inte är satt).
 
-If a previous cron run is still active, the endpoint returns `409 Conflict`.
+Om en tidigare cron-körning fortfarande pågår returnerar endpointen `409 Conflict`.
 
-### Logging
-- **Application logs:** structured text written to `stderr`.
-- **Audit logs:** structured JSON written to `stdout`.
+### Loggning
+- **Applikationsloggar:** strukturerad text skrivs till `stderr`.
+- **Revisionsloggar (audit):** strukturerad JSON skrivs till `stdout`.
 
-### Security Hardening
-- Container runs as non-root `65534:65534` (`nobody:nogroup`).
-- Compatible with a read-only root filesystem (`--read-only` / `readOnlyRootFilesystem: true`); only `LOCAL_STORAGE_DIR` needs write access when using `local` storage.
-- Drop all Linux capabilities (`--cap-drop=ALL`) and set `PORT=8080` so `NET_BIND_SERVICE` is not required.
+### Säkerhetshärdning
+- Containern körs som icke-root `65534:65534` (`nobody:nogroup`).
+- Kompatibel med skrivskyddat rotfilsystem (`--read-only` / `readOnlyRootFilesystem: true`); endast `LOCAL_STORAGE_DIR` behöver skrivbehörighet när `local`-lagring används.
+- Släpp alla Linux-kapabiliteter (`--cap-drop=ALL`) och sätt `PORT=8080` så att `NET_BIND_SERVICE` inte behövs.
 
 ---
 
-## 8. Building a Custom Container (`make container`)
+## 8. Bygga en egen container (`make container`)
 
-To build the image locally from source:
+För att bygga avbildningen lokalt från källkod:
 
 ```bash
 make container
 ```
 
-Override build parameters via Make variables (mapped to Docker `--build-arg` values in [`Makefile`](Makefile) and [`Dockerfile`](Dockerfile)):
+Åsidosätt byggparametrar via Make-variabler (mappas till Docker `--build-arg`-värden i [`Makefile`](Makefile) och [`Dockerfile`](Dockerfile)):
 
-| Variable | Default | Description |
+| Variabel | Standardvärde | Beskrivning |
 | :--- | :--- | :--- |
-| `IMAGE_NAME` | `kvittoburken` | Image repository/name. |
-| `IMAGE_TAG` | `latest` | Image tag. |
-| `CONTAINER_IMAGE` | `$(IMAGE_NAME):$(IMAGE_TAG)` | Full image reference. |
-| `ENVIRONMENT` | `dev` | Set to `test` to compile in `testendpoints` (mock IdP); **never** use `test` in production. |
-| `EMAIL_PROVIDER` | `smtp` | Email driver compiled in: `smtp` (excludes `noop`) or `noop` (excludes `smtp`). |
-| `ASSETS_URL` | *(empty)* | Build-time CDN base URL baked into HTML asset references (`ASSETS_BASE_URL` fallback). |
-| `API_URL` | *(empty)* | Build-time API base URL passed to frontend bundling. |
+| `IMAGE_NAME` | `kvittoburken` | Avbildningens repository/namn. |
+| `IMAGE_TAG` | `latest` | Tagg för avbildningen. |
+| `CONTAINER_IMAGE` | `$(IMAGE_NAME):$(IMAGE_TAG)` | Fullständig avbildningsreferens. |
+| `ENVIRONMENT` | `dev` | Sätt till `test` för att kompilera in `testendpoints` (mock-IdP); använd **aldrig** `test` i produktion. |
+| `EMAIL_PROVIDER` | `smtp` | Inkompilerad e-postdrivrutin: `smtp` (exkluderar `noop`) eller `noop` (exkluderar `smtp`). |
+| `ASSETS_URL` | *(tom)* | CDN-bas-URL som bakas in i HTML-resursreferenser vid byggtillfället (faller tillbaka på `ASSETS_BASE_URL`). |
+| `API_URL` | *(tom)* | API-bas-URL som skickas till frontend-bygget. |
 
-`Dockerfile` also accepts `--build-arg BACKEND=<tag>` (for example `exclude_s3`, `exclude_gcs`, `exclude_local`, or `exclude_static`) when invoking `docker build` directly.
+`Dockerfile` accepterar också `--build-arg BACKEND=<tag>` (t.ex. `exclude_s3`, `exclude_gcs`, `exclude_local` eller `exclude_static`) när du kör `docker build` direkt.
 
-Example production-like build with a separate CDN origin:
+Exempel på ett produktionsliknande bygge med separat CDN-origin:
 
 ```bash
 make container \

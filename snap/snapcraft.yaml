@@ -2,16 +2,16 @@ name: kvittoburken
 base: core24
 adopt-info: kvittoburken
 # BEGIN:METADATA
-summary: Open-source bookkeeping for companies with relatively few transactions
+summary: Bokföring med öppen källkod för företag med få transaktioner
 description: |
-  Kvittoburken is open-source Swedish bookkeeping software designed for
-  companies with relatively few transactions. It can be run for free locally
-  on your desktop (storing everything locally in a single SQLite database file),
-  self-hosted for free as a multi-user server container, or used as a managed
-  paid SaaS service at kvittoburken.se.
+  Kvittoburken är ett bokföringsprogram med öppen källkod för svensk bokföring,
+  anpassat för företag med få transaktioner. Du kan köra det gratis
+  lokalt på din dator (med allt lagrat i en enda lokal SQLite-databasfil),
+  drifta det själv gratis som en fleranvändar-container eller använda det som
+  en driftad betaltjänst på kvittoburken.se.
 
-  Includes Swedish BAS-kontoplan support, SIE4 import and export, bank
-  statement import, and receipt management.
+  Innehåller stöd för svensk BAS-kontoplan, import och export av SIE4, import
+  av kontoutdrag samt kvitto- och underlagshantering.
 # END:METADATA
 
 # Must be "stable" to be releasable to the candidate/stable channels.

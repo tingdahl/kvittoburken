@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Kvittoburken
-Comment=Open-source bookkeeping for companies with relatively few transactions
+Comment=Bokföring med öppen källkod för företag med få transaktioner
 Exec=kvittoburken %f
 Icon=${SNAP}/meta/gui/kvittoburken.svg
 Terminal=false

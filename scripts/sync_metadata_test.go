@@ -18,18 +18,15 @@ func TestSyncAndCheck(t *testing.T) {
 	meta := `{
   "name": "Kvittoburken",
   "website": "https://kvittoburken.se",
-  "summary": "Open-source bookkeeping for companies with relatively few transactions",
-  "tagline": "Open-source Swedish bookkeeping software tailored for companies with relatively few transactions.",
+  "summary": "Bokföring med öppen källkod för företag med få transaktioner",
+  "tagline": "Bokföringsprogram med öppen källkod för svensk bokföring.",
   "deployment_modes": [
-    {"title": "Local", "description": "single file"}
+    {"title": "Lokal", "description": "enskild fil"}
   ],
-  "features_summary": "BAS-kontoplan and SIE4.",
-  "snap_description": "Line one.\n\nLine two."
+  "features_summary": "BAS-kontoplan och SIE4.",
+  "snap_description": "Första raden.\n\nAndra raden."
 }`
 	if err := os.WriteFile(filepath.Join(tmp, "metadata.json"), []byte(meta), 0644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(tmp, "README.md"), []byte(readmeBeginMarker+"\nold\n"+readmeEndMarker+"\n\nRest\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(tmp, "snap", "snapcraft.yaml"), []byte("name: kvittoburken\n"+snapBeginMarker+"\nsummary: old\n"+snapEndMarker+"\ngrade: devel\n"), 0644); err != nil {
@@ -43,16 +40,16 @@ func TestSyncAndCheck(t *testing.T) {
 	if err != nil {
 		t.Fatalf("syncMetadata(check=true) failed: %v", err)
 	}
-	if len(changed) != 3 {
-		t.Fatalf("expected 3 drifted files, got %v", changed)
+	if len(changed) != 2 {
+		t.Fatalf("expected 2 drifted files, got %v", changed)
 	}
 
 	changed, err = syncMetadata(tmp, false)
 	if err != nil {
 		t.Fatalf("syncMetadata(check=false) failed: %v", err)
 	}
-	if len(changed) != 3 {
-		t.Fatalf("expected 3 updated files, got %v", changed)
+	if len(changed) != 2 {
+		t.Fatalf("expected 2 updated files, got %v", changed)
 	}
 
 	changed, err = syncMetadata(tmp, true)
@@ -60,12 +57,17 @@ func TestSyncAndCheck(t *testing.T) {
 		t.Fatalf("expected clean check after sync, got changed=%v err=%v", changed, err)
 	}
 
-	readmeBytes, _ := os.ReadFile(filepath.Join(tmp, "README.md"))
-	if !strings.Contains(string(readmeBytes), "Rest") || !strings.Contains(string(readmeBytes), "Local") {
-		t.Fatalf("unexpected README content:\n%s", string(readmeBytes))
+	snapBytes, _ := os.ReadFile(filepath.Join(tmp, "snap", "snapcraft.yaml"))
+	if !strings.Contains(string(snapBytes), "Bokföring med öppen källkod") || !strings.Contains(string(snapBytes), "Första raden.") || !strings.Contains(string(snapBytes), "Andra raden.") {
+		t.Fatalf("unexpected snapcraft.yaml content:\n%s", string(snapBytes))
 	}
 
-	tooLong := strings.Replace(meta, "Open-source bookkeeping for companies with relatively few transactions", strings.Repeat("a", maxSnapSummaryLen+1), 1)
+	desktopBytes, _ := os.ReadFile(filepath.Join(tmp, "snap", "gui", "kvittoburken.desktop"))
+	if !strings.Contains(string(desktopBytes), "Name=Kvittoburken") || !strings.Contains(string(desktopBytes), "Comment=Bokföring med öppen källkod") {
+		t.Fatalf("unexpected desktop entry content:\n%s", string(desktopBytes))
+	}
+
+	tooLong := strings.Replace(meta, "Bokföring med öppen källkod för företag med få transaktioner", strings.Repeat("a", maxSnapSummaryLen+1), 1)
 	if err := os.WriteFile(filepath.Join(tmp, "metadata.json"), []byte(tooLong), 0644); err != nil {
 		t.Fatal(err)
 	}

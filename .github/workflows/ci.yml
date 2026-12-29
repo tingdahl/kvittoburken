@@ -48,6 +48,9 @@ jobs:
         working-directory: ./client
         run: npm test
 
+      - name: Run GHCR prune script unit tests
+        run: node --test scripts/prune_ghcr.test.mjs
+
       - name: Build client TypeScript
         working-directory: ./client
         run: npm run build

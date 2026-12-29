@@ -10,11 +10,14 @@ Den här guiden beskriver hur du driftsätter den förbyggda servercontaineravbi
 
 ## 1. Översikt över containeravbildningen
 
-Varje push till `main` kör [`.github/workflows/release.yml`](.github/workflows/release.yml), som bygger och publicerar en multi-arkitektur-avbildning baserad på [`Dockerfile`](Dockerfile):
+Produktionsutgåvor via [`.github/workflows/release-prod.yml`](.github/workflows/release-prod.yml) bygger och publicerar en multi-arkitektur-avbildning baserad på [`Dockerfile`](Dockerfile) med taggarna `<version>` och `:latest` (minst de 5 senaste produktionsversionerna och alla från de senaste 90 dagarna behålls i registret).
+
+Varje push till `main` kör [`.github/workflows/release.yml`](.github/workflows/release.yml), som publicerar utvecklingsavbildningen med taggen `:edge` (äldre ersatta `:edge`-avbildningar rensas automatiskt):
 
 | Egenskap | Värde |
 | :--- | :--- |
-| **Avbildning** | [`ghcr.io/tingdahl/kvittoburken:latest`](https://github.com/tingdahl/kvittoburken/pkgs/container/kvittoburken) (även taggad `:edge`) |
+| **Produktionsavbildning** | [`ghcr.io/tingdahl/kvittoburken:latest`](https://github.com/tingdahl/kvittoburken/pkgs/container/kvittoburken) (och `:<version>`) |
+| **Utvecklingsavbildning** | `ghcr.io/tingdahl/kvittoburken:edge` (från `main`) |
 | **Paketregister** | [GitHub Container Registry (alla taggar och versioner)](https://github.com/tingdahl/kvittoburken/pkgs/container/kvittoburken) |
 | **Arkitekturer** | `linux/amd64`, `linux/arm64` |
 | **Basavbildning** | `scratch` (saknar skal, `curl`, `wget` och pakethanterare) |

@@ -161,13 +161,20 @@ func TestBuildHandler_DesktopLocalMode_SQLiteAndStaticFS(t *testing.T) {
 		t.Fatalf("GET %s status=%d", signedResp.URL, objRec.Code)
 	}
 
-	// 5. Server-only admin/auth endpoints are disabled in local mode
-	for _, disabledPath := range []string{"/api/v1/siteadmin/companies", "/api/v1/auth/google/login"} {
-		req := httptest.NewRequest(http.MethodGet, disabledPath, nil)
+	// 5. Server-only admin/auth/client-log endpoints are disabled in local mode
+	for _, disabled := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/v1/siteadmin/companies"},
+		{http.MethodGet, "/api/v1/auth/google/login"},
+		{http.MethodPost, "/api/v1/client-logs"},
+	} {
+		req := httptest.NewRequest(disabled.method, disabled.path, nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code == http.StatusOK {
-			t.Errorf("expected %s to not succeed in local mode, got 200", disabledPath)
+		if rec.Code >= 200 && rec.Code < 300 {
+			t.Errorf("expected %s %s to not succeed in local mode, got %d", disabled.method, disabled.path, rec.Code)
 		}
 	}
 }

@@ -78,6 +78,7 @@ func setupRoutes(auditLogger *slog.Logger, oidcRegistry *users.OIDCRegistry, ses
 	if !isLocal {
 		api.HandleSiteAdminRoutes(mainMux, authMW)
 		api.HandleCronRoutes(mainMux)
+		api.HandleClientLogRoutes(mainMux, authMW)
 	}
 
 	if opts.RegisterRoutes != nil {

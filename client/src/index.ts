@@ -3,6 +3,8 @@ import { MenuManager } from "./core/menu.js";
 import { PageManager } from "@tingdahl/tsutils/ui";
 import { HeaderHandler } from "./core/header.js";
 import { AuthManager } from "./core/auth.js";
+import { getCapabilities } from "./core/capabilities.js";
+import { createClientLogger } from "./core/client_logger.js";
 import { initTheme } from "./core/theme_manager.js";
 import { API_BASE_PATH } from "./core/common.js";
 import { CompanyManager, isCompanyDeleted } from "./features/company/company_manager.js";
@@ -91,6 +93,7 @@ function handleTransactionSelected(transactionId: number | null, replace: boolea
 
 
 const authManager = new AuthManager(showError);
+const clientLogger = createClientLogger({ getToken });
 const pageManager = new PageManager('main-content');
 const menuManager = new MenuManager();
 const headerHandler = new HeaderHandler(authManager, companyManager, pageManager);
@@ -277,6 +280,7 @@ async function handlePopState(): Promise<void> {
 }
 
 async function init(): Promise<void> {
+    clientLogger.start();
     menuManager.init();
     menuManager.setMenuItemClickedCallback((pageId: string) => {
         activeTransactionId = null;
@@ -332,6 +336,9 @@ async function init(): Promise<void> {
         isUserAuthenticated = isAuthenticated;
 
         if (isAuthenticated) {
+            if (getCapabilities().mode === 'server') {
+                clientLogger.setReady(true);
+            }
             await headerHandler.refresh();
             // Accept pending ?invite=<token> if user was already logged in
             const urlParams = new URLSearchParams(window.location.search);

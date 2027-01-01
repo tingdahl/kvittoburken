@@ -1,4 +1,6 @@
 import { AuthManager } from "./core/auth.js";
+import { getCapabilities } from "./core/capabilities.js";
+import { createClientLogger } from "./core/client_logger.js";
 import { I18n } from "./core/i18n.js";
 import { fetchSignedUrlData, escapeHtml } from "./core/utils.js";
 import { files } from "./proto/compiled_proto.js";
@@ -17,6 +19,12 @@ function inferMimeTypeFromFileName(fileName: string): string {
 }
 
 async function initViewer() {
+    let authManager: AuthManager | null = null;
+    const clientLogger = createClientLogger({
+        getToken: async () => (authManager ? authManager.getIdToken() : null),
+    });
+    clientLogger.start();
+
     const loaderEl = document.getElementById('viewfile-loader');
     const errorEl = document.getElementById('viewfile-error');
     const errorTitleEl = document.getElementById('error-title');
@@ -49,7 +57,7 @@ async function initViewer() {
         }
 
         // 2. Authenticate user session
-        const authManager = new AuthManager((msg) => {
+        authManager = new AuthManager((msg) => {
             showError("Inloggningsfel", msg || "Kunde inte verifiera inloggning.");
         });
         await authManager.init();
@@ -57,6 +65,9 @@ async function initViewer() {
         if (!(await authManager.establishSession())) {
             showError("Inloggning krävs", "Du måste vara inloggad för att kunna visa denna fil. Vänligen logga in i Kvittoburken först.");
             return;
+        }
+        if (getCapabilities().mode === 'server') {
+            clientLogger.setReady(true);
         }
 
         const authHeaders = await authManager.getAuthHeaders();

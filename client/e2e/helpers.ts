@@ -82,6 +82,25 @@ export interface LoginViaMockOIDCOptions {
 }
 
 /**
+ * Accepts a blocking SaaS terms consent modal if one is shown during app initialization.
+ */
+export async function acceptTermsConsentIfPresent(page: Page): Promise<void> {
+    const overlay = page.locator('#saas-terms-overlay');
+    const activePanel = page.locator('#main-content > [id$="-panel"]:visible');
+
+    await expect(overlay.or(activePanel).first()).toBeVisible({ timeout: 20_000 });
+    if (await overlay.isVisible()) {
+        const checkbox = overlay.locator('.saas-terms-checkbox');
+        const acceptBtn = overlay.locator('.saas-terms-btn-accept');
+        await expect(acceptBtn).toBeDisabled();
+        await checkbox.check();
+        await expect(acceptBtn).toBeEnabled();
+        await acceptBtn.click();
+        await expect(overlay).toBeHidden({ timeout: 15_000 });
+    }
+}
+
+/**
  * Performs a real OIDC login against the testendpoints mockidp while preserving login_nonce CSRF protection.
  */
 export async function loginViaMockOIDC(page: Page, options: LoginViaMockOIDCOptions): Promise<void> {
@@ -111,6 +130,7 @@ export async function loginViaMockOIDC(page: Page, options: LoginViaMockOIDCOpti
         secret: options.secret,
     });
 
+    await acceptTermsConsentIfPresent(page);
     await waitForAppReady(page);
     await expect(page.locator('#sign-in-panel')).toBeHidden({ timeout: 15_000 });
 }

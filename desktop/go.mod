@@ -5,7 +5,7 @@ go 1.26.1
 require (
 	bokforing v0.0.0
 	github.com/gorilla/mux v1.8.1
-	github.com/tingdahl/goutils v0.0.0-20261229203924-3ad1806f3983
+	github.com/tingdahl/goutils v0.0.0-20270102095402-a7718539f7c1
 	golang.org/x/sys v0.51.0
 	google.golang.org/protobuf v1.36.12
 )
@@ -14,7 +14,7 @@ require (
 	cloud.google.com/go/auth v0.24.8 // indirect
 	cloud.google.com/go/auth/oauth2adapt v0.3.1 // indirect
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
-	github.com/aws/smithy-go v1.31.0 // indirect
+	github.com/aws/smithy-go v1.33.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/coreos/go-oidc/v3 v3.22.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect

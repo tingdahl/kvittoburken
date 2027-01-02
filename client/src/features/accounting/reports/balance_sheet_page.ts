@@ -69,6 +69,12 @@ export class BalanceSheetPage extends PanelHandler {
             // Populate years dropdown
             this.populateYearDropdown(yearSelect, transactions);
 
+            // Bind year change before any early return so empty-year views remain switchable
+            yearSelect.onchange = () => {
+                this.selectedYear = Number.parseInt(yearSelect.value);
+                this.loadAndRender();
+            };
+
             const year = Number.parseInt(yearSelect.value);
             const currentYear = new Date().getFullYear();
 
@@ -88,6 +94,9 @@ export class BalanceSheetPage extends PanelHandler {
             const bs = calculator.calculateBalanceSheet(asOfDateId);
 
             if (bs.totalAssets === 0 && bs.totalEquityAndLiabilities === 0 && bs.assets.length === 0 && bs.equityAndLiabilities.length === 0) {
+                if (toggleAllBtn) {
+                    toggleAllBtn.onclick = null;
+                }
                 reportBody.innerHTML = `
                     <div class="inbox-empty-state">
                         <span class="inbox-empty-icon">📊</span>
@@ -131,12 +140,6 @@ export class BalanceSheetPage extends PanelHandler {
 
             // Bind click events on expandable rows
             this.bindTreeInteractions(reportBody);
-
-            // Bind year change
-            yearSelect.onchange = () => {
-                this.selectedYear = Number.parseInt(yearSelect.value);
-                this.loadAndRender();
-            };
 
             // Bind expand/collapse all
             if (toggleAllBtn) {

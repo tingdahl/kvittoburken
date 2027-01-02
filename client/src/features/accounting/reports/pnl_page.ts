@@ -68,6 +68,12 @@ export class PnLPage extends PanelHandler {
             // Populate years dropdown
             this.populateYearDropdown(yearSelect, transactions);
 
+            // Bind year change before any early return so empty-year views remain switchable
+            yearSelect.onchange = () => {
+                this.selectedYear = Number.parseInt(yearSelect.value);
+                this.loadAndRender();
+            };
+
             const year = Number.parseInt(yearSelect.value);
             const currentYear = new Date().getFullYear();
 
@@ -88,6 +94,9 @@ export class PnLPage extends PanelHandler {
             const pnl = calculator.calculatePnL(startDateId, endDateId);
 
             if (pnl.totalRevenues === 0 && pnl.totalOperatingCosts === 0 && pnl.totalFinancialItems === 0) {
+                if (toggleAllBtn) {
+                    toggleAllBtn.onclick = null;
+                }
                 reportBody.innerHTML = `
                     <div class="inbox-empty-state">
                         <span class="inbox-empty-icon">📊</span>
@@ -165,12 +174,6 @@ export class PnLPage extends PanelHandler {
 
             // Bind click events on expandable rows
             this.bindTreeInteractions(reportBody);
-
-            // Bind year change
-            yearSelect.onchange = () => {
-                this.selectedYear = Number.parseInt(yearSelect.value);
-                this.loadAndRender();
-            };
 
             // Bind expand/collapse all
             if (toggleAllBtn) {
